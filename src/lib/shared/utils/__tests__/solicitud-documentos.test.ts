@@ -6,6 +6,8 @@ import {
   enVentanaContratoReserva,
   enVentanaDocumentosSgc,
   enVentanaLegalSgc,
+  revisionLegalSgcPendiente,
+  documentoCubreObservacionSgc,
   enVentanaSubsanacionSgc,
   esperandoContratoCorregidoSgc,
   faltanAnexosBloqueantes,
@@ -891,5 +893,49 @@ describe("contrato observado: verde -> azul -> firma reconocida", () => {
     expect(hayContratoAdminNuevoParaFirmar(s)).toBe(false);
     expect(hayFirmadoPosteriorAlContratoCorregido(s)).toBe(true);
     expect(estadoCorreccionSgc(s).faltantes).toHaveLength(0);
+  });
+});
+
+describe("revisionLegalSgcPendiente (N1: 'Aprobado' mientras Legal revisa)", () => {
+  const base = {
+    estadoSolicitud: ESTADOS_SOLICITUD.APROBADO,
+    sgcEnabled: true,
+    sgcEstadoEnvio: SGC_ESTADO_ENVIO.CREADO,
+    sgcLifecycleStatus: "legal-review" as string | null,
+    revisiones: [{ area: REVISION_AREAS.ASOCIADO }],
+  };
+  it("aprobada por el Asociado y con el SGC en revision: pendiente de Legal", () => {
+    expect(revisionLegalSgcPendiente(base)).toBe(true);
+    expect(revisionLegalSgcPendiente({ ...base, sgcLifecycleStatus: null })).toBe(true);
+  });
+  it("con el SGC aprobado (o bypass / firma completa P38) ya no esta pendiente", () => {
+    expect(revisionLegalSgcPendiente({ ...base, sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE })).toBe(false);
+    expect(revisionLegalSgcPendiente({ ...base, sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.FINALIZED })).toBe(false);
+  });
+  it("sin SGC habilitado, sin expediente, con Legal local u otro estado: no aplica", () => {
+    expect(revisionLegalSgcPendiente({ ...base, sgcEnabled: false })).toBe(false);
+    expect(revisionLegalSgcPendiente({ ...base, sgcEstadoEnvio: null })).toBe(false);
+    expect(revisionLegalSgcPendiente({ ...base, revisiones: [...base.revisiones, { area: REVISION_AREAS.LEGAL }] })).toBe(false);
+    expect(revisionLegalSgcPendiente({ ...base, estadoSolicitud: ESTADOS_SOLICITUD.PENDIENTE_PAGO })).toBe(false);
+  });
+});
+
+describe("documentoCubreObservacionSgc (B7: el original observado no es su correccion)", () => {
+  const obs = { observationId: "obs-v", documentId: "sgc-vig", title: "Vigencia de Poder", requisito: "vigencia-poder", createdAt: "2026-11-25T20:00:00.000Z" };
+  const doc = (extra: Record<string, unknown>) => ({ userId: "u", categoria: "anexo", estado: ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO, ...extra });
+  it("el archivo original (anterior a la observacion) no la cubre aunque comparta documentId o requisito", () => {
+    expect(documentoCubreObservacionSgc(doc({ sgcDocumentId: "sgc-vig", requisito: "vigencia-poder", createdAt: "2026-11-20T10:00:00.000Z" }), obs)).toBe(false);
+  });
+  it("una version subida despues de la observacion si la cubre", () => {
+    expect(documentoCubreObservacionSgc(doc({ sgcDocumentId: "sgc-vig", createdAt: "2026-11-26T10:00:00.000Z" }), obs)).toBe(true);
+    expect(documentoCubreObservacionSgc(doc({ requisito: "vigencia-poder", createdAt: "2026-11-26T10:00:00.000Z" }), obs)).toBe(true);
+  });
+  it("el vinculo explicito manda sobre la fecha; un vinculo a otra observacion nunca cubre", () => {
+    expect(documentoCubreObservacionSgc(doc({ sgcObservationId: "obs-v", createdAt: "2026-11-20T10:00:00.000Z" }), obs)).toBe(true);
+    expect(documentoCubreObservacionSgc(doc({ sgcObservationId: "obs-vieja", sgcDocumentId: "sgc-vig", createdAt: "2026-11-26T10:00:00.000Z" }), obs)).toBe(false);
+  });
+  it("sin fecha en la observacion no excluye por fecha; un documento no activo nunca cubre", () => {
+    expect(documentoCubreObservacionSgc(doc({ sgcDocumentId: "sgc-vig", createdAt: "2026-11-20T10:00:00.000Z" }), { ...obs, createdAt: null })).toBe(true);
+    expect(documentoCubreObservacionSgc(doc({ sgcDocumentId: "sgc-vig", estado: ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO, createdAt: "2026-11-26T10:00:00.000Z" }), obs)).toBe(false);
   });
 });

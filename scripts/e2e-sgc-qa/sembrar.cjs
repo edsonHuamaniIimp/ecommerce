@@ -30,10 +30,11 @@ async function limpiar(c) {
   const sols = (await c.query("select s.id, e.contract_id from public.solicitud s left join public.sgc_expediente e on e.solicitud_id=s.id where s.datos_facturacion->>'razonSocial' like $1", [`${MARCA}-%`])).rows;
   for (const s of sols) {
     if (s.contract_id) await c.query("delete from public.sgc_webhook_evento where resource_id=$1", [s.contract_id]).catch(() => {});
-    for (const t of ["sgc_subsanacion_intento", "sgc_subsanacion", "alerta"]) {
+    for (const t of ["sgc_subsanacion_intento", "sgc_subsanacion", "alerta", "facturacion_programada", "facturacion_solicitud_intento", "facturacion"]) {
       await c.query(`delete from public.${t} where solicitud_id=$1`, [s.id]).catch(() => {});
     }
     await c.query("delete from public.sgc_subsanacion where sgc_expediente_id in (select id from public.sgc_expediente where solicitud_id=$1)", [s.id]).catch(() => {});
+    await c.query("delete from public.sgc_documento where sgc_expediente_id in (select id from public.sgc_expediente where solicitud_id=$1)", [s.id]).catch(() => {});
     await c.query("delete from public.sgc_expediente where solicitud_id=$1", [s.id]);
     await c.query("delete from public.revision where solicitud_id=$1", [s.id]);
     await c.query("delete from public.solicitud_documento where solicitud_id=$1", [s.id]);
@@ -81,25 +82,43 @@ async function webhook(contractId, code, tipo, data, createdAt) {
     for (const d of docs) {
       const cliente = d.user_id === sol.user_id;
       const clave = d.categoria === "anexo" ? { "ficha-ruc": "F", "vigencia-poder": "V", "dni-representante": "D" }[d.requisito] : d.categoria === "contrato_firmado" ? "C" : null;
+      if (clave) ids[clave] ??= uuid();
       await insertar(c, "solicitud_documento", { ...d, id: uuid(), solicitud_id: solId, user_id: cliente ? u.user_id : d.user_id, uploaded_by: cliente ? email : d.uploaded_by, created_at: antes, initial_user_id: null,
-        sgc_document_id: clave ? (ids[clave] ??= uuid()) : null, sgc_title: d.categoria === "anexo" ? SGC_TITULO[d.requisito] ?? null : null, sgc_observation_id: null, sgc_piece_id: null });
+        /* Prod: los anexos originales no tienen sgc_document_id; el vinculo lo da sgc_documento.
+         * `vinculoOriginal` lo conserva para probar que el original observado no cuenta como correccion. */
+        sgc_document_id: clave && esc.vinculoOriginal ? ids[clave] : null, sgc_title: d.categoria === "anexo" ? SGC_TITULO[d.requisito] ?? null : null, sgc_observation_id: null, sgc_piece_id: null });
     }
     for (const r of rev) await insertar(c, "revision", { ...r, id: uuid(), solicitud_id: solId, created_at: antes, updated_at: antes });
     const contractId = uuid();
     const code = `STAND-${MARCA}-${esc.id}`;
-    await insertar(c, "sgc_expediente", { ...exp, id: uuid(), solicitud_id: solId, contract_id: contractId, code, lifecycle_status: "legal-review", stage: "internal-review", estado_envio: "creado",
+    const expId = uuid();
+    await insertar(c, "sgc_expediente", { ...exp, id: expId, solicitud_id: solId, contract_id: contractId, code, lifecycle_status: "legal-review", stage: "internal-review", estado_envio: "creado",
       observaciones: [], devolucion_motivo: null, devolucion_requiere_cambio: null, devolucion_destino_step_id: null, devolucion_estrategia: null, subsanacion_motivo: null, subsanacion_modo: null,
       bypass_aprobado: false, last_error: null, contrato_regenerado_at: null, contrato_regenerado_observation_id: null, created_at: antes, updated_at: antes, last_synced_at: antes });
+    /* Como en prod: el expediente ya tiene contrato y anexos enviados (sgcDocumentosEnviados = true). */
+    const ENVIADOS = { C: ["contract", "Contrato de separación de stand v1"], F: ["annex", SGC_TITULO["ficha-ruc"]], V: ["annex", SGC_TITULO["vigencia-poder"]], D: ["annex", SGC_TITULO["dni-representante"]] };
+    for (const [k, [category, title]] of Object.entries(ENVIADOS)) {
+      if (!ids[k]) continue;
+      await insertar(c, "sgc_documento", { id: uuid(), sgc_expediente_id: expId, document_id: ids[k], current_version_id: uuid(), category, title: title || k, file_name: `${k.toLowerCase()}-${esc.id}.pdf`, estado: "confirmado", created_at: antes, updated_at: antes });
+    }
     const resultados = [];
     for (let k = 0; k < esc.eventos.length; k += 1) {
       const ev = resolver(esc.eventos[k], ids);
-      const creado = new Date(Date.now() + k * 1000).toISOString();
+      /* createdAt propio = evento atrasado (p. ej. la cola del SGC del 25-nov). */
+      const creado = ev.createdAt || new Date(Date.now() + k * 1000).toISOString();
       const observations = (ev.observations || []).map((o) => ({ observationId: o.observationId || uuid(), createdAt: creado, createdBy: { name: "Revisor QA", email: "revisor@example.invalid" }, ...o }));
-      const data = { reason: ev.reason, requiresDocumentChange: ev.requiresDocumentChange !== false, strategy: "previous", observations };
-      resultados.push(await webhook(contractId, code, ev.tipo || "workflow.returned", data, creado));
+      const tipo = ev.tipo || "workflow.returned";
+      /* Forma real de cada evento (guia §6.2): returned trae reason/observations/strategy;
+       * rejected solo reason y round; approved/started/advanced sus propios campos. */
+      const data = tipo === "workflow.returned"
+        ? { reason: ev.reason, requiresDocumentChange: ev.requiresDocumentChange !== false, strategy: "return-to-sender", observations, observationCount: observations.length, ...(ev.data || {}) }
+        : tipo === "workflow.rejected"
+          ? { reason: ev.reason, ...(ev.observations ? { observations } : {}), ...(ev.data || {}) }
+          : { ...(ev.data || {}) };
+      resultados.push(await webhook(contractId, code, tipo, data, creado));
       if (k < esc.eventos.length - 1) await sleep(1500);
     }
-    const fin = (await c.query("select lifecycle_status, length(devolucion_motivo) motivo_len, jsonb_array_length(observaciones) n_obs, last_error from public.sgc_expediente where contract_id=$1", [contractId])).rows[0];
+    const fin = (await c.query("select lifecycle_status, length(devolucion_motivo) motivo_len, jsonb_array_length(observaciones) n_obs, last_error, (select estado from public.solicitud where id=$2) estado_sol, (select count(*) from public.alerta where solicitud_id=$2) alertas from public.sgc_expediente where contract_id=$1", [contractId, solId])).rows[0];
     salida.push({ id: esc.id, email, solId, contractId, webhooks: resultados, ...fin });
     console.log("OK " + JSON.stringify(salida[salida.length - 1]));
   }

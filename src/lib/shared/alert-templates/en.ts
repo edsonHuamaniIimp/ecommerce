@@ -1,4 +1,4 @@
-import type { AlertaClave, AlertaDatosMap, AlertaPlantilla } from "./tipos";
+import { conPunto, type AlertaClave, type AlertaDatosMap, type AlertaPlantilla } from "./tipos";
 
 /** Etiquetas de area en ingles (mismas claves que `REVISION_AREAS`). */
 const AREA_LABELS_EN: Record<string, string> = {
@@ -48,6 +48,10 @@ export const PLANTILLAS_ALERTA_EN: { [K in AlertaClave]: (datos: AlertaDatosMap[
   "documentos-observados": ({ stands, total, documentos }) => ({
     titulo: "Documents observed",
     mensaje: `The reviewing area observed ${total} document(s) of request ${stands}.${documentos?.length ? ` Documents: ${documentos.join("; ")}.` : ""} Upload the new versions and resubmit the request for review.`,
+  }),
+  "sgc-rechazado": ({ stands, motivo }) => ({
+    titulo: "Request rejected by the legal area",
+    mensaje: `The legal area rejected request ${stands}.${motivo ? ` Reason: ${conPunto(motivo)}` : ""} Correct what was indicated and request a new review.`,
   }),
   "contrato-regenerado-representantes": ({ stands }) => ({
     titulo: "Contract regenerated due to representative changes",

@@ -15,7 +15,7 @@ import { repararTextoSgc } from "@/lib/shared/utils/sgc";
 import { ComentarioAreaLegalSgc } from "@/components/sgc/comentario-area-legal-sgc";
 import { ObservacionesSgcLista } from "@/components/sgc/observaciones-sgc-lista";
 import { dateUtils } from "@/lib/shared/utils/date";
-import { devolucionSgcSinDetalle, esObservacionSgcContrato, estadoCorreccionSgc, observacionContratoSgcPendiente, observacionesSgcSubsanadas, piezasObservacionSgc, type SgcObservacionLike } from "@/lib/shared/utils/solicitud-documentos";
+import { devolucionSgcSinDetalle, documentoCubreObservacionSgc, esObservacionSgcContrato, estadoCorreccionSgc, observacionContratoSgcPendiente, observacionesSgcSubsanadas, piezasObservacionSgc, type SgcObservacionLike } from "@/lib/shared/utils/solicitud-documentos";
 import { FirmaContratoWorkspace } from "./firma-contrato-workspace";
 import type { SolicitudDTO } from "@/types/dto/solicitudes/solicitudes-response.dto";
 import type { EmpresaRepresentanteAdicionalDTO } from "@/types/dto/empresas";
@@ -515,18 +515,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
   const pendientesDeObservacion = (o: SgcObservacionLike) =>
     pendientes.filter(coincidePendienteObservacion(o));
   const documentosObservacion = (o: SgcObservacionLike) =>
-    anexos.filter((d) => {
-      if (d.estado && d.estado !== ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO) return false;
-      /* Un documento de una observacion anterior no cubre la observacion actual
-       * aunque comparta el mismo documentId del SGC. */
-      if (o.observationId && d.sgcObservationId && d.sgcObservationId !== o.observationId) return false;
-      if (o.observationId && d.sgcObservationId === o.observationId) return true;
-      if (o.documentId && d.sgcDocumentId === o.documentId) return true;
-      if (d.sgcPieceId && o.pieces?.some((piece) => piece.id === d.sgcPieceId)) return true;
-      const titulos = o.expectedDocumentTitles ?? [];
-      if (d.sgcTitle && (d.sgcTitle === o.title || titulos.includes(d.sgcTitle))) return true;
-      return Boolean(o.requisito && d.requisito === o.requisito);
-    });
+    anexos.filter((d) => documentoCubreObservacionSgc(d, o));
   /* Piezas v11 que aun no tienen archivo (ni aceptado, ni guardado, ni listo para enviar). */
   const piezasFaltantes = new Set(
     correccionSgcAnexos.faltantes.map((f) => f.pieceId).filter((id): id is string => Boolean(id)),

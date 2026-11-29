@@ -37,6 +37,43 @@ B1–B6 corregidos (commit `306cd736`). B8 se corrigió de paso: el aviso solo n
 
 Siguen visibles en esta corrida: D1 (S30 dice «observó un documento» y pide 8), D8 (un rechazo se lee como «observó» con badge «Observado»), D4 (cinco botones) y los textos sin tildes del aviso («El area revisora observo… reenvia»).
 
+## Tercera corrida en QA (29-nov, noche, `cbc1c2f9`): 38 escenarios
+
+**Base de prod (solo lectura):** los 11 expedientes observados reales de hoy (EXCELLENCE, EMEMSA, SEPROCAL, UTECO, AMERICORP, FORUS, JM, TECHBRAND, ISC, CHEMTRADE, SHANOC) con su GET del SGC, y los 95 webhooks de devolución o rechazo recibidos. Patrones nuevos desde el 25-nov: retroceso administrativo (4), devolución a etapa interna (6), `restart-forward` (1) y el mensaje de grupo actual «Falta completar los adjuntos de «X».» (15 de 15 grupos actuales).
+
+**QA:** S01–S30 (casos antiguos y actuales; los grupos ahora usan el mensaje actual y S14 conserva el viejo) y S31–S38 (casos nuevos). Los 46 webhooks respondieron 200. Por cliente se abrió cada acción por separado, *Ver detalle* y todas las alertas; móvil en S05, S22, S33 y S38.
+
+### Funciona (verificado)
+- B1–B6 y B8 siguen corregidos: comentario completo, piezas listadas, «Falta enviar» visible, «Subsanar contrato» con contexto y aviso solo con lo abierto.
+- S33: una pieza ya aceptada no se vuelve a pedir. S34: faltante individual con el formato actual. S32: devolución `restart-forward` igual que una normal.
+- S35: un webhook atrasado sobre un trámite aprobado no cambia nada ni avisa. S24 y S37: devoluciones internas sin acción ni alerta.
+- S38 (EXCELLENCE de hoy): se ve el comentario y la indicación de adjuntar la Vigencia antes de firmar (escritorio y móvil).
+
+### Bugs
+| # | Sev. | Hallazgo | Escenarios |
+|---|---|---|---|
+| N1 | **Alta (nuevo)** | Insignia verde **«Aprobado»** mientras el área legal sigue revisando. Un trámite en revisión se ve igual que uno aprobado por el SGC. | S24, S31, S35, S37 |
+| N2 | Media (nuevo) | **Retroceso administrativo tras aprobar** (`requiresDocumentChange: false`, «Corrección administrativa:»): el expediente sigue `active` hasta la siguiente sincronización y la orden de pago queda generada. En prod ocurrió 2 veces (27-oct). | S31 |
+| N3 | Media (nuevo) | `workflow.started` no se procesa: si el SGC abre otra ronda sin pasar por nuestro reenvío, las observaciones previas siguen abiertas. Un rechazo en la ronda 2 muestra la observación del contrato de la ronda 1, y su aviso dice «Documentos: Documentos de la solicitud». | S36 |
+| B7 | Media | Sigue: checks verdes y «Archivo 1 ✓ Recibido» junto a «Te piden 2 archivos; llevas 0». | 12 escenarios con anexo observado |
+| B9 | Media | Sigue: *Ver detalle* pide «Adjuntar documentos» y el modal dice «Sin ellos no se puede enviar el trámite» con todo cargado. | Todos |
+| B10 | Media | Confirmado: en la ronda 2, con el contrato ya resuelto, «Firmar contrato corregido» pide volver a firmar. | S28 |
+
+### Deudas de UI vistas en esta corrida
+- **D8:** un rechazo dice «observó un documento… Corrígelo y solicita una nueva revisión» (y en S22 «devolvió el trámite») junto a «Se rechaza la solicitud…», con insignia «Observado» (S21, S22, S36).
+- **D1:** el conteo no cuadra: «observó un documento» con 2 a 8 archivos pedidos (S05–S08, S10–S12, S14, S21, S30, S33).
+- **D2:** el contrato aparece con el nombre de archivo del SGC («1792432546914_b2vsyy.pdf») en S38, caso real de hoy.
+- **D5:** «El SGC pide 1 archivo para este grupo» en todos los modales; «TE PIDEN 1 ARCHIVOS»; avisos sin tildes («El area revisora observo… reenvia»).
+- **D3:** «Carta poder simple: Falta enviar «Carta poder simple».» (S34). **D4:** 4–5 botones (móvil). **D9:** «en_evaluacion».
+
+### Límites de la prueba
+QA no puede probar el reenvío al SGC (los contratos sembrados son ficticios y el GET responde 404), la pantalla de pago tras la aprobación (la orden no se generó en las solicitudes clonadas) ni los correos (`RESEND_API_KEY` vacío).
+
+### Prod (solo lectura, 29-nov)
+- 6 de los 11 observados reales siguen con el motivo guardado cortado a 500 (o 240) aunque el SGC ya trae el completo: la corrección se aplica en la siguiente corrida del cron (la última fue a las 16:53 UTC, antes del deploy).
+- 25 expedientes de solicitudes inactivas de septiembre dan 404 en el SGC y el cron los sigue consultando.
+- Siguen las 22 alertas falsas del 25-nov (limpieza pendiente de autorización).
+
 ## Bugs
 
 | # | Severidad | Hallazgo | Escenarios | Impacto en prod |

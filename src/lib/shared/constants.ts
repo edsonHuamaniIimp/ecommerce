@@ -3633,6 +3633,8 @@ export const SGC_EVENT_TYPES = {
   WORKFLOW_ADVANCED: "workflow.advanced",
   WORKFLOW_RETURNED: "workflow.returned",
   WORKFLOW_APPROVED: "workflow.approved",
+  /** Fin del flujo (guia §6.2): señal recomendada; `workflow.approved` puede ser intermedio. */
+  WORKFLOW_COMPLETED: "workflow.completed",
   WORKFLOW_REJECTED: "workflow.rejected",
   CONTRACT_CLOSED: "contract.closed",
 } as const;
@@ -3883,6 +3885,8 @@ export const SGC_OBSERVACION_IMPLICITA_MENSAJE =
  * TEXT). El revisor escribe comentarios de mas de 1.000 caracteres; antes se cortaba a 500.
  */
 export const SGC_MOTIVO_DEVOLUCION_MAX = 4000;
+/** Largo maximo del motivo que se muestra en la campana (el texto completo queda en la tarjeta). */
+export const SGC_MOTIVO_ALERTA_MAX = 300;
 /**
  * Atraso maximo (entre `createdAt` del evento y su recepcion) para aplicar un webhook del SGC
  * tal cual. Uno mas viejo puede estar superado: el 25-nov llegaron 215 avisos con hasta 13 dias

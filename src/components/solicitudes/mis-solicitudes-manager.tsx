@@ -596,7 +596,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                         {row.flgActivo === false && (
                           <Badge className={`pointer-events-none text-[10px] ${BADGE_STYLES.NEUTRAL}`}><span>Dada de baja</span></Badge>
                         )}
-                        <EstadoSolicitudBadge estado={row.estadoSolicitud} />
+                        <EstadoSolicitudBadge estado={row.estadoSolicitud} solicitud={row} />
                       </div>
                     </div>
 
@@ -684,7 +684,9 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                           <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[11px] text-warning">
                             <p>
                               <span className="font-semibold">Acción requerida: </span>
-                              {obsSgc.length > 0
+                              {obsSgc.length > 0 && !obsSgcCorregidas && row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED
+                                ? "El área legal rechazó tu solicitud. Revisa el motivo, corrige lo indicado y solicita una nueva revisión."
+                                : obsSgc.length > 0
                                 ? obsSgcCorregidas
                                   ? reenvioSgcYaEnviado(row) ? "La corrección fue enviada. El área legal la está revisando." : correccionSgc.faltantes.length === 0 ? "La corrección fue registrada. Solicita una nueva revisión." : `Te piden ${correccionSgc.requeridos} archivos; llevas ${correccionSgc.cubiertos}.`
                                   : obsSgc.length === 1
@@ -887,7 +889,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                             {row.flgActivo === false && (
                               <Badge className={`pointer-events-none text-[10px] ${BADGE_STYLES.NEUTRAL}`}><span>Dada de baja</span></Badge>
                             )}
-                            <EstadoSolicitudBadge estado={row.estadoSolicitud} />
+                            <EstadoSolicitudBadge estado={row.estadoSolicitud} solicitud={row} />
                           </div>
                         </TableCell>
                         <TableCell className="text-right">
@@ -1086,7 +1088,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                     <Settings2 className="h-4 w-4" />
                   </Button>
                 )}
-                {detailRow && <EstadoSolicitudBadge estado={detailRow.estadoSolicitud} />}
+                {detailRow && <EstadoSolicitudBadge estado={detailRow.estadoSolicitud} solicitud={detailRow} />}
               </div>
             </div>
           </DialogHeader>

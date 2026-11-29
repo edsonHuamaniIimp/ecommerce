@@ -33,6 +33,7 @@ import { perfilService } from "@/lib/client/api/services/perfil-service";
 import { debidaDiligenciaService } from "@/lib/client/api/services/debida-diligencia-service";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { numberUtils } from "@/lib/shared/utils/number";
+import { revisionLegalSgcPendiente } from "@/lib/shared/utils/solicitud-documentos";
 import { DD_RUTAS, ESTADOS_CUOTA, ESTADOS_SOLICITUD, MONEDAS } from "@/lib/shared/constants";
 import type { SessionDTO } from "@/types/dto/auth/session.dto";
 import type { SolicitudDTO } from "@/types/dto/solicitudes/solicitudes-response.dto";
@@ -99,8 +100,9 @@ export function ClienteDashboardContent({ session, cargando }: Props) {
     const porPagar = cuotas.filter((c) => c.estado !== ESTADOS_CUOTA.PAGADO);
     return {
       totalReservas: solicitudes?.total ?? 0,
-      enEvaluacion: items.filter((s) => ESTADOS_EN_EVALUACION.includes(s.estadoSolicitud)).length,
-      aprobadas: items.filter((s) => ESTADOS_APROBADOS.includes(s.estadoSolicitud)).length,
+      /* Aprobada por el Asociado pero aun en revision legal (SGC): cuenta como en evaluacion. */
+      enEvaluacion: items.filter((s) => ESTADOS_EN_EVALUACION.includes(s.estadoSolicitud) || revisionLegalSgcPendiente(s)).length,
+      aprobadas: items.filter((s) => ESTADOS_APROBADOS.includes(s.estadoSolicitud) && !revisionLegalSgcPendiente(s)).length,
       cuotas: porPagar.length,
       montoPorPagar: porPagar.reduce((acc, c) => acc + (c.monto ?? 0), 0),
       recientes: items.slice(0, RESERVAS_RECIENTES),
@@ -207,7 +209,7 @@ export function ClienteDashboardContent({ session, cargando }: Props) {
                         {resumen.recientes.map((s) => (
                           <TableRow key={s.id}>
                             <TableCell className="font-mono text-xs whitespace-nowrap">{s.standCode}</TableCell>
-                            <TableCell><EstadoSolicitudBadge estado={s.estadoSolicitud} /></TableCell>
+                            <TableCell><EstadoSolicitudBadge estado={s.estadoSolicitud} solicitud={s} /></TableCell>
                             <TableCell className="hidden max-w-[180px] truncate text-xs sm:table-cell">{s.tipoStand ?? "-"}</TableCell>
                             <TableCell className="hidden text-xs whitespace-nowrap text-muted-foreground md:table-cell">{dateUtils.format(s.updatedAt)}</TableCell>
                           </TableRow>

@@ -1,9 +1,9 @@
 import { ALERTA_CLAVES } from "@/lib/shared/alert-templates";
-import { ALERTA_TIPOS } from "@/lib/shared/constants";
+import { ALERTA_TIPOS, SGC_MOTIVO_ALERTA_MAX } from "@/lib/shared/constants";
 import { enviarEmailPlantilla } from "@/lib/server/email";
 import { getAppUrl } from "@/lib/server/app-url";
 import { permiteCorreosSolicitud } from "@/lib/shared/utils/correos-solicitud";
-import { repararTextoSgc } from "@/lib/shared/utils/sgc";
+import { recortarTextoSgc, repararTextoSgc } from "@/lib/shared/utils/sgc";
 import type { ISolicitudesRepository } from "@/domain/ports/solicitudes-repository";
 
 /**
@@ -15,6 +15,9 @@ export async function notificarDevolucionSgc(
   solicitudId: string,
   motivo: string | null,
   documentos: string[],
+  /* `rechazo`: el SGC rechazo (no devolvio). Antes el aviso decia "observo 1 documento(s)...
+   * Documentos: Documentos de la solicitud", como si fuera una observacion de documentos. */
+  opciones: { rechazo?: boolean } = {},
 ): Promise<void> {
   try {
     const detalle = await solicitudes.detalle(solicitudId);
@@ -23,15 +26,27 @@ export async function notificarDevolucionSgc(
     const lista = documentos.length > 0 ? documentos : ["Documentos de la solicitud"];
 
     if (detalle.userId) {
+      const url = `/dashboard/mis-solicitudes?solicitud=${solicitudId}`;
       await solicitudes
-        .crearAlertaReserva({
-          userId: detalle.userId,
-          solicitudId,
-          tipo: ALERTA_TIPOS.DOCUMENTOS_OBSERVADOS,
-          clave: ALERTA_CLAVES.DOCUMENTOS_OBSERVADOS,
-          datos: { stands: detalle.standCode, total: lista.length, documentos: lista },
-          url: `/dashboard/mis-solicitudes?solicitud=${solicitudId}`,
-        })
+        .crearAlertaReserva(
+          opciones.rechazo
+            ? {
+                userId: detalle.userId,
+                solicitudId,
+                tipo: ALERTA_TIPOS.DOCUMENTOS_OBSERVADOS,
+                clave: ALERTA_CLAVES.SGC_RECHAZADO,
+                datos: { stands: detalle.standCode, motivo: motivo?.trim() ? recortarTextoSgc(repararTextoSgc(motivo.trim()), SGC_MOTIVO_ALERTA_MAX) : null },
+                url,
+              }
+            : {
+                userId: detalle.userId,
+                solicitudId,
+                tipo: ALERTA_TIPOS.DOCUMENTOS_OBSERVADOS,
+                clave: ALERTA_CLAVES.DOCUMENTOS_OBSERVADOS,
+                datos: { stands: detalle.standCode, total: lista.length, documentos: lista },
+                url,
+              },
+        )
         .catch(() => {});
     }
     if (detalle.email && permiteCorreosSolicitud(detalle.tipo)) {

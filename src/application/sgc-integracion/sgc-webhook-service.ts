@@ -110,7 +110,11 @@ export class SgcWebhookApplicationService {
     if (!expediente) return;
 
     if (EVENTOS_RECONCILIABLES.has(payload.eventType) && esEventoSgcAtrasado(payload.createdAt, Date.now(), SGC_WEBHOOK_ATRASO_MAX_MS)) {
-      await this.reconciliarEventoAtrasado(payload, expediente);
+      await this.reconciliarConGet(payload, expediente, "Evento atrasado del SGC no aplicado");
+      return;
+    }
+    if (this.requiereEstadoDelGet(payload, expediente)) {
+      await this.reconciliarConGet(payload, expediente, "Evento del SGC sin estado suficiente en el aviso");
       return;
     }
 
@@ -142,6 +146,8 @@ export class SgcWebhookApplicationService {
         break;
       }
       case SGC_EVENT_TYPES.WORKFLOW_APPROVED:
+      case SGC_EVENT_TYPES.WORKFLOW_COMPLETED:
+        /* Solo llega aqui con `finalization` (ver `requiereEstadoDelGet`). */
         cambios.lifecycleStatus =
           data.finalization === SGC_FINALIZATION.ACTIVE
             ? SGC_LIFECYCLE_STATUSES.ACTIVE
@@ -223,7 +229,9 @@ export class SgcWebhookApplicationService {
         : null;
     if (notificarDevolucion && this.solicitudes) {
       const documentos = documentosAvisoDevolucionSgc(cambios.observaciones ?? []);
-      await notificarDevolucionSgc(this.solicitudes, expediente.solicitudId, motivoNuevo, documentos);
+      await notificarDevolucionSgc(this.solicitudes, expediente.solicitudId, motivoNuevo, documentos, {
+        rechazo: cambios.lifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED,
+      });
       if (resultadoContrato) {
         await notificarContratoObservadoSgc({
           solicitudId: expediente.solicitudId,
@@ -240,6 +248,32 @@ export class SgcWebhookApplicationService {
   }
 
   /**
+   * Eventos cuyo `data` no basta para fijar el estado local; manda el GET del expediente:
+   * - `workflow.started`: el SGC abrio otra ronda. Puede venir de nuestro reenvio, pero tambien
+   *   de «Aceptar lo recibido», una correccion administrativa o el panel del SGC (bitacora SGC
+   *   26-ago y 09-nov): las observaciones previas quedaron resueltas y el aviso no lo dice.
+   * - `workflow.returned` con el tramite ya aprobado: retroceso administrativo (bitacora SGC
+   *   27-oct; guia §8). El pago y la facturacion no se tocan: la sincronizacion solo ajusta
+   *   el estado del SGC.
+   * - `workflow.approved` / `workflow.completed` sin `finalization`: aprobacion intermedia
+   *   (guia §6.2). Antes se tomaba como finalizado y habilitaba la orden de pago.
+   */
+  private requiereEstadoDelGet(payload: SgcWebhookPayload, expediente: SgcExpedienteEntity): boolean {
+    const finalizacion = payload.data?.finalization;
+    switch (payload.eventType) {
+      case SGC_EVENT_TYPES.WORKFLOW_STARTED:
+        return true;
+      case SGC_EVENT_TYPES.WORKFLOW_RETURNED:
+        return esAprobadoSgc(expediente.lifecycleStatus);
+      case SGC_EVENT_TYPES.WORKFLOW_APPROVED:
+      case SGC_EVENT_TYPES.WORKFLOW_COMPLETED:
+        return finalizacion !== SGC_FINALIZATION.ACTIVE && finalizacion !== SGC_FINALIZATION.FINALIZED;
+      default:
+        return false;
+    }
+  }
+
+  /**
    * Evento atrasado: su `data` puede describir una ronda ya superada. No se aplica ni se avisa
    * al cliente con el payload; se toma el estado vigente del GET (la sincronizacion decide
    * estado, observaciones, regeneracion y avisos con sus reglas de idempotencia). Sin GET no se
@@ -247,16 +281,21 @@ export class SgcWebhookApplicationService {
    * (`lastReturn` solo cubre devoluciones), asi que se conserva el `reason` del evento si el
    * expediente sigue rechazado.
    */
-  private async reconciliarEventoAtrasado(payload: SgcWebhookPayload, expediente: SgcExpedienteEntity): Promise<void> {
+  private async reconciliarConGet(payload: SgcWebhookPayload, expediente: SgcExpedienteEntity, causa: string): Promise<void> {
     const detalle = this.sincronizador
       ? await this.sincronizador.consultarExpediente(expediente.solicitudId).catch(() => null)
       : null;
     if (!detalle) {
-      throw new Error("Evento atrasado del SGC no aplicado: el GET del expediente no respondio; lo corrige la reconciliacion.");
+      throw new Error(`${causa}: el GET del expediente no respondio; lo corrige la reconciliacion.`);
     }
     if (payload.eventType === SGC_EVENT_TYPES.WORKFLOW_REJECTED && detalle.lifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED) {
       const motivo = motivoDevolucion(payload.data?.reason);
       if (motivo) await this.sgcRepo.actualizarExpediente(expediente.id, { devolucionMotivo: motivo });
+    }
+    /* La sincronizacion habilita la orden de pago pero no envia el correo de aprobacion (solo
+     * lo hace el webhook): si el GET confirma la aprobacion, se envia aqui una sola vez. */
+    if (esAprobadoSgc(detalle.lifecycleStatus) && !esAprobadoSgc(expediente.lifecycleStatus) && !expediente.bypassAprobado) {
+      await this.notificarAprobacion(expediente.solicitudId);
     }
   }
 

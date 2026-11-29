@@ -14,6 +14,8 @@ export const ALERTA_CLAVES = {
   FACTURA_ANULADA_RECHAZADA: "factura-anulada-rechazada",
   DOCUMENTOS_OBSERVADOS: "documentos-observados",
   SGC_CONTRATO_OBSERVADO: "sgc-contrato-observado",
+  /** El area legal (SGC) rechazo la solicitud: subsanable, pero no es una observacion de documentos. */
+  SGC_RECHAZADO: "sgc-rechazado",
   CONTRATO_REGENERADO_REPRESENTANTES: "contrato-regenerado-representantes",
 } as const;
 
@@ -31,10 +33,17 @@ export interface AlertaDatosMap {
   "factura-anulada-rechazada": { cuota: number; documento: string };
   "documentos-observados": { stands: string; total: number; documentos?: string[] };
   "sgc-contrato-observado": { stands: string; empresa?: string | null; autoRegenerado: boolean; motivo?: string | null };
+  "sgc-rechazado": { stands: string; motivo?: string | null };
   "contrato-regenerado-representantes": { stands: string };
 }
 
 export type AlertaDatos = AlertaDatosMap[AlertaClave];
+
+/** Cierra una frase interpolada con punto si no termina en puntuacion (motivos libres del SGC). */
+export function conPunto(texto: string): string {
+  const t = texto.trim();
+  return /[.!?…]$/.test(t) ? t : `${t}.`;
+}
 
 /** Par titulo/mensaje ya resuelto para mostrar en la campana. */
 export interface AlertaPlantilla {

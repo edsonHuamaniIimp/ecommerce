@@ -800,3 +800,36 @@ describe("SgcIntegracionApplicationService.enviarExpedienteAlSgc", () => {
     expect(client.reabrirExpediente).not.toHaveBeenCalled();
   });
 });
+
+describe("SgcIntegracionApplicationService.consultarExpediente — rechazo detectado sin webhook", () => {
+  it("avisa con la plantilla de rechazo y no reutiliza el motivo de una devolucion anterior", async () => {
+    const client = clientMock();
+    vi.mocked(client.consultarExpediente).mockResolvedValue({
+      contractId: "contract-1",
+      lifecycleStatus: SGC_LIFECYCLE_STATUSES.REJECTED,
+      stage: SGC_STAGES.DRAFTING,
+      version: 4,
+      updatedAt: "2026-11-28T10:00:00Z",
+      documents: [],
+      missingDocuments: [],
+      lastReturn: { returnId: "r1", reason: "RONDA 1 - Falta firma.", requiresDocumentChange: true, occurredAt: "2026-11-20T10:00:00Z", resolvedAt: "2026-11-21T10:00:00Z" },
+      history: [
+        { id: "h2", source: "round", title: "Revisión 2 iniciada", detail: null, occurredAt: "2026-11-21T10:00:00Z" },
+        { id: "h1", source: "observation", title: "Observación bloqueante · resolved", detail: "RONDA 1 - Falta firma.", occurredAt: "2026-11-20T10:00:00Z" },
+      ],
+    } as never);
+    const repo = sgcRepoMock(expediente({
+      contractId: "contract-1",
+      estadoEnvio: SGC_ESTADO_ENVIO.CREADO,
+      lifecycleStatus: null,
+      observaciones: [],
+      devolucionMotivo: "RONDA 1 - Falta firma.",
+    }));
+    const solicitudes = solicitudRepoMock(detalle({ userId: "user-1" }));
+    const svc = new SgcIntegracionApplicationService(solicitudes, repo, client, documentoOrigenMock(), CONFIG);
+    await svc.consultarExpediente("sol-1", { regenerarContrato: false });
+    const alerta = vi.mocked(solicitudes.crearAlertaReserva).mock.calls[0]?.[0];
+    expect(alerta?.clave).toBe("sgc-rechazado");
+    expect(alerta?.datos).toEqual(expect.objectContaining({ motivo: null }));
+  });
+});

@@ -41,3 +41,22 @@ describe("alert-templates (campana es/en)", () => {
     expect(localizarAlerta(desconocida, "en")).toEqual({ titulo: "Guardado", mensaje: "Guardado" });
   });
 });
+
+describe("alerta de rechazo del SGC (D8)", () => {
+  it("dice que el area legal rechazo e incluye el motivo, sin listar documentos", () => {
+    const es = getAlertaPlantilla(ALERTA_CLAVES.SGC_RECHAZADO, "es", { stands: "836", motivo: "La empresa no cuenta con RUC activo." });
+    expect(es?.titulo).toBe("Solicitud rechazada por el área legal");
+    expect(es?.mensaje).toContain("rechazó la solicitud 836");
+    expect(es?.mensaje).toContain("Motivo: La empresa no cuenta con RUC activo.");
+    expect(es?.mensaje).not.toContain("Documentos de la solicitud");
+    const sinMotivo = getAlertaPlantilla(ALERTA_CLAVES.SGC_RECHAZADO, "en", { stands: "836", motivo: null });
+    expect(sinMotivo?.mensaje).not.toContain("Reason:");
+  });
+});
+
+describe("alerta de rechazo: puntuacion del motivo", () => {
+  it("agrega punto si el motivo libre no termina en puntuacion", () => {
+    const es = getAlertaPlantilla(ALERTA_CLAVES.SGC_RECHAZADO, "es", { stands: "836", motivo: "Falta RUC activo" });
+    expect(es?.mensaje).toContain("Motivo: Falta RUC activo. Corrige");
+  });
+});

@@ -58,18 +58,23 @@ try {
       await page.screenshot({ path: `${OUT}/${esc.id}${sfx}-1-tarjeta.png`, fullPage: true });
       r.textoTarjeta = (await page.locator("main").innerText().catch(() => page.innerText("body"))).slice(0, 6000);
       r.botones = [...new Set((await page.locator("main button").allInnerTexts()).map((b) => b.trim()).filter(Boolean))];
+      r.deshabilitados = [...new Set((await page.locator("main button[disabled]").allInnerTexts()).map((b) => b.trim()).filter(Boolean))];
+      /* Cada accion por separado (no se pulsa "Solicitar nueva revision": reenvia al SGC). */
+      r.modales = {};
       for (const etiqueta of ACCIONES) {
         const b = await botonExacto(page, etiqueta);
-        if (!b) continue;
-        r.clic = etiqueta;
+        if (!b || (await b.isDisabled())) continue;
+        r.clic ??= etiqueta;
         await b.click();
         await page.waitForTimeout(3000);
         const dlg = page.locator("[role=dialog]").last();
-        r.modalAccion = (await dlg.innerText().catch(() => "")).slice(0, 7000);
-        await page.screenshot({ path: `${OUT}/${esc.id}${sfx}-2-accion.png`, fullPage: false });
+        const texto = (await dlg.innerText().catch(() => "")).slice(0, 7000);
+        r.modales[etiqueta] = texto;
+        r.modalAccion ??= texto;
+        const slug = etiqueta.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+        await page.screenshot({ path: `${OUT}/${esc.id}${sfx}-2-${slug}.png`, fullPage: false });
         await page.keyboard.press("Escape");
         await page.waitForTimeout(1000);
-        break;
       }
       const ver = await botonExacto(page, "Ver detalle");
       if (ver) {
@@ -83,7 +88,7 @@ try {
       const al = await ctx.request.get(`${BASE}/api/alertas/listar`);
       if (al.ok()) {
         const j = await al.json();
-        r.alertas = (j.data?.alertas ?? j.alertas ?? []).slice(0, 3).map((a) => ({ titulo: a.titulo ?? a.title, mensaje: a.mensaje ?? a.message }));
+        r.alertas = (j.data?.alertas ?? j.alertas ?? []).slice(0, 6).map((a) => ({ titulo: a.titulo ?? a.title, mensaje: a.mensaje ?? a.message }));
       }
     } catch (e) {
       r.error = e.message;

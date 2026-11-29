@@ -240,7 +240,7 @@ del 25-nov, más nuevo que la copia v11 del 12-nov) y consulta de solo lectura a
 | ISC/EXCELLENCE: el SGC marca el contrato y el comentario pide otro anexo; ese anexo no se enviaba | Regla 9 (solo lo observado) | Si la devolución no marca adjuntos ni grupos, se envía también lo que el cliente subió después de la devolución vigente (`lastReturn.occurredAt` o la observación abierta más antigua). Un error del SGC con ese extra no frena el reenvío. Si el SGC marcó adjuntos, la regla 9 sigue igual (caso ULMA) |
 | Envío automático del primer trámite (SGC, 18-nov) | Subíamos el contrato antes que los anexos; con el interruptor encendido los anexos llegan con el trámite ya enviado (409) | `enviarExpedienteAlSgc`: anexos primero, contrato al final |
 | 422 «Sube al menos un adjunto nuevo o actualizado» (devolución «solo adjuntos» sin marcar ninguno) | Sin traducción: llegaba como error genérico | Mensaje claro al cliente en `reenviarObservacion` |
-| El motivo de un rechazo no está en el GET | `lastReturn` solo cubre devoluciones (`workflow_returns`); el rechazo vive en `workflow_approvals.reason` | Pendiente del SGC (ver `docs/05-integraciones/solicitud-sgc-comentario-devolucion.md`). En prod hay 1 expediente rechazado sin motivo |
+| El motivo de un rechazo no está en el GET | `lastReturn` solo cubre devoluciones (`workflow_returns`); el rechazo vive en `workflow_approvals.reason` | Pendiente del SGC (ver `docs/05-integraciones/solicitud-sgc-comentario-devolucion.md`). El único rechazado sin motivo en prod es una prueba inactiva de septiembre |
 
 Verificado: el webhook sí llega desde el 25-nov (último evento: 27-nov). El estado de los 25
 expedientes afectados se autocorrigió; las alertas y el contrato regenerado siguen en prod (limpieza
@@ -250,3 +250,27 @@ pendiente de autorización).
 17. **Un webhook atrasado no se aplica tal cual:** puede describir una ronda superada. Manda el GET.
 18. **Los anexos se suben antes que el contrato** en el primer envío.
 19. **La guía vigente del SGC está en su repo** (`docs/APIS_USE_HOOKS.md`, `docs/INTEGRATIONS.md`, `BITACORA.md`), no en las copias descargadas.
+
+## 12. 29 nov 2026 (noche): lectura completa y corrección con base
+
+Se leyó completa la documentación propia, el contexto histórico, las reglas del proyecto y el repo
+oficial del SGC (guía, `INTEGRATIONS.md`, flujos y su `BITACORA.md` de 7.877 líneas). Hallazgos y
+correcciones:
+
+| Caso | Causa raíz | Corrección |
+|---|---|---|
+| Retroceso administrativo tras aprobar: el trámite seguía «Vigente» (prod 27-oct, 2 casos) | `workflow.returned` con `requiresDocumentChange: false` no cambia el estado (regla C2) | Una devolución con el expediente local aprobado toma el estado del GET. No se tocan pago ni facturación (sesión 27: los pagos no se reinician) |
+| `workflow.started` ignorado: tras «Aceptar lo recibido», corrección administrativa o reenvío desde el panel del SGC el cliente seguía viendo observaciones viejas | El evento era no-op | Estado desde el GET |
+| `workflow.completed` ignorado (76 vs 71 `approved` en prod) y aprobación intermedia sin `finalization` tratada como finalizada | Solo se leía `approved` y `finalization !== active` → `finalized` | `completed` con `finalization` = `approved`; sin `finalization` manda el GET. Si el GET confirma la aprobación se envía el correo una vez (el sync no lo envía) |
+| Cliente veía «Aprobado» con Legal (SGC) revisando | `estadoSolicitud` se calcula solo con la revisión local | Insignia «En revisión legal» y Mi Panel lo cuenta en evaluación. `estadoSolicitud` no cambia (lo usan Montaje, facturación y P38) |
+| Rechazo avisado como «observó 1 documento(s)… Documentos de la solicitud» | Plantilla compartida con las observaciones | Plantilla `sgc-rechazado` con el motivo; por sync no se reutiliza el motivo de una devolución anterior |
+| Modal: el original observado contaba como corrección (si tuviera `sgc_document_id`) | Sin control de fecha, distinto de `estadoCorreccionSgc` | `documentoCubreObservacionSgc`: sin vínculo explícito solo cuenta lo subido después de la observación |
+
+### Lecciones de las pruebas (no repetir)
+20. **Sembrar como prod:** los expedientes reales tienen `sgc_documento` (documentos enviados) y los
+    anexos originales no tienen `sgc_document_id`. Sin eso aparecieron falsos bugs (B9, parte de D4 y B7).
+21. **No encadenar rondas que la realidad no permite:** una ronda 2 exige que el cliente firme antes
+    (el SGC rechaza `/resend` sin versión nueva). B10 fue un artefacto de la prueba.
+22. **Verificar cada afirmación de un agente en el código fuente** (el GET no trae el motivo del rechazo).
+23. **El cron de reconciliación no corre cada 10 min:** GitHub lo ejecuta cada 7–9 h. No contar con él
+    como red de seguridad rápida (pendiente moverlo a un scheduler confiable; requiere AWS).

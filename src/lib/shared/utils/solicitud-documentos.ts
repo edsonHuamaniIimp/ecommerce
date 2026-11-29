@@ -433,6 +433,45 @@ export function enVentanaLegalSgc(s: SolicitudDocumentosGate): boolean {
 }
 
 /**
+ * Aprobada por el Asociado pero el area legal (SGC) aun no la aprueba: el cliente no debe ver
+ * "Aprobado" mientras Legal revisa (antes se mostraba igual que un tramite aprobado por el SGC).
+ * Solo cambia lo que se muestra: `estadoSolicitud` calculado no se toca porque lo consumen la
+ * API de Montaje, facturacion y P38. Un bypass o la firma completa de P38 dejan el SGC aprobado
+ * localmente (`active`/`finalized`), asi que siguen mostrandose como aprobados.
+ */
+export function revisionLegalSgcPendiente(
+  s: Pick<SolicitudDocumentosGate, "estadoSolicitud" | "sgcEnabled" | "sgcEstadoEnvio" | "sgcLifecycleStatus" | "revisiones">,
+): boolean {
+  return (
+    s.estadoSolicitud === ESTADOS_SOLICITUD.APROBADO &&
+    s.sgcEnabled &&
+    s.sgcEstadoEnvio !== null &&
+    legalDelegadaAlSgc(s.revisiones) &&
+    s.sgcLifecycleStatus !== SGC_LIFECYCLE_STATUSES.ACTIVE &&
+    s.sgcLifecycleStatus !== SGC_LIFECYCLE_STATUSES.FINALIZED
+  );
+}
+
+/**
+ * Un documento del cliente cubre una observacion del SGC si esta vinculado explicitamente
+ * (`sgcObservationId`) o, sin vinculo, si se subio DESPUES de la observacion y coincide por
+ * documento del SGC, pieza, titulo o requisito. El archivo original observado no es su
+ * correccion (mismo criterio que `estadoCorreccionSgc`). Una observacion sin fecha no excluye
+ * nada (compatibilidad). Un documento vinculado a otra observacion nunca la cubre.
+ */
+export function documentoCubreObservacionSgc(d: DocumentoLike, o: SgcObservacionLike): boolean {
+  if (d.estado && d.estado !== ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO) return false;
+  if (o.observationId && d.sgcObservationId && d.sgcObservationId !== o.observationId) return false;
+  if (o.observationId && d.sgcObservationId === o.observationId) return true;
+  if (o.createdAt && !dateUtils.isAfter(d.createdAt ?? null, o.createdAt)) return false;
+  if (o.documentId && d.sgcDocumentId === o.documentId) return true;
+  if (d.sgcPieceId && o.pieces?.some((piece) => piece.id === d.sgcPieceId)) return true;
+  const titulos = o.expectedDocumentTitles ?? [];
+  if (d.sgcTitle && (d.sgcTitle === o.title || titulos.includes(d.sgcTitle))) return true;
+  return Boolean(o.requisito && d.requisito === o.requisito);
+}
+
+/**
  * Ventana de **subsanacion SGC**: el SGC devolvio (rechazo) el tramite y el cliente debe
  * descargar el contrato y subir su version firmada para que el administrador lo reenvie.
  *

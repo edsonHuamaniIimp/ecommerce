@@ -1,11 +1,21 @@
 "use client";
 
 import { Badge } from "@nrivera-iimp/ui-kit-iimp";
-import { AlertCircle, CheckCircle2, Clock, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock, Scale, XCircle } from "lucide-react";
 import { BADGE_STYLES, ESTADOS_SOLICITUD } from "@/lib/shared/constants";
+import { revisionLegalSgcPendiente } from "@/lib/shared/utils/solicitud-documentos";
 
-/** Badge del estado de la solicitud (mismo criterio en todas las bandejas de solicitudes). */
-export function EstadoSolicitudBadge({ estado }: { estado: string | null }) {
+type SolicitudConRevisionLegal = Parameters<typeof revisionLegalSgcPendiente>[0];
+
+/**
+ * Badge del estado de la solicitud (mismo criterio en todas las bandejas de solicitudes).
+ * Con `solicitud` (vista del cliente), una solicitud aprobada por el Asociado que el area legal
+ * (SGC) aun revisa se muestra "En revision legal" en lugar de "Aprobado".
+ */
+export function EstadoSolicitudBadge({ estado, solicitud }: { estado: string | null; solicitud?: SolicitudConRevisionLegal }) {
+  if (solicitud && revisionLegalSgcPendiente(solicitud)) {
+    return <Badge className={`pointer-events-none text-[10px] ${BADGE_STYLES.INFO}`}><Scale className="mr-0.5 h-2.5 w-2.5" /><span>En revisión legal</span></Badge>;
+  }
   if (estado === ESTADOS_SOLICITUD.APROBADO) {
     return <Badge className={`pointer-events-none text-[10px] ${BADGE_STYLES.SUCCESS}`}><CheckCircle2 className="mr-0.5 h-2.5 w-2.5" /><span>Aprobado</span></Badge>;
   }

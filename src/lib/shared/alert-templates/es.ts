@@ -1,5 +1,5 @@
 import { REVISION_AREA_LABELS } from "@/lib/shared/constants";
-import type { AlertaClave, AlertaDatosMap, AlertaPlantilla } from "./tipos";
+import { conPunto, type AlertaClave, type AlertaDatosMap, type AlertaPlantilla } from "./tipos";
 
 /** Plantillas de alerta en espanol (texto de la campana de notificaciones). */
 export const PLANTILLAS_ALERTA_ES: { [K in AlertaClave]: (datos: AlertaDatosMap[K]) => AlertaPlantilla } = {
@@ -43,6 +43,10 @@ export const PLANTILLAS_ALERTA_ES: { [K in AlertaClave]: (datos: AlertaDatosMap[
   "documentos-observados": ({ stands, total, documentos }) => ({
     titulo: "Documentos observados",
     mensaje: `El area revisora observo ${total} documento(s) de la solicitud ${stands}.${documentos?.length ? ` Documentos: ${documentos.join("; ")}.` : ""} Reemplaza las nuevas versiones y reenvia la solicitud a revision.`,
+  }),
+  "sgc-rechazado": ({ stands, motivo }) => ({
+    titulo: "Solicitud rechazada por el área legal",
+    mensaje: `El área legal rechazó la solicitud ${stands}.${motivo ? ` Motivo: ${conPunto(motivo)}` : ""} Corrige lo indicado y vuelve a solicitar la revisión.`,
   }),
   "contrato-regenerado-representantes": ({ stands }) => ({
     titulo: "Contrato regenerado por cambio de representantes",

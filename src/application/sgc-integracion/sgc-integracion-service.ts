@@ -428,8 +428,13 @@ export class SgcIntegracionApplicationService {
         await notificarDevolucionSgc(
           this.solicitudRepo,
           solicitudId,
-          motivoNuevo ?? expediente.devolucionMotivo ?? null,
+          /* Rechazo sin webhook: el GET no trae su motivo; no se reutiliza el de una devolucion
+           * anterior (guardado) ni el texto de la observacion implicita. */
+          detalle.lifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED
+            ? motivoHistorial
+            : motivoNuevo ?? expediente.devolucionMotivo ?? null,
           documentos,
+          { rechazo: detalle.lifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED },
         );
         if (resultadoContrato) {
           await notificarContratoObservadoSgc({
@@ -542,8 +547,11 @@ export class SgcIntegracionApplicationService {
           await notificarDevolucionSgc(
             this.solicitudRepo,
             expediente.solicitudId,
-            motivoNuevo ?? expediente.devolucionMotivo ?? null,
+            detalle.lifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED
+              ? motivoHistorial
+              : motivoNuevo ?? expediente.devolucionMotivo ?? null,
             documentos,
+            { rechazo: detalle.lifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED },
           );
           if (resultadoContrato) {
             await notificarContratoObservadoSgc({

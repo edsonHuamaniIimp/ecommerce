@@ -60,7 +60,7 @@ function montar(exp: SgcExpedienteEntity = expediente(), sincronizador?: SgcSinc
     actualizarExpediente: vi.fn().mockResolvedValue(exp),
   } as unknown as ISgcRepository;
   const solicitudes = {
-    detalle: vi.fn().mockResolvedValue({ id: "sol-1", standCode: "836", email: "cliente@example.invalid", userId: "user-1" }),
+    detalle: vi.fn().mockResolvedValue({ id: "sol-1", standCode: "836", email: "cliente@example.invalid", userId: "user-1", docsAdjuntos: [] }),
     crearAlertaReserva: vi.fn().mockResolvedValue(undefined),
   } as unknown as ISolicitudesRepository;
   const svc = new SgcWebhookApplicationService(repo, sgcRepo, CONFIG, solicitudes, undefined, undefined, undefined, sincronizador);
@@ -257,5 +257,127 @@ describe("webhook atrasado del SGC (25-nov: 215 avisos con hasta 13 dias de atra
     await svc.procesar(evento(SGC_EVENT_TYPES.WORKFLOW_RETURNED, { reason: "Adjuntar vigencia.", observations: [contratoAbierto] }));
     expect(sincronizador.consultarExpediente).not.toHaveBeenCalled();
     expect(cambios()?.lifecycleStatus).toBe(SGC_LIFECYCLE_STATUSES.OBSERVED);
+  });
+});
+
+describe("webhook: eventos cuyo estado lo decide el GET del expediente", () => {
+  const sincronizadorCon = (lifecycleStatus: string | null) => ({
+    consultarExpediente: vi.fn().mockResolvedValue({ contractId: "contract-1", lifecycleStatus, stage: SGC_STAGES.INTERNAL_REVIEW, documents: [] }),
+  }) as unknown as SgcSincronizadorExpediente;
+
+  it("workflow.started (p. ej. «Aceptar lo recibido») no aplica el aviso: delega el estado al GET", async () => {
+    const sincronizador = sincronizadorCon("legal-review");
+    const { svc, sgcRepo, alerta } = montar(expediente({ lifecycleStatus: SGC_LIFECYCLE_STATUSES.OBSERVED, observaciones: [contratoAbierto as SgcObservacionDocumento] }), sincronizador);
+    await svc.procesar(evento(SGC_EVENT_TYPES.WORKFLOW_STARTED, { round: 2, acceptedWithMissing: true }));
+    expect(sincronizador.consultarExpediente).toHaveBeenCalledWith("sol-1");
+    expect(sgcRepo.actualizarExpediente).not.toHaveBeenCalled();
+    expect(alerta()).toBeUndefined();
+  });
+
+  it("una devolucion con el tramite ya aprobado (retroceso administrativo) no observa ni avisa: manda el GET", async () => {
+    const sincronizador = sincronizadorCon("management-review");
+    const { svc, sgcRepo, alerta } = montar(expediente({ lifecycleStatus: SGC_LIFECYCLE_STATUSES.FINALIZED }), sincronizador);
+    await svc.procesar(evento(SGC_EVENT_TYPES.WORKFLOW_RETURNED, { reason: "Corrección administrativa: la aprobación de Gerencia no era válida.", requiresDocumentChange: false, observations: [] }));
+    expect(sincronizador.consultarExpediente).toHaveBeenCalledWith("sol-1");
+    expect(sgcRepo.actualizarExpediente).not.toHaveBeenCalled();
+    expect(alerta()).toBeUndefined();
+  });
+
+  it("una devolucion durante la revision se sigue aplicando desde el aviso", async () => {
+    const sincronizador = sincronizadorCon(SGC_LIFECYCLE_STATUSES.OBSERVED);
+    const { svc, cambios } = montar(expediente(), sincronizador);
+    await svc.procesar(evento(SGC_EVENT_TYPES.WORKFLOW_RETURNED, { reason: "Adjuntar vigencia.", observations: [contratoAbierto] }));
+    expect(sincronizador.consultarExpediente).not.toHaveBeenCalled();
+    expect(cambios()?.lifecycleStatus).toBe(SGC_LIFECYCLE_STATUSES.OBSERVED);
+  });
+
+  it("workflow.completed con finalization aprueba igual que workflow.approved", async () => {
+    const { svc, cambios } = montar(expediente());
+    await svc.procesar(evento(SGC_EVENT_TYPES.WORKFLOW_COMPLETED, { finalization: "finalized", round: 1 }));
+    expect(cambios()?.lifecycleStatus).toBe(SGC_LIFECYCLE_STATUSES.FINALIZED);
+  });
+
+  it("una aprobacion intermedia (sin finalization) no finaliza: manda el GET", async () => {
+    const sincronizador = sincronizadorCon("management-review");
+    const { svc, sgcRepo } = montar(expediente(), sincronizador);
+    await svc.procesar(evento(SGC_EVENT_TYPES.WORKFLOW_APPROVED, { round: 1, step: "legal-review" }));
+    expect(sincronizador.consultarExpediente).toHaveBeenCalled();
+    expect(sgcRepo.actualizarExpediente).not.toHaveBeenCalled();
+  });
+});
+
+describe("webhook: aviso de rechazo (D8)", () => {
+  it("un rechazo avisa con la plantilla de rechazo y el motivo, no como documentos observados", async () => {
+    const { svc, alerta } = montar();
+    await svc.procesar(evento(SGC_EVENT_TYPES.WORKFLOW_REJECTED, { reason: "Se rechaza: la empresa no cuenta con RUC activo.", round: 1 }));
+    expect(alerta()?.clave).toBe("sgc-rechazado");
+    expect(alerta()?.datos).toEqual(expect.objectContaining({ motivo: "Se rechaza: la empresa no cuenta con RUC activo." }));
+  });
+  it("una devolucion sigue usando la plantilla de documentos observados", async () => {
+    const { svc, alerta } = montar();
+    await svc.procesar(evento(SGC_EVENT_TYPES.WORKFLOW_RETURNED, { reason: "Adjuntar vigencia.", observations: [contratoAbierto] }));
+    expect(alerta()?.clave).toBe("documentos-observados");
+  });
+});
+
+describe("webhook con estado desde el GET: casos de la revision independiente", () => {
+  const sincronizadorCon = (lifecycleStatus: string | null) => ({
+    consultarExpediente: vi.fn().mockResolvedValue({ contractId: "contract-1", lifecycleStatus, stage: SGC_STAGES.APPROVAL, documents: [] }),
+  }) as unknown as SgcSincronizadorExpediente;
+  const sinGet = () => ({ consultarExpediente: vi.fn().mockResolvedValue(null) }) as unknown as SgcSincronizadorExpediente;
+  type ConAprobacion = { notificarAprobacion: (solicitudId: string) => Promise<void> };
+  const espiaAprobacion = () =>
+    vi.spyOn(SgcWebhookApplicationService.prototype as unknown as ConAprobacion, "notificarAprobacion").mockResolvedValue(undefined);
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ["workflow.started", SGC_EVENT_TYPES.WORKFLOW_STARTED, {}, null],
+    ["returned sobre aprobado", SGC_EVENT_TYPES.WORKFLOW_RETURNED, { reason: "Corrección administrativa", requiresDocumentChange: false, observations: [] }, SGC_LIFECYCLE_STATUSES.FINALIZED],
+    ["approved sin finalization", SGC_EVENT_TYPES.WORKFLOW_APPROVED, { round: 1 }, null],
+  ])("si el GET no responde (%s) no cambia nada y deja el error en el inbox", async (_n, tipo, data, lifecycle) => {
+    const { svc, repo, sgcRepo, alerta } = montar(expediente({ lifecycleStatus: lifecycle }), sinGet());
+    await svc.procesar(evento(tipo, data));
+    expect(sgcRepo.actualizarExpediente).not.toHaveBeenCalled();
+    expect(alerta()).toBeUndefined();
+    expect(vi.mocked(repo.marcarProcesado).mock.calls[0]?.[1]).toMatch(/GET del expediente no respondio/);
+  });
+
+  it("con bypass admin (Vigente local), una devolucion no lo revierte desde el aviso", async () => {
+    const sincronizador = sincronizadorCon("legal-review");
+    const { svc, sgcRepo, alerta } = montar(expediente({ lifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE, bypassAprobado: true }), sincronizador);
+    await svc.procesar(evento(SGC_EVENT_TYPES.WORKFLOW_RETURNED, { reason: "Adjuntar vigencia.", observations: [contratoAbierto] }));
+    expect(sincronizador.consultarExpediente).toHaveBeenCalled();
+    expect(sgcRepo.actualizarExpediente).not.toHaveBeenCalled();
+    expect(alerta()).toBeUndefined();
+  });
+
+  it("un retroceso sobre un tramite aprobado no toca la orden de pago", async () => {
+    const { svc, solicitudes } = montar(expediente({ lifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE }), sincronizadorCon("management-review"));
+    const marcarOrdenPago = vi.fn();
+    (solicitudes as unknown as { marcarOrdenPago: typeof marcarOrdenPago }).marcarOrdenPago = marcarOrdenPago;
+    await svc.procesar(evento(SGC_EVENT_TYPES.WORKFLOW_RETURNED, { reason: "Corrección administrativa", requiresDocumentChange: false, observations: [] }));
+    expect(marcarOrdenPago).not.toHaveBeenCalled();
+  });
+
+  it("una aprobacion que el GET confirma envia el correo de aprobacion una sola vez", async () => {
+    const espia = espiaAprobacion();
+    const { svc } = montar(expediente(), sincronizadorCon(SGC_LIFECYCLE_STATUSES.FINALIZED));
+    await svc.procesar(evento(SGC_EVENT_TYPES.WORKFLOW_COMPLETED, { round: 1 }));
+    expect(espia).toHaveBeenCalledTimes(1);
+    expect(espia).toHaveBeenCalledWith("sol-1");
+  });
+
+  it("si el GET no confirma la aprobacion (intermedia) no se envia correo", async () => {
+    const espia = espiaAprobacion();
+    const { svc } = montar(expediente(), sincronizadorCon("management-review"));
+    await svc.procesar(evento(SGC_EVENT_TYPES.WORKFLOW_APPROVED, { round: 1 }));
+    expect(espia).not.toHaveBeenCalled();
+  });
+
+  it("con bypass admin no se reenvia el correo aunque el GET ya este aprobado", async () => {
+    const espia = espiaAprobacion();
+    const { svc } = montar(expediente({ lifecycleStatus: null, bypassAprobado: true }), sincronizadorCon(SGC_LIFECYCLE_STATUSES.ACTIVE));
+    await svc.procesar(evento(SGC_EVENT_TYPES.WORKFLOW_STARTED, {}));
+    expect(espia).not.toHaveBeenCalled();
   });
 });

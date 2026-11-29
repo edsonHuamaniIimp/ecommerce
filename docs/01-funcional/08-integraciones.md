@@ -14,7 +14,8 @@ consume el estado del workflow jurídico.
 - **Disparo**: al aprobar **Asociado** (nivel local; RF-14/15) se crea el expediente (`solicitudes-service.ts:113-115`; `SGC_TRIGGER_REVISION_AREA = ASOCIADO`).
 - **Idempotencia**: `Idempotency-Key` determinista `stands/reserva/{solicitudId}`; inbox `SgcWebhookEvento.eventId @unique`.
 - **Firma webhook**: `x-sgc-signature` = `t=<unix>,v1=<HMAC_SHA256(secret, timestamp.cuerpo_crudo)>`, tolerancia 300 s, comparación en tiempo constante.
-- **Eventos**: `workflow.started` (no-op), `workflow.advanced` (stage), `workflow.returned` (observed), `workflow.approved` (active/finalized), `workflow.rejected` (rejected), `contract.closed` (finalized).
+- **Eventos**: `workflow.advanced` (stage), `workflow.returned` (observed), `workflow.approved` / `workflow.completed` con `finalization` (active/finalized), `workflow.rejected` (rejected), `contract.closed` (finalized).
+  El estado lo decide el `GET /contracts/{id}` (no el aviso) en: `workflow.started`, una devolución que llega con el trámite ya aprobado (retroceso administrativo), una aprobación sin `finalization` (intermedia) y cualquier `advanced`/`returned`/`rejected` con más de 10 min de atraso. Si el GET no responde no se cambia nada y queda el error en el inbox.
 
 ### Endpoints propios
 
