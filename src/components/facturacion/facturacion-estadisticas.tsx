@@ -150,6 +150,9 @@ function GraficoCard({
 
 const EJE = { fontSize: 11, fill: "var(--viz-text)" } as const;
 
+/** Montos en una sola linea, con tipografia de cifras tabulares y tamano que escala con el ancho de la tarjeta. */
+const VALOR_KPI = "whitespace-nowrap text-xl tabular-nums sm:text-2xl";
+
 export function FacturacionEstadisticas({ vista, onVerBandeja }: FacturacionEstadisticasProps) {
   const [resultado, setResultado] = useState<{ clave: string; datos: FacturacionEstadisticasDTO | null; error: string | null } | null>(null);
   const [eventoId, setEventoId] = useState<string | null | undefined>(undefined);
@@ -259,13 +262,13 @@ export function FacturacionEstadisticas({ vista, onVerBandeja }: FacturacionEsta
         </Card>
       ) : datos && montos ? (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <StatsCard title="Solicitudes" value={entero(datos.solicitudes.total)} icon={<CreditCard className="h-4 w-4" />} footer={{ texto: "en esta moneda", destacado: entero(montos.solicitudes) }} />
-            <StatsCard title="Contratado" value={dinero(montos.contratado)} icon={<Banknote className="h-4 w-4" />} />
-            <StatsCard title="Facturado" value={dinero(montos.facturado)} icon={<Receipt className="h-4 w-4" />} chip={{ texto: `${porcentajeFacturado}% del contratado`, variante: "primary" }} />
-            <StatsCard title="Por facturar" value={dinero(montos.porFacturar)} icon={<FileText className="h-4 w-4" />} />
-            <StatsCard title="Cobrado" value={dinero(montos.cobrado)} icon={<CheckCircle2 className="h-4 w-4" />} chip={{ texto: `${porcentajeCobrado}% del contratado`, variante: "primary" }} />
-            <StatsCard title="Pendiente de cobro" value={dinero(montos.pendienteCobro)} icon={<Wallet className="h-4 w-4" />} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <StatsCard title="Solicitudes" value={entero(datos.solicitudes.total)} icon={<CreditCard className="h-4 w-4" />} footer={{ texto: "en esta moneda", destacado: entero(montos.solicitudes) }} valueClassName={VALOR_KPI} />
+            <StatsCard title="Contratado" value={dinero(montos.contratado)} icon={<Banknote className="h-4 w-4" />} valueClassName={VALOR_KPI} />
+            <StatsCard title="Facturado" value={dinero(montos.facturado)} icon={<Receipt className="h-4 w-4" />} chip={{ texto: `${porcentajeFacturado}% del contratado`, variante: "primary" }} valueClassName={VALOR_KPI} />
+            <StatsCard title="Por facturar" value={dinero(montos.porFacturar)} icon={<FileText className="h-4 w-4" />} valueClassName={VALOR_KPI} />
+            <StatsCard title="Cobrado" value={dinero(montos.cobrado)} icon={<CheckCircle2 className="h-4 w-4" />} chip={{ texto: `${porcentajeCobrado}% del contratado`, variante: "primary" }} valueClassName={VALOR_KPI} />
+            <StatsCard title="Pendiente de cobro" value={dinero(montos.pendienteCobro)} icon={<Wallet className="h-4 w-4" />} valueClassName={VALOR_KPI} />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">

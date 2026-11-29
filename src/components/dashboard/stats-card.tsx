@@ -13,6 +13,8 @@ interface StatsCardProps {
   footer?: { texto: string; destacado?: string };
   onClick?: () => void;
   active?: boolean;
+  /** Tamano del valor (por defecto `text-3xl`); los montos largos usan uno menor para no partirse en dos lineas. */
+  valueClassName?: string;
 }
 
 const CHIP_ESTILOS = {
@@ -21,7 +23,7 @@ const CHIP_ESTILOS = {
   gold: "bg-gold/15 text-gold",
 } as const;
 
-export function StatsCard({ title, value, icon, chip, footer, onClick, active = false }: StatsCardProps) {
+export function StatsCard({ title, value, icon, chip, footer, onClick, active = false, valueClassName = "text-3xl break-words" }: StatsCardProps) {
   const contenido = (
     <>
       <div className="mb-2 flex items-center justify-between">
@@ -32,7 +34,7 @@ export function StatsCard({ title, value, icon, chip, footer, onClick, active = 
       </div>
 
       <div>
-        <p className="text-3xl font-bold tracking-tight text-primary break-words">{value}</p>
+        <p className={cn("font-bold tracking-tight text-primary", valueClassName)}>{value}</p>
         {chip && (
           <span
             className={cn(
