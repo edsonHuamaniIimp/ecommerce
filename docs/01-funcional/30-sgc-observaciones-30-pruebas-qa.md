@@ -19,7 +19,21 @@
 
 ## Estado de las correcciones (29-nov)
 
-B1–B6 corregidos y verificados en local con 10 de los escenarios (S03, S05, S07, S09, S14, S15, S21, S22, S23, S28). B8 se corrigió de paso: el aviso solo nombra observaciones abiertas. Falta repetir la corrida en QA tras el deploy. Detalle en `docs/06-operacion/bitacora-correccion-adjuntos-agrupados-sgc.md` §10. Siguen pendientes B7, B9, B10 y las deudas D1–D10.
+B1–B6 corregidos (commit `306cd736`). B8 se corrigió de paso: el aviso solo nombra observaciones abiertas. Detalle en `docs/06-operacion/bitacora-correccion-adjuntos-agrupados-sgc.md` §10. Siguen pendientes B7, B9, B10 y las deudas D1–D10.
+
+**Segunda corrida en QA (29-nov, `306cd736`):** se borraron y volvieron a sembrar los 30 escenarios y se capturó otra vez lo que ve cada cliente. Los 30 webhooks respondieron 200.
+
+| Bug | Antes | Ahora en QA |
+|---|---|---|
+| B1 | Motivo cortado a 500 en 7 escenarios | Motivo completo guardado (1.100, 1.263, 869 y 870 caracteres) y visible entero en la tarjeta, el modal y *Ver detalle* en los 28 escenarios con motivo para el cliente (S24 es una devolución interna y, como corresponde, no se muestra) |
+| B2 | — | No reproducible en QA (contratos ficticios: la consulta al SGC falla). Cubierto con tests y con el formato real de `lastReturn` en prod |
+| B3 | S22/S23: «La observación fue subsanada» + «Solicitar nueva revisión» | Observación del contrato «devolvió el trámite sin marcar documentos» y, en S22, el motivo del rechazo. Ya no aparecen ni el mensaje falso ni el botón |
+| B4 | «Se solicita documentos: Falta adjuntar…» | La tarjeta lista cada pieza pendiente (todas las piezas en los 11 escenarios con grupo; 8/8 en S30) |
+| B5 | S14/S15 sin comentario | Muestran «Falta enviar: …» del revisor |
+| B6 | «Subsanar contrato» sin contexto | Muestra la observación y el comentario completo (S03, S04, S09, S25, S26) |
+| B8 | Ronda 2 listaba el contrato ya resuelto | El aviso de la ronda 2 solo nombra la Vigencia (S28) |
+
+Siguen visibles en esta corrida: D1 (S30 dice «observó un documento» y pide 8), D8 (un rechazo se lee como «observó» con badge «Observado»), D4 (cinco botones) y los textos sin tildes del aviso («El area revisora observo… reenvia»).
 
 ## Bugs
 
