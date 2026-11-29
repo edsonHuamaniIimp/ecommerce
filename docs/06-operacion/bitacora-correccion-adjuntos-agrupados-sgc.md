@@ -209,3 +209,22 @@ Diagnóstico sobre los 44 expedientes abiertos de prod (solo lectura, BD + API d
 - Corrección: si "Solicitar nueva revisión" llega con el SGC ya en revisión (pantalla
   desactualizada), no se envía nada; antes la bitácora lo registraba como `exito`. Ahora queda
   como `sin_envio` (`SGC_INTENTO_RESULTADOS.SIN_ENVIO`). El comportamiento del reenvío no cambió.
+
+## 10. 29 nov 2026: lo que ve el cliente cuando el SGC observa
+
+30 devoluciones simuladas en QA (webhooks firmados reales) y capturadas como cliente. Detalle en
+`docs/01-funcional/30-sgc-observaciones-30-pruebas-qa.md`; scripts en `scripts/e2e-sgc-qa/`.
+
+| Bug | Causa raíz | Corrección |
+|---|---|---|
+| Comentario cortado a 500 | `devolucion_motivo` era `VARCHAR(500)` y el webhook/sync recortaban a 500 | Columna `TEXT` (migración `20261129140000`), máximo `SGC_MOTIVO_DEVOLUCION_MAX` (4000) y corte por palabra con «…» (`recortarTextoSgc`) |
+| Comentario recortado a 240 sin webhooks | Se leía `history[]`; el SGC ya expone `lastReturn { reason, resolvedAt }` completo | `motivoDevolucionVigente`: `lastReturn.reason` mientras siga abierta; si no, el historial |
+| Rechazo/devolución sin observaciones: «La observación fue subsanada» | La observación implícita del contrato solo la creaba la sincronización; el webhook no | El webhook aplica la misma regla 11 (mismo id `devolucion-sin-obs-v<versión>`, reutilizado en la misma devolución; una implícita vieja de otra ronda no cuenta). La tarjeta muestra el motivo si el SGC devolvió sin observaciones |
+| La tarjeta y el aviso decían «Se solicita documentos» sin decir cuáles | Solo el modal listaba `pieces` | `ObservacionesSgcLista` (tarjeta, detalle, modales) y `documentosAvisoDevolucionSgc` (aviso: piezas y solo observaciones abiertas) |
+| «Falta enviar: X; Y» del revisor no se mostraba | `esMensajeAutomaticoSgc` trataba todo «Falta enviar» como automático | Automático solo «Falta enviar «X».» (con comillas), «Falta adjuntar:» y «Falta completar los adjuntos» |
+| «Subsanar contrato» no mostraba qué observó el área legal | El recuadro se ocultaba con el contrato corregido listo | Muestra observaciones y comentario hasta que la corrección quede registrada |
+
+### Reglas añadidas
+14. **El motivo completo del revisor sale de `lastReturn.reason`**, no del historial (240) ni del webhook si este no llega.
+15. **Webhook y sincronización deben producir el mismo estado** ante una devolución sin observaciones.
+16. **Pendiente (no se corrigió):** si el SGC marca el contrato pero el comentario pide otro anexo (casos ISC, EXCELLENCE), por la regla 9 ese anexo no se reenvía. El cliente ahora ve el comentario, pero el SGC debe marcar el adjunto correcto.

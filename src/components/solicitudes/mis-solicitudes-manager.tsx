@@ -15,6 +15,7 @@ import { dateUtils } from "@/lib/shared/utils/date";
 import { stringUtils } from "@/lib/shared/utils/string";
 import { repararTextoSgc } from "@/lib/shared/utils/sgc";
 import { ComentarioAreaLegalSgc } from "@/components/sgc/comentario-area-legal-sgc";
+import { ObservacionesSgcLista } from "@/components/sgc/observaciones-sgc-lista";
 import { useAlertaNavigate } from "@/hooks/use-alerta-navigate";
 import { useVistaBandeja } from "@/hooks/use-vista-bandeja";
 import { useMaestraLabels } from "@/hooks/use-maestra-labels";
@@ -673,6 +674,12 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                         const obsSgc = sgcObservacionesAbiertas(row);
                         const correccionSgc = estadoCorreccionSgc(row);
                         const obsSgcCorregidas = obsSgc.length > 0 && observacionesSgcSubsanadas(row);
+                        /* El SGC devolvio o rechazo sin observaciones (antes decia "La observacion fue
+                         * subsanada"): se muestra el motivo del area legal. */
+                        const devueltoSgcSinObs =
+                          obsSgc.length === 0 &&
+                          (row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.OBSERVED ||
+                            row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED);
                         return (
                           <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[11px] text-warning">
                             <p>
@@ -683,6 +690,10 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                                   : obsSgc.length === 1
                                     ? "El área legal observó un documento. Corrígelo y solicita una nueva revisión."
                                     : `El área legal observó ${obsSgc.length} documentos. Corrígelos y solicita una nueva revisión.`
+                                : devueltoSgcSinObs
+                                  ? row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED
+                                    ? "El área legal rechazó tu solicitud. Revisa el motivo y corrige lo indicado."
+                                    : "El área legal devolvió tu solicitud. Revisa el motivo y corrige lo indicado."
                                 : a.tieneAnexosObservados
                                   ? "El area revisora observo documentos. Sube las nuevas versiones y reenvia."
                                   : a.esperandoContratoCorregidoFirmado
@@ -696,19 +707,16 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                                           : "El area revisora observo documentos. Sube las nuevas versiones y reenvia."}
                             </p>
                             {obsSgc.length > 0 && !obsSgcCorregidas && (
-                              <ul className="mt-1 space-y-0.5 text-[10px] leading-relaxed text-muted-foreground">
-                                {obsSgc.map((o, i) => (
-                                  <li key={o.observationId ?? `obs-sgc-${i}`}>
-                                    <span className="font-semibold text-warning">{repararTextoSgc(o.title ?? o.nombre ?? "Documento")}</span>
-                                    {o.versionNumber ? ` (v${o.versionNumber})` : ""}: {repararTextoSgc(o.message)}
-                                  </li>
-                                ))}
-                              </ul>
+                              <ObservacionesSgcLista
+                                observaciones={obsSgc}
+                                className="mt-1 space-y-0.5 text-[10px] leading-relaxed text-muted-foreground"
+                                tituloClassName="font-semibold text-warning"
+                              />
                             )}
-                            {obsSgc.length > 0 && !obsSgcCorregidas && (
+                            {((obsSgc.length > 0 && !obsSgcCorregidas) || devueltoSgcSinObs) && (
                               <ComentarioAreaLegalSgc motivo={row.sgcDevolucionMotivo} className="mt-1.5" />
                             )}
-                            {obsSgc.length === 0 && row.revisionAsociado?.comentario && (
+                            {obsSgc.length === 0 && !devueltoSgcSinObs && row.revisionAsociado?.comentario && (
                               <span className="mt-0.5 block text-[10px] text-muted-foreground">
                                 {row.revisionAsociado.comentario}
                               </span>
@@ -1452,14 +1460,11 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                         ) : observacionesSgcSubsanadas(detailRow) ? (
                           <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">Tu corrección fue enviada. Solicita una nueva revisión para que el área legal la valide.</p>
                         ) : (
-                          <ul className="mt-1 space-y-0.5 text-[11px] leading-relaxed text-muted-foreground">
-                            {sgcObservacionesAbiertas(detailRow).filter(esObservacionSgcAnexo).map((o, i) => (
-                              <li key={o.observationId ?? `obs-sgc-anexo-${i}`}>
-                                <span className="font-semibold text-warning">{repararTextoSgc(o.title ?? o.nombre ?? "Documento")}</span>
-                                {o.versionNumber ? ` (v${o.versionNumber})` : ""}: {repararTextoSgc(o.message)}
-                              </li>
-                            ))}
-                          </ul>
+                          <ObservacionesSgcLista
+                            observaciones={sgcObservacionesAbiertas(detailRow).filter(esObservacionSgcAnexo)}
+                            className="mt-1 space-y-0.5 text-[11px] leading-relaxed text-muted-foreground"
+                            tituloClassName="font-semibold text-warning"
+                          />
                         )}
                         {!observacionesSgcSubsanadas(detailRow) && (
                           <ComentarioAreaLegalSgc motivo={detailRow.sgcDevolucionMotivo} className="mt-1.5" />

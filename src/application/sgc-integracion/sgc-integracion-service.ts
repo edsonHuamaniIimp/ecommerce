@@ -37,12 +37,13 @@ import {
   SGC_LIFECYCLE_STATUSES,
   SGC_OBSERVACION_IMPLICITA_MENSAJE,
   SGC_OBSERVACION_IMPLICITA_PREFIX,
+  SGC_MOTIVO_DEVOLUCION_MAX,
   CATEGORIAS_DOCUMENTO,
   ESTADOS_DOCUMENTO_SOLICITUD,
   TIPOS_DOCUMENTO_SOLICITUD,
 } from "@/lib/shared/constants";
 import type { SgcDocumentCategory, SgcIntentoOrigen } from "@/lib/shared/constants";
-import { construirIdempotencyKey, debeActualizarMotivoDevolucion, debeNotificarDevolucionSgc, extensionArchivo, extraerDocumentosLegacy, motivoDevolucionDesdeHistorial, nombreArchivoSgc, normalizarObservacionesSgc, ordenarParaReconciliar, repararTextoSgc, sha256Hex, tituloSgcDocumento } from "@/lib/shared/utils/sgc";
+import { construirIdempotencyKey, debeActualizarMotivoDevolucion, debeNotificarDevolucionSgc, extensionArchivo, extraerDocumentosLegacy, documentosAvisoDevolucionSgc, motivoDevolucionVigente, nombreArchivoSgc, normalizarObservacionesSgc, ordenarParaReconciliar, recortarTextoSgc, sha256Hex, tituloSgcDocumento } from "@/lib/shared/utils/sgc";
 import type { DocumentoUrl } from "@/lib/shared/utils/sgc";
 import type { SolicitudRow } from "@/domain/models/entities";
 import { mapSolicitudToExpediente } from "@/lib/shared/mappers/sgc";
@@ -365,11 +366,11 @@ export class SgcIntegracionApplicationService {
           ? { observaciones }
           : { observaciones: [] as SgcObservacionDocumento[] };
       /* Comentario del revisor: sin webhook, se toma de history[] (recortado por el SGC). */
-      const motivoHistorial = !preservar && devuelto ? motivoDevolucionDesdeHistorial(detalle.history) : null;
+      const motivoHistorial = !preservar && devuelto ? motivoDevolucionVigente(detalle) : null;
       const motivoRespaldo = debeActualizarMotivoDevolucion(expediente.devolucionMotivo, motivoHistorial)
-        ? { devolucionMotivo: (motivoHistorial ?? "").slice(0, MAX_ERROR_LENGTH) }
+        ? { devolucionMotivo: recortarTextoSgc(motivoHistorial ?? "", SGC_MOTIVO_DEVOLUCION_MAX) }
         : !preservar && devuelto && !expediente.devolucionMotivo && observaciones && observaciones.length > 0
-          ? { devolucionMotivo: (observaciones[0]?.message ?? "").slice(0, MAX_ERROR_LENGTH) }
+          ? { devolucionMotivo: recortarTextoSgc(observaciones[0]?.message ?? "", SGC_MOTIVO_DEVOLUCION_MAX) }
           : {};
       await this.repo.actualizarExpediente(expediente.id, {
         stage: detalle.stage,
@@ -420,9 +421,7 @@ export class SgcIntegracionApplicationService {
             })
           : null;
       if (notificar) {
-        const documentos = observacionesAbiertas
-          .map((o) => repararTextoSgc(o.title?.trim() || o.message.slice(0, 120)))
-          .filter((t) => t.length > 0);
+        const documentos = documentosAvisoDevolucionSgc(observacionesAbiertas);
         await notificarDevolucionSgc(
           this.solicitudRepo,
           solicitudId,
@@ -487,11 +486,11 @@ export class SgcIntegracionApplicationService {
             ? { observaciones }
             : { observaciones: [] as SgcObservacionDocumento[] };
         /* Comentario del revisor: sin webhook, se toma de history[] (recortado por el SGC). */
-        const motivoHistorial = !expediente.bypassAprobado && devuelto ? motivoDevolucionDesdeHistorial(detalle.history) : null;
+        const motivoHistorial = !expediente.bypassAprobado && devuelto ? motivoDevolucionVigente(detalle) : null;
         const motivoRespaldo = debeActualizarMotivoDevolucion(expediente.devolucionMotivo, motivoHistorial)
-          ? { devolucionMotivo: (motivoHistorial ?? "").slice(0, MAX_ERROR_LENGTH) }
+          ? { devolucionMotivo: recortarTextoSgc(motivoHistorial ?? "", SGC_MOTIVO_DEVOLUCION_MAX) }
           : !expediente.bypassAprobado && devuelto && !expediente.devolucionMotivo && observaciones && observaciones.length > 0
-            ? { devolucionMotivo: (observaciones[0]?.message ?? "").slice(0, MAX_ERROR_LENGTH) }
+            ? { devolucionMotivo: recortarTextoSgc(observaciones[0]?.message ?? "", SGC_MOTIVO_DEVOLUCION_MAX) }
             : {};
         await this.repo.actualizarExpediente(expediente.id, {
           stage: detalle.stage,
@@ -536,9 +535,7 @@ export class SgcIntegracionApplicationService {
               })
             : null;
         if (notificar) {
-          const documentos = observacionesAbiertas
-            .map((o) => repararTextoSgc(o.title?.trim() || o.message.slice(0, 120)))
-            .filter((t) => t.length > 0);
+          const documentos = documentosAvisoDevolucionSgc(observacionesAbiertas);
           await notificarDevolucionSgc(
             this.solicitudRepo,
             expediente.solicitudId,

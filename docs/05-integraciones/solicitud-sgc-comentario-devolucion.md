@@ -45,6 +45,8 @@ Hoy hay **10 expedientes observados** en la misma situación.
 
 ### 2. Exponer el motivo completo en el GET del expediente
 
+> **Actualización 2026-11-29: resuelto.** El `GET /contracts/{id}` ya trae `lastReturn { returnId, reason, requiresDocumentChange, occurredAt, resolvedAt }` con el texto completo. Lo usamos desde esta fecha. Del pedido solo queda pendiente la opción 1 (webhooks).
+
 Cualquiera de estas opciones nos sirve:
 
 - No recortar el `detail` de las entradas `history[]` con `source: "observation"`.

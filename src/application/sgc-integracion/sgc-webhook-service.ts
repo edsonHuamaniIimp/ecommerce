@@ -2,14 +2,25 @@ import type { ISgcRepository, ActualizarSgcExpedienteData } from "@/domain/ports
 import type { ISgcWebhookRepository } from "@/domain/ports/sgc-webhook-repository";
 import type { ISolicitudesRepository } from "@/domain/ports/solicitudes-repository";
 import type { IAuthRepository } from "@/domain/ports/auth-repository";
-import type { SgcObservacionDocumento, SgcWebhookPayload } from "@/domain/models/sgc";
-import { SGC_EVENT_TYPES, SGC_FINALIZATION, SGC_LIFECYCLE_STATUSES, SGC_OBSERVACION_ESTADOS, SGC_STAGES } from "@/lib/shared/constants";
+import type { SgcExpedienteEntity, SgcObservacionDocumento, SgcWebhookPayload } from "@/domain/models/sgc";
+import {
+  SGC_DOCUMENT_CATEGORIES,
+  SGC_EVENT_TYPES,
+  SGC_FINALIZATION,
+  SGC_LIFECYCLE_STATUSES,
+  SGC_MOTIVO_DEVOLUCION_MAX,
+  SGC_OBSERVACION_ESTADOS,
+  SGC_OBSERVACION_IMPLICITA_MENSAJE,
+  SGC_OBSERVACION_IMPLICITA_PREFIX,
+  SGC_STAGES,
+  SGC_TITULOS_DOCUMENTO,
+} from "@/lib/shared/constants";
 import type { SgcStage } from "@/lib/shared/constants";
 import type { SgcIntegracionConfig } from "@/application/sgc-integracion/sgc-integracion-service";
 import { resolverIdiomaDestinatario } from "@/application/idioma/resolver-idioma";
 import { enviarEmailPlantilla } from "@/lib/server/email";
 import { permiteCorreosSolicitud } from "@/lib/shared/utils/correos-solicitud";
-import { debeNotificarDevolucionSgc, normalizarObservacionesSgc, repararTextoSgc } from "@/lib/shared/utils/sgc";
+import { debeNotificarDevolucionSgc, documentosAvisoDevolucionSgc, normalizarObservacionesSgc, recortarTextoSgc } from "@/lib/shared/utils/sgc";
 import { notificarDevolucionSgc } from "./notificar-devolucion";
 import { notificarContratoObservadoSgc, procesarContratoObservadoSgc } from "./contrato-observado";
 import type { ContratoApplicationService } from "@/application/contratos/contrato-service";
@@ -98,7 +109,7 @@ export class SgcWebhookApplicationService {
          * = comportamiento legado (se trata como devolucion con cambio). */
         const requiereCambio = data.requiresDocumentChange !== false;
         cambios.devolucionRequiereCambio = requiereCambio;
-        cambios.devolucionMotivo = textoONull(data.reason, 500);
+        cambios.devolucionMotivo = motivoDevolucion(data.reason);
         cambios.devolucionDestinoStepId = textoONull(data.destinationStepId, 64);
         cambios.devolucionEstrategia = textoONull(data.strategy, 30);
         /* Campo OPCIONAL: observaciones por documento. Si no viene, no se toca (compatibilidad). */
@@ -118,7 +129,7 @@ export class SgcWebhookApplicationService {
         cambios.lifecycleStatus = SGC_LIFECYCLE_STATUSES.REJECTED;
         /* El SGC rechaza con el mismo flujo de correccion que una devolucion. */
         cambios.devolucionRequiereCambio = data.requiresDocumentChange !== false;
-        cambios.devolucionMotivo = textoONull(data.reason, 500);
+        cambios.devolucionMotivo = motivoDevolucion(data.reason);
         cambios.devolucionDestinoStepId = textoONull(data.destinationStepId, 64);
         cambios.devolucionEstrategia = textoONull(data.strategy, 30);
         {
@@ -132,6 +143,14 @@ export class SgcWebhookApplicationService {
         break;
       default:
         break;
+    }
+
+    /* Devolucion o rechazo sin observaciones abiertas: misma regla que la sincronizacion
+     * (`observacionContratoImplicita`, bitacora regla 11). Sin esto la tarjeta decia
+     * "La observacion fue subsanada" hasta la siguiente sincronizacion. */
+    const implicita = this.observacionContratoImplicita(expediente, cambios, payload.createdAt);
+    if (implicita) {
+      cambios.observaciones = [...(cambios.observaciones ?? expediente.observaciones ?? []), implicita];
     }
 
     /* Notificacion automatica al cliente: la primera vez que el SGC aprueba (Vigente). */
@@ -180,9 +199,7 @@ export class SgcWebhookApplicationService {
           })
         : null;
     if (notificarDevolucion && this.solicitudes) {
-      const documentos = (cambios.observaciones ?? [])
-        .map((o) => repararTextoSgc(o.title?.trim() || o.message.slice(0, 120)))
-        .filter((t) => t.length > 0);
+      const documentos = documentosAvisoDevolucionSgc(cambios.observaciones ?? []);
       await notificarDevolucionSgc(this.solicitudes, expediente.solicitudId, motivoNuevo, documentos);
       if (resultadoContrato) {
         await notificarContratoObservadoSgc({
@@ -197,6 +214,50 @@ export class SgcWebhookApplicationService {
     if (aprobadoAhora && this.solicitudes) {
       await habilitarOrdenPagoAutomatica(this.solicitudes, expediente.solicitudId);
     }
+  }
+
+  /**
+   * Observacion del contrato sintetizada cuando el SGC devuelve o rechaza (con cambio documental)
+   * sin observaciones abiertas. Mismo id local y mensaje que la sincronizacion, que la reutiliza
+   * mientras siga abierta (no se reavisa al cliente).
+   */
+  private observacionContratoImplicita(
+    expediente: SgcExpedienteEntity,
+    cambios: ActualizarSgcExpedienteData,
+    createdAt: string | undefined,
+  ): SgcObservacionDocumento | null {
+    const devuelto =
+      cambios.lifecycleStatus === SGC_LIFECYCLE_STATUSES.OBSERVED ||
+      cambios.lifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED;
+    if (!devuelto || cambios.devolucionRequiereCambio === false) return null;
+    /* Solo dentro de la misma devolucion vale la implicita previa (id y fecha): en una ronda
+     * nueva su fecha vieja haria pasar por corregido un contrato firmado antes. */
+    const estabaDevuelto =
+      expediente.lifecycleStatus === SGC_LIFECYCLE_STATUSES.OBSERVED ||
+      expediente.lifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED;
+    const esImplicitaAbierta = (o: SgcObservacionDocumento) =>
+      Boolean(o.observationId?.startsWith(SGC_OBSERVACION_IMPLICITA_PREFIX)) && o.status !== SGC_OBSERVACION_ESTADOS.RESOLVED;
+    const efectivas = (cambios.observaciones ?? expediente.observaciones ?? []).filter(
+      (o) => estabaDevuelto || !esImplicitaAbierta(o),
+    );
+    if (efectivas.some((o) => o.status !== SGC_OBSERVACION_ESTADOS.RESOLVED && (o.message ?? "").trim().length > 0)) {
+      return null;
+    }
+    /* La lista final parte de `efectivas` (sin la implicita vieja de otra ronda). */
+    cambios.observaciones = efectivas;
+    const previa = estabaDevuelto ? (expediente.observaciones ?? []).find(esImplicitaAbierta) : undefined;
+    const contrato = [...efectivas].reverse().find((o) => o.category === SGC_DOCUMENT_CATEGORIES.CONTRACT);
+    return {
+      observationId: previa?.observationId ?? `${SGC_OBSERVACION_IMPLICITA_PREFIX}-v${expediente.version ?? 0}`,
+      documentId: contrato?.documentId ?? null,
+      category: SGC_DOCUMENT_CATEGORIES.CONTRACT,
+      title: contrato?.title ?? SGC_TITULOS_DOCUMENTO.CONTRATO,
+      message: SGC_OBSERVACION_IMPLICITA_MENSAJE,
+      severity: "blocking",
+      requiresDocumentChange: true,
+      status: SGC_OBSERVACION_ESTADOS.OPEN,
+      createdAt: previa?.createdAt ?? createdAt ?? new Date().toISOString(),
+    };
   }
 
   /** Conserva la fecha de una observacion previa si el payload no la trae. */
@@ -241,6 +302,13 @@ export class SgcWebhookApplicationService {
       /* best-effort: un fallo de correo no revierte la aprobacion del SGC */
     }
   }
+}
+
+/** `reason` completo del revisor (hasta `SGC_MOTIVO_DEVOLUCION_MAX`, cortado por palabra con «…»). */
+function motivoDevolucion(valor: unknown): string | null {
+  if (typeof valor !== "string") return null;
+  const texto = valor.trim();
+  return texto ? recortarTextoSgc(texto, SGC_MOTIVO_DEVOLUCION_MAX) : null;
 }
 
 /** Texto recortado a `max` caracteres; `null` si no es string o viene vacio. */

@@ -603,7 +603,7 @@ describe("SgcIntegracionApplicationService.consultarExpediente — comentario de
     requiresDocumentChange: true,
     createdAt: "2026-11-25 20:11:51+00",
   };
-  const detalleSgc = (history: unknown[]) => ({
+  const detalleSgc = (history: unknown[], lastReturn?: unknown) => ({
     contractId: "contract-1",
     lifecycleStatus: SGC_LIFECYCLE_STATUSES.OBSERVED,
     stage: SGC_STAGES.DRAFTING,
@@ -612,6 +612,7 @@ describe("SgcIntegracionApplicationService.consultarExpediente — comentario de
     documents: [{ documentId: "sgc-ruc", category: "annex", title: "Ficha RUC", currentVersionId: "v1", observations: [abierta] }],
     missingDocuments: [],
     history,
+    ...(lastReturn ? { lastReturn } : {}),
   });
   const observacionHist = {
     id: "h1",
@@ -621,9 +622,9 @@ describe("SgcIntegracionApplicationService.consultarExpediente — comentario de
     actorName: "Revisor",
     occurredAt: "2026-11-25T20:11:51Z",
   };
-  async function motivoGuardado(history: unknown[], devolucionMotivo: string | null) {
+  async function motivoGuardado(history: unknown[], devolucionMotivo: string | null, lastReturn?: unknown) {
     const client = clientMock();
-    vi.mocked(client.consultarExpediente).mockResolvedValue(detalleSgc(history) as never);
+    vi.mocked(client.consultarExpediente).mockResolvedValue(detalleSgc(history, lastReturn) as never);
     const repo = sgcRepoMock(expediente({
       contractId: "contract-1",
       estadoEnvio: SGC_ESTADO_ENVIO.CREADO,
@@ -648,6 +649,28 @@ describe("SgcIntegracionApplicationService.consultarExpediente — comentario de
 
   it("sin comentario en el historial conserva el respaldo anterior", async () => {
     expect(await motivoGuardado([], null)).toBe(abierta.message);
+  });
+
+  const completo = `Adjuntos a corregir: Ficha RUC (ficha.pdf). Comentario: ${"La ficha no debe tener más de 3 meses de antigüedad. ".repeat(15)}Gracias.`;
+
+  it("prioriza lastReturn.reason (completo) sobre el historial recortado a 240", async () => {
+    const recortado = { ...observacionHist, detail: completo.slice(0, 240) };
+    expect(await motivoGuardado([recortado], null, { returnId: "r1", reason: completo, resolvedAt: null })).toBe(completo);
+  });
+
+  it("reemplaza un motivo guardado que se corto a 500 por el completo de lastReturn", async () => {
+    expect(completo.length).toBeGreaterThan(500);
+    expect(await motivoGuardado([], completo.slice(0, 500), { reason: completo, resolvedAt: null })).toBe(completo);
+  });
+
+  it("no reescribe si el motivo guardado ya es el de lastReturn", async () => {
+    expect(await motivoGuardado([], completo, { reason: completo, resolvedAt: null })).toBe("(sin cambio)");
+  });
+
+  it("con lastReturn ya resuelto usa el historial", async () => {
+    expect(
+      await motivoGuardado([observacionHist], "Corrige el contrato «Contrato» y vuelve a enviarlo.", { reason: "Ronda anterior", resolvedAt: "2026-11-20T10:00:00Z" }),
+    ).toBe(observacionHist.detail);
   });
 });
 

@@ -1142,7 +1142,7 @@ model SgcExpediente {
   /// interna sobre la misma version (no se pide correccion al cliente).
   devolucionRequiereCambio Boolean?  @map("devolucion_requiere_cambio")
   /// Motivo (libre) de la ultima devolucion, tal como llega en `data.reason` del webhook.
-  devolucionMotivo         String?   @map("devolucion_motivo") @db.VarChar(500)
+  devolucionMotivo         String?   @map("devolucion_motivo") @db.Text
   /// Etapa destino de la devolucion (`null` = origen).
   devolucionDestinoStepId  String?   @map("devolucion_destino_step_id") @db.VarChar(64)
   /// Estrategia de la devolucion: `return-to-sender` | `restart-forward`.

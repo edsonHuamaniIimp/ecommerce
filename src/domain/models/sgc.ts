@@ -205,6 +205,19 @@ export interface SgcHistoryItem {
   occurredAt: string;
 }
 
+/**
+ * Ultima devolucion del expediente (`GET /contracts/{id}` → `lastReturn`). Trae el `reason`
+ * completo del revisor (el `detail` del historial llega recortado a 240 caracteres).
+ * `resolvedAt` se informa cuando el cliente ya reenvio esa devolucion.
+ */
+export interface SgcUltimaDevolucion {
+  returnId?: string | null;
+  reason?: string | null;
+  requiresDocumentChange?: boolean | null;
+  occurredAt?: string | null;
+  resolvedAt?: string | null;
+}
+
 /** Pieza documental dentro de una observacion agrupada de anexos. */
 export interface SgcObservationPiece {
   id: string;
@@ -289,6 +302,8 @@ export interface SgcExpedienteDetalle {
   missingDocuments?: SgcDocumentoResumen[] | null;
   steps: SgcStep[];
   history: SgcHistoryItem[];
+  /** Ultima devolucion con el motivo completo (opcional: versiones previas de la API no la envian). */
+  lastReturn?: SgcUltimaDevolucion | null;
 }
 
 export interface SgcVersion {

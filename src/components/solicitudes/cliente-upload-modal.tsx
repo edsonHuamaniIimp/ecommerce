@@ -13,6 +13,7 @@ import { ANEXOS_BLOQUEANTES, ANEXOS_OTROS_EXTENSIONES, ANEXOS_REQUERIDOS, ANEXOS
 import { archivoUtils } from "@/lib/shared/utils/archivo";
 import { repararTextoSgc } from "@/lib/shared/utils/sgc";
 import { ComentarioAreaLegalSgc } from "@/components/sgc/comentario-area-legal-sgc";
+import { ObservacionesSgcLista } from "@/components/sgc/observaciones-sgc-lista";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { devolucionSgcSinDetalle, esObservacionSgcContrato, estadoCorreccionSgc, observacionContratoSgcPendiente, observacionesSgcSubsanadas, piezasObservacionSgc, type SgcObservacionLike } from "@/lib/shared/utils/solicitud-documentos";
 import { FirmaContratoWorkspace } from "./firma-contrato-workspace";
@@ -600,18 +601,30 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
             <p className="mt-0.5 text-[11px] text-foreground">{solicitud.revisionAsociado.comentario}</p>
           </div>
         )}
-        {esContrato && observacionContratoSgc && !contratoEnRegeneracion && !contratoCorregidoListo && (
+        {/* Al firmar el contrato corregido el cliente debe ver que pidio el area legal y su
+         * comentario (antes solo se veia "Contrato corregido listo"). */}
+        {esContrato && observacionContratoSgc && !contratoEnRegeneracion && !(contratoCorregidoListo && observacionesSgcCorregidas) && (
           <div className={`mt-2 rounded-md border px-2.5 py-2 ${observacionesSgcCorregidas ? "border-success/30 bg-success/5" : "border-destructive/30 bg-destructive/5"}`}>
             <p className={`text-[10px] font-semibold uppercase tracking-wider ${observacionesSgcCorregidas ? "text-success" : "text-destructive"}`}>
               {observacionesSgcCorregidas
                 ? correccionReenviadaSgc ? "Corrección enviada al SGC" : "Corrección registrada"
                 : "Observación del área legal"}
             </p>
-            <p className="mt-0.5 text-[11px] text-foreground">
-              {observacionesSgcCorregidas
-                ? "Tu corrección fue enviada. Solicita una nueva revisión para que el área legal la valide."
-                : observacionContratoSgc.message}
-            </p>
+            {observacionesSgcCorregidas ? (
+              <p className="mt-0.5 text-[11px] text-foreground">
+                Tu corrección fue enviada. Solicita una nueva revisión para que el área legal la valide.
+              </p>
+            ) : (
+              <>
+                <ObservacionesSgcLista observaciones={observacionesSgc} vineta="•" className="mt-0.5 space-y-0.5 text-[11px] text-foreground" />
+                <ComentarioAreaLegalSgc motivo={solicitud.sgcDevolucionMotivo} className="mt-1.5" />
+                {observacionesSgcAnexos.length > 0 && (
+                  <p className="mt-1.5 text-[11px] text-foreground">
+                    Además de firmar, corrige los documentos observados con <strong>Subir / reemplazar documentos</strong>.
+                  </p>
+                )}
+              </>
+            )}
           </div>
         )}
         {contratoCorregidoListo && (
@@ -658,14 +671,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
             {observacionesSgcAnexosCorregidas ? (
               <p className="mt-0.5 text-[11px] text-foreground">Tu corrección fue enviada. Solicita una nueva revisión para que el área legal la valide.</p>
             ) : (
-              <ul className="mt-0.5 space-y-0.5 text-[11px] text-foreground">
-                {observacionesSgcAnexos.map((o, i) => (
-                  <li key={o.observationId ?? `obs-sgc-${i}`}>
-                    • {repararTextoSgc(o.title ?? o.nombre ?? "Documento")}
-                    {o.versionNumber ? ` (v${o.versionNumber})` : ""}: {repararTextoSgc(o.message)}
-                  </li>
-                ))}
-              </ul>
+              <ObservacionesSgcLista observaciones={observacionesSgcAnexos} vineta="•" className="mt-0.5 space-y-0.5 text-[11px] text-foreground" />
             )}
             {!observacionesSgcAnexosCorregidas && <ComentarioAreaLegalSgc motivo={solicitud.sgcDevolucionMotivo} className="mt-1.5" />}
           </div>

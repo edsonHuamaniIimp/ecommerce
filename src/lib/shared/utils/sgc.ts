@@ -295,8 +295,13 @@ export function repararTextoSgc(valor: string | null | undefined): string | null
   return salida;
 }
 
-/** Textos automaticos del SGC por observacion (§8.3): no son el comentario del revisor. */
-const MENSAJE_AUTOMATICO_SGC = /^(Corrige el (contrato|adjunto)\b|Falta enviar\b)/i;
+/**
+ * Textos automaticos del SGC por observacion (§8.3): no son el comentario del revisor.
+ * «Falta enviar «X».» (con comillas) es automatico; «Falta enviar: X; Y.» (con dos puntos) es la
+ * lista que el revisor escribio al devolver y que el SGC antepone al `reason`: se muestra.
+ * «Falta adjuntar: X.» es el texto local de un faltante (`missingDocuments`).
+ */
+const MENSAJE_AUTOMATICO_SGC = /^(Corrige el (contrato|adjunto)\b|Falta enviar\s*«|Falta adjuntar:|Falta completar los adjuntos\b)/i;
 
 export function esMensajeAutomaticoSgc(texto: string | null | undefined): boolean {
   return MENSAJE_AUTOMATICO_SGC.test((texto ?? "").trim());
@@ -357,6 +362,72 @@ export function comentarioDevolucionSgc(motivo: string | null | undefined): stri
     return comentario && comentario !== "…" ? comentario : null;
   }
   return esMensajeAutomaticoSgc(texto) ? null : texto;
+}
+
+/**
+ * Recorta un texto del SGC a `max` caracteres sin partir palabras y marca el corte con «…».
+ * Sin recorte devuelve el texto tal cual.
+ */
+export function recortarTextoSgc(texto: string, max: number): string {
+  if (texto.length <= max) return texto;
+  const base = texto.slice(0, Math.max(0, max - 1));
+  const espacio = base.search(/\s\S*$/);
+  const corte = espacio > max * 0.8 ? base.slice(0, espacio) : base;
+  return `${corte.trimEnd()}…`;
+}
+
+/**
+ * Motivo de la devolucion **vigente** desde el `GET /contracts/{id}`. Prioriza
+ * `lastReturn.reason` (texto completo del revisor) mientras esa devolucion siga abierta; si el
+ * SGC no lo informa o ya esta resuelta, cae al historial (recortado, ver
+ * `motivoDevolucionDesdeHistorial`).
+ */
+export function motivoDevolucionVigente(detalle: {
+  lastReturn?: { reason?: string | null; resolvedAt?: string | null } | null;
+  history?: Parameters<typeof motivoDevolucionDesdeHistorial>[0];
+}): string | null {
+  const ultima = detalle.lastReturn;
+  const motivo = typeof ultima?.reason === "string" ? repararTextoSgc(ultima.reason.trim()) : "";
+  if (motivo && !ultima?.resolvedAt) return motivo;
+  return motivoDevolucionDesdeHistorial(detalle.history);
+}
+
+interface ObservacionConPiezas {
+  pieces?: ReadonlyArray<{ title?: string | null; acceptedDocumentId?: string | null }> | null;
+  expectedDocumentTitles?: ReadonlyArray<string> | null;
+}
+
+/**
+ * Titulos de los archivos que el SGC pide en una observacion agrupada (v11): piezas aun no
+ * aceptadas o, sin piezas, `expectedDocumentTitles`. `[]` si la observacion no es un grupo.
+ */
+export function titulosPiezasObservacionSgc(o: ObservacionConPiezas): string[] {
+  const piezas = (o.pieces ?? []).filter((p) => Boolean(p?.title?.trim()));
+  if (piezas.length > 0) {
+    return piezas.filter((p) => !p.acceptedDocumentId).map((p) => repararTextoSgc((p.title ?? "").trim()));
+  }
+  return (o.expectedDocumentTitles ?? []).map((t) => repararTextoSgc(t.trim())).filter((t) => t.length > 0);
+}
+
+/**
+ * Documentos que se nombran en el aviso de devolucion al cliente: solo observaciones abiertas y,
+ * en un grupo, cada archivo que se pide (no el titulo generico «Se solicita documentos»).
+ */
+export function documentosAvisoDevolucionSgc(
+  observaciones: ReadonlyArray<ObservacionConPiezas & { status?: string | null; title?: string | null; message?: string | null }>,
+): string[] {
+  const salida: string[] = [];
+  for (const o of observaciones) {
+    if (o.status === SGC_OBSERVACION_ESTADOS.RESOLVED || !(o.message ?? "").trim()) continue;
+    const piezas = titulosPiezasObservacionSgc(o);
+    if (piezas.length > 0) {
+      salida.push(...piezas);
+      continue;
+    }
+    const titulo = repararTextoSgc(o.title?.trim() || (o.message ?? "").slice(0, 120));
+    if (titulo.length > 0) salida.push(titulo);
+  }
+  return salida;
 }
 
 const MAX_OBSERVACIONES = 20;
