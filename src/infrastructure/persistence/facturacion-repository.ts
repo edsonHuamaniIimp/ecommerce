@@ -2,7 +2,7 @@ import 'server-only';
 
 import { prisma } from "@/lib/server/db";
 import { usuariosDeEmpresa } from "@/infrastructure/persistence/empresa-usuarios";
-import { ACCIONES_FACTURACION, AUTORES_SISTEMA, ESTADOS_FACTURACION, ESTADOS_CUOTA, ESTADOS_PAGO_EXTERNO, ESTADOS_PAGO_SOLICITUD, REQUERIMIENTOS_FACTURACION, SOLICITUDES_FILTRO_TIPO, TIPOS_SOLICITUD } from "@/lib/shared/constants";
+import { ACCIONES_FACTURACION, AUTORES_SISTEMA, ESTADOS_FACTURACION, ESTADOS_CUOTA, ESTADOS_PAGO_EXTERNO, ESTADOS_PAGO_SOLICITUD, REQUERIMIENTOS_FACTURACION, TIPOS_SOLICITUD, VISTA_FACTURACION_TIPO } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
 import type {
   IFacturacionRepository,
@@ -189,12 +189,8 @@ export class FacturacionPrismaRepository implements IFacturacionRepository {
     if (params.requerimiento === REQUERIMIENTOS_FACTURACION.CON_SOLICITUD_SIN_FACTURA) {
       condicionesSolicitud.push({ iimpContrato: { not: null } });
     }
-    /* Tipo de solicitud: regular (tipo null) o reserva administrativa. */
-    if (params.tipoSolicitud === SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA) {
-      condicionesSolicitud.push({ tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA });
-    } else if (params.tipoSolicitud === SOLICITUDES_FILTRO_TIPO.REGULAR) {
-      condicionesSolicitud.push({ tipo: null });
-    }
+    /* La vista declara el tipo de solicitud: cada vista lista un solo tipo (regular = tipo null). */
+    condicionesSolicitud.push({ tipo: VISTA_FACTURACION_TIPO[params.vista] });
     const busqueda = params.search?.trim();
     if (busqueda) {
       /* Cuentas cuya empresa/RUC coincide: cubre razon social y RUC del portal. */

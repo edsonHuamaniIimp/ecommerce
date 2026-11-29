@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { success, error } from "@/lib/server/api-response";
-import { API_ERROR_CODES, TIPOS_SOLICITUD } from "@/lib/shared/constants";
+import { API_ERROR_CODES, TIPOS_SOLICITUD, VISTAS_FACTURACION, type VistaFacturacion } from "@/lib/shared/constants";
 import { getSession } from "@/lib/server/auth";
 import { services } from "@/lib/server/services";
 import { adjuntarComprobanteFiscalSchema, enviarRecordatoriosSchema } from "@/validators/facturacion.validator";
@@ -22,8 +22,11 @@ export const facturacionController = {
     const search = searchParams.get("search") ?? undefined;
     const tipo = searchParams.get("tipo") ?? undefined;
     const requerimiento = searchParams.get("requerimiento") ?? undefined;
-    const tipoSolicitud = searchParams.get("tipoSolicitud") ?? undefined;
-    const resultado = await service.listar({ page, perPage, eventoId, estado, search, tipo, requerimiento, tipoSolicitud });
+    const vista = searchParams.get("vista");
+    if (!vista || !(Object.values(VISTAS_FACTURACION) as string[]).includes(vista)) {
+      return error(API_ERROR_CODES.VALIDATION, "vista requerida (regular | pabellones_internacionales | auspicios)", 400);
+    }
+    const resultado = await service.listar({ page, perPage, eventoId, estado, search, tipo, requerimiento, vista: vista as VistaFacturacion });
     /* Solicitudes internas: adjunta la solicitud de factura programada vigente (si existe). */
     const programadas = await services.facturacionProgramada.vigentes(
       resultado.data.filter((r) => r.tipoSolicitud === TIPOS_SOLICITUD.RESERVA_EMPRESA).map((r) => r.solicitudId),

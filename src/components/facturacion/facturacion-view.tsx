@@ -16,7 +16,7 @@ import { NotificarRecordatoriosDialog } from "@/components/facturacion/notificar
 import { EnviarReservaIimp } from "@/components/pagos/enviar-reserva-iimp";
 import { requisitosVacios } from "@/lib/shared/utils/requisitos-facturacion";
 import { diasParaHabilitarSolicitudFactura, solicitudFacturaHabilitada } from "@/lib/shared/utils/facturacion";
-import { BADGE_STYLES, COMPROBANTE_FISCAL_ACCEPT, ESTADO_CUOTA_LABELS, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA, ESTADOS_CUOTA, ANEXOS_REQUERIDOS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD_LABELS, PERMISSIONS, REQUERIMIENTOS_FACTURACION, SOLICITUDES_FILTRO_TIPO, TIPOS_DOCUMENTO_EMPRESA_LABELS, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_DOCUMENTO_SOLICITUD_LABELS, TIPO_COMPROBANTE_LABELS, TIPOS_FACTURACION, TIPOS_COMPROBANTE, TIPOS_SOLICITUD, NIUBIZ_HABILITADO, type EstadoSolicitud } from "@/lib/shared/constants";
+import { BADGE_STYLES, COMPROBANTE_FISCAL_ACCEPT, ESTADO_CUOTA_LABELS, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA, ESTADOS_CUOTA, ANEXOS_REQUERIDOS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD_LABELS, PERMISSIONS, REQUERIMIENTOS_FACTURACION, TIPOS_DOCUMENTO_EMPRESA_LABELS, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_DOCUMENTO_SOLICITUD_LABELS, TIPO_COMPROBANTE_LABELS, TIPOS_FACTURACION, TIPOS_COMPROBANTE, TIPOS_SOLICITUD, NIUBIZ_HABILITADO, type EstadoSolicitud, type VistaFacturacion } from "@/lib/shared/constants";
 import { TIPOS_ARCHIVO_LABELS } from "@/components/pagos/form-archivo-iimp";
 import { numberUtils } from "@/lib/shared/utils/number";
 import { ConfiguracionPabellonPanel } from "@/components/facturacion/configuracion-pabellon-panel";
@@ -270,11 +270,15 @@ function tituloDocumento(d: ExpedienteDocumento): string {
 const ITEMS_PER_PAGE = 10;
 
 interface FacturacionViewProps {
-  /** Facturacion PI: solo solicitudes internas (pabellones internacionales, /dashboard/reservar-empresa). */
-  soloInternas?: boolean;
+  /**
+   * Vista de Facturacion: declara el tipo de solicitud que muestra (no se mezclan tipos).
+   * regular = /dashboard/facturacion; pabellones_internacionales = /dashboard/facturacion-pi
+   * (reserva_empresa); auspicios = /dashboard/facturacion-auspicios (reserva_empresa_auspicio).
+   */
+  vista: VistaFacturacion;
 }
 
-export function FacturacionView({ soloInternas = false }: FacturacionViewProps) {
+export function FacturacionView({ vista }: FacturacionViewProps) {
   const [rows, setRows] = useState<FacturacionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -331,8 +335,6 @@ export function FacturacionView({ soloInternas = false }: FacturacionViewProps) 
   // Filtros de la bandeja: busqueda, tipo de pago y requerimiento de facturacion.
   const [search, setSearch] = useState("");
   const [tipo, setTipo] = useState<string | null>(null);
-  const [tipoSolicitudFiltro, setTipoSolicitud] = useState<string | null>(null);
-  const tipoSolicitud = soloInternas ? SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA : tipoSolicitudFiltro;
   const [requerimiento, setRequerimiento] = useState<string | null>(null);
   // Indicadores por requerimiento de facturacion (solo emision: sin pagos).
   const [stats, setStats] = useState<{
@@ -361,7 +363,7 @@ export function FacturacionView({ soloInternas = false }: FacturacionViewProps) 
       if (eventoId) qs.set("eventoId", eventoId);
       if (search.trim()) qs.set("search", search.trim());
       if (tipo) qs.set("tipo", tipo);
-      if (tipoSolicitud) qs.set("tipoSolicitud", tipoSolicitud);
+      qs.set("vista", vista);
       if (requerimiento) qs.set("requerimiento", requerimiento);
       const data = await internalApi.get<{ data: FacturacionItem[]; total: number }>(`/api/facturacion/listar?${qs.toString()}`);
       setRows(data.data ?? []);
@@ -369,13 +371,13 @@ export function FacturacionView({ soloInternas = false }: FacturacionViewProps) 
       setPage(p);
     } catch { }
     setLoading(false);
-  }, [eventoId, search, tipo, tipoSolicitud, requerimiento]);
+  }, [eventoId, search, tipo, vista, requerimiento]);
 
   /** Indicadores: cuenta total, por estado y por requerimiento de facturacion. */
   const loadStats = useCallback(async (ev: string) => {
     const contador = async (filtros?: { estado?: string; requerimiento?: string }) => {
       const qs = new URLSearchParams({ page: "1", per_page: "1", eventoId: ev });
-      if (soloInternas) qs.set("tipoSolicitud", SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA);
+      qs.set("vista", vista);
       if (filtros?.estado) qs.set("estado", filtros.estado);
       if (filtros?.requerimiento) qs.set("requerimiento", filtros.requerimiento);
       try {
@@ -393,7 +395,7 @@ export function FacturacionView({ soloInternas = false }: FacturacionViewProps) 
       contador({ requerimiento: REQUERIMIENTOS_FACTURACION.ANULADA }),
     ]);
     setStats({ total, sinSolicitud, conSolicitudSinFactura, conFactura, anulada });
-  }, [soloInternas]);
+  }, [vista]);
 
   useEffect(() => {
     authService.getSession().then((s) => {
@@ -597,14 +599,6 @@ export function FacturacionView({ soloInternas = false }: FacturacionViewProps) 
                 <SelectItem value={REQUERIMIENTOS_FACTURACION.ANULADA}><span>Factura anulada</span></SelectItem>
               </SelectContent>
             </Select>
-            {!soloInternas && <Select value={tipoSolicitud ?? "todos"} onValueChange={(v) => setTipoSolicitud(v === "todos" ? null : v)}>
-              <SelectTrigger className="h-9 w-48 text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos"><span>Todos los tipos de solicitud</span></SelectItem>
-                <SelectItem value={SOLICITUDES_FILTRO_TIPO.REGULAR}><span>Solicitud normal</span></SelectItem>
-                <SelectItem value={SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA}><span>Solicitudes internas</span></SelectItem>
-              </SelectContent>
-            </Select>}
             <Select value={tipo ?? "todos"} onValueChange={(v) => setTipo(v === "todos" ? null : v)}>
               <SelectTrigger className="h-9 w-40 text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -613,8 +607,8 @@ export function FacturacionView({ soloInternas = false }: FacturacionViewProps) 
                 <SelectItem value={TIPOS_FACTURACION.NIU_BIZZ} disabled={!NIUBIZ_HABILITADO}><span>Niubizz</span></SelectItem>
               </SelectContent>
             </Select>
-            {(search || tipo || (!soloInternas && tipoSolicitud) || requerimiento) && (
-              <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => { setSearch(""); setTipo(null); setTipoSolicitud(null); setRequerimiento(null); }}>
+            {(search || tipo || requerimiento) && (
+              <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => { setSearch(""); setTipo(null); setRequerimiento(null); }}>
                 <X className="h-3.5 w-3.5" />
                 <span>Limpiar</span>
               </Button>

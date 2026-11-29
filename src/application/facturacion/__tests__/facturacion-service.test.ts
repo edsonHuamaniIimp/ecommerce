@@ -7,7 +7,7 @@ import type { ISolicitudesRepository } from "@/domain/ports/solicitudes-reposito
 import type { IEmpresaRepository } from "@/domain/ports/empresa-repository";
 import type { IReservaIimpClient } from "@/domain/ports/reserva-iimp-client";
 import type { EmpresaEntity } from "@/domain/models/empresa";
-import { PERMISSIONS, TIPOS_SOLICITUD } from "@/lib/shared/constants";
+import { PERMISSIONS, TIPOS_SOLICITUD, VISTAS_FACTURACION } from "@/lib/shared/constants";
 
 vi.mock("@/lib/server/router", () => ({
   DomainError: class DomainError extends Error {
@@ -98,7 +98,7 @@ describe("FacturacionApplicationService — unit tests rigurosos", () => {
       const repo = mockRepo();
       vi.mocked(repo.listar).mockResolvedValue({ data: [], total: 0 });
       const svc = crearSvc(repo);
-      const r = await svc.listar({ page: 1, perPage: 10 });
+      const r = await svc.listar({ page: 1, perPage: 10, vista: VISTAS_FACTURACION.REGULAR });
       expect(r.data).toHaveLength(0);
       expect(r.total).toBe(0);
     });
@@ -107,8 +107,8 @@ describe("FacturacionApplicationService — unit tests rigurosos", () => {
       const repo = mockRepo();
       vi.mocked(repo.listar).mockResolvedValue({ data: [], total: 12 });
       const svc = crearSvc(repo);
-      await svc.listar({ page: 2, perPage: 5 });
-      expect(repo.listar).toHaveBeenCalledWith({ page: 2, perPage: 5 });
+      await svc.listar({ page: 2, perPage: 5, vista: VISTAS_FACTURACION.REGULAR });
+      expect(repo.listar).toHaveBeenCalledWith({ page: 2, perPage: 5, vista: VISTAS_FACTURACION.REGULAR });
     });
 
     it("retorna los datos sin transformar", async () => {
@@ -116,7 +116,7 @@ describe("FacturacionApplicationService — unit tests rigurosos", () => {
       const expected: FacturacionListResult = { data: [sampleRow], total: 1 };
       vi.mocked(repo.listar).mockResolvedValue(expected);
       const svc = crearSvc(repo);
-      const r = await svc.listar({ page: 1, perPage: 10 });
+      const r = await svc.listar({ page: 1, perPage: 10, vista: VISTAS_FACTURACION.REGULAR });
       expect(r.data[0]?.montoTotal).toBe(3000);
       expect(r.data[0]?.cuotas).toHaveLength(3);
     });
@@ -247,7 +247,7 @@ describe("FacturacionApplicationService — unit tests rigurosos", () => {
 
       // 1. Listar vacio
       vi.mocked(repo.listar).mockResolvedValue({ data: [], total: 0 });
-      const r = await svc.listar({ page: 1, perPage: 10 });
+      const r = await svc.listar({ page: 1, perPage: 10, vista: VISTAS_FACTURACION.REGULAR });
       expect(r.data).toHaveLength(0);
 
       // 2. Agregar cuotas
@@ -541,8 +541,8 @@ describe("FacturacionApplicationService.listar con filtros", () => {
     const repo = mockRepo();
     repo.listar = vi.fn().mockResolvedValue({ data: [], total: 0 });
 
-    await crearSvc(repo).listar({ page: 1, perPage: 10, eventoId: "e1", estado: "pendiente", search: "136", tipo: "manual", requerimiento: "sin_solicitud" });
+    await crearSvc(repo).listar({ page: 1, perPage: 10, eventoId: "e1", estado: "pendiente", search: "136", tipo: "manual", requerimiento: "sin_solicitud", vista: VISTAS_FACTURACION.REGULAR });
 
-    expect(repo.listar).toHaveBeenCalledWith({ page: 1, perPage: 10, eventoId: "e1", estado: "pendiente", search: "136", tipo: "manual", requerimiento: "sin_solicitud" });
+    expect(repo.listar).toHaveBeenCalledWith({ page: 1, perPage: 10, eventoId: "e1", estado: "pendiente", search: "136", tipo: "manual", requerimiento: "sin_solicitud", vista: VISTAS_FACTURACION.REGULAR });
   });
 });

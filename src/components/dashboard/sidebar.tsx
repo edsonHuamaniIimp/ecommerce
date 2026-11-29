@@ -49,10 +49,12 @@ const navItems: NavItem[] = [
   { href: "/dashboard/reservar-empresa", label: "Reservar para empresa", icon: UserPlus, permission: PERMISSIONS.RESERVAS_EMPRESA, section: "Reservas" },
 
   { href: "/dashboard/auspicios", label: "Auspicios", icon: Gem, permission: PERMISSIONS.AUSPICIOS_VIEW, section: "Auspicios" },
+  { href: "/dashboard/solicitud-auspicios", label: "Stands y auspicios", icon: UserPlus, permission: PERMISSIONS.RESERVAS_EMPRESA, section: "Auspicios" },
   { href: "/dashboard/laboratorio", label: "Laboratorio 3D", icon: FlaskConical, permission: PERMISSIONS.LABORATORIO_VIEW, section: "Laboratorio 3D" },
 
   { href: "/dashboard/facturacion", label: "Facturación", icon: CreditCard, permission: PERMISSIONS.FACTURACION_VIEW, section: "Facturación" },
   { href: "/dashboard/facturacion-pi", label: "Facturación PI", icon: CreditCard, permission: PERMISSIONS.FACTURACION_VIEW, section: "Facturación" },
+  { href: "/dashboard/facturacion-auspicios", label: "Facturación Auspicios", icon: CreditCard, permission: PERMISSIONS.FACTURACION_VIEW, section: "Facturación" },
   { href: "/dashboard/mis-pagos", label: "Mis documentos", icon: Wallet, anyOf: [PERMISSIONS.PAGOS_VIEW, PERMISSIONS.FACTURACION_VIEW], section: "Facturación" },
 
   { href: "/dashboard/empresas", label: "Empresas", icon: Building2, permission: PERMISSIONS.EMPRESAS_VIEW, section: "Empresas" },

@@ -24,8 +24,12 @@ son **referenciales**.
 
 ## 2. Roles y permisos
 
-- **Facturación / Admin**: bandeja `/dashboard/facturacion` (`facturacion:view` o
-  `admin:full`): listado, expediente, archivar, cambiar tipo y dar de baja.
+- **Facturación / Admin** (`facturacion:view` o `admin:full`): listado, expediente, archivar, cambiar tipo y dar de baja.
+  La facturación se separa en **vistas por tipo de solicitud**; cada vista lista un solo tipo y no se mezclan:
+  - `/dashboard/facturacion`: alquiler **regular** (solicitudes sin tipo). **No** incluye pabellones internacionales ni otras reservas administrativas.
+  - `/dashboard/facturacion-pi`: pabellones internacionales (`reserva_empresa`).
+  - `/dashboard/facturacion-auspicios`: reservas administrativas con stands y/o auspicios (`reserva_empresa_auspicio`).
+  Un tipo de solicitud nuevo se declara en `VISTAS_FACTURACION` (constantes) y recibe su propia vista; el listado `GET /api/facturacion/listar` exige el parámetro `vista`.
 - **Solicitar factura**: permiso específico `facturacion:solicitar` (o `admin:full`) para
   registrar la reserva en nombre del cliente desde la bandeja. Se asigna en
   `/dashboard/roles`; sin él, el botón aparece deshabilitado y el API responde 403.
@@ -298,7 +302,7 @@ Alternativa a evaluar: revertir el estado al recibir `2` (pendiente de decisión
 
 ## 10b. Solicitud de factura programada (solicitudes internas)
 
-- Solo para solicitudes `reserva_empresa` (Facturacion PI y Facturacion). En el modal de **Solicitar factura** el boton **Configurar fecha** abre un input de fecha y hora (**hora de Peru**) y **Guardar programacion** guarda los requisitos y documentos como tarea (`facturacion_programada`); no envia nada al SIE.
+- Solo para solicitudes `reserva_empresa` (Facturación PI). En el modal de **Solicitar factura** el boton **Configurar fecha** abre un input de fecha y hora (**hora de Peru**) y **Guardar programacion** guarda los requisitos y documentos como tarea (`facturacion_programada`); no envia nada al SIE.
 - La hora se convierte con `dateUtils.fromLimaDateTimeInput` (ISO UTC en BD) y se muestra con `dateUtils.formatDateTime` (Lima).
 - **Ejecucion:** EventBridge Scheduler llama cada minuto a `POST /api/cron/facturacion-programada` (header `x-cron-secret`, responde 202 y procesa despues). Registra la solicitud con el mismo flujo de **Solicitar factura**; retraso maximo ~1 minuto.
 - Estados: `pendiente`, `procesando`, `ejecutada`, `error` (con motivo en la bandeja), `cancelada`. Una tarea en `procesando` mas de 15 min vuelve a `pendiente`. Si Facturacion solicita a mano antes de la hora, la tarea se cancela sola.

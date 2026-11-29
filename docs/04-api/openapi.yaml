@@ -1299,6 +1299,33 @@ paths:
                   idioma: { type: string, enum: [es, en] }
         "400":
           description: Idioma no soportado
+  /facturacion/listar:
+    get:
+      tags: [Facturacion]
+      summary: Bandeja de facturacion por vista (un tipo de solicitud por vista; no se mezclan)
+      description: >
+        La vista es obligatoria y fija el tipo de solicitud que se lista: `regular` (alquiler regular, sin tipo),
+        `pabellones_internacionales` (reserva_empresa) o `auspicios` (reserva_empresa_auspicio). Sin `vista` o con un
+        valor invalido responde 400. Requiere sesion con permiso de facturacion.
+      parameters:
+        - name: vista
+          in: query
+          required: true
+          schema: { type: string, enum: [regular, pabellones_internacionales, auspicios] }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: per_page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: eventoId, in: query, schema: { type: string } }
+        - { name: estado, in: query, schema: { type: string } }
+        - { name: search, in: query, schema: { type: string } }
+        - { name: tipo, in: query, description: Tipo de pago, schema: { type: string } }
+        - { name: requerimiento, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Pagina de facturaciones del tipo de solicitud de la vista
+        "400":
+          description: vista requerida o invalida
+        "401":
+          description: Sin sesion
   /facturacion/adjuntar-comprobante:
     post:
       tags: [Facturacion]

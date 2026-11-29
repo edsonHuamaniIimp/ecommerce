@@ -1,3 +1,5 @@
+import type { VistaFacturacion } from "@/lib/shared/constants";
+
 /** Comprobante fiscal (boleta/factura) adjuntado a una cuota pagada. */
 export interface ComprobanteFiscalRow {
   tipo: string;
@@ -83,8 +85,8 @@ export interface FacturacionListParams {
   tipo?: string;
   /** Filtro por requerimiento de facturacion (REQUERIMIENTOS_FACTURACION). */
   requerimiento?: string;
-  /** Filtro por tipo de solicitud: regular | reserva_empresa (SOLICITUDES_FILTRO_TIPO). */
-  tipoSolicitud?: string;
+  /** Vista de Facturacion (obligatoria): fija el tipo de solicitud que se lista, sin mezclar tipos (VISTAS_FACTURACION). */
+  vista: VistaFacturacion;
 }
 
 export interface FacturacionListResult {

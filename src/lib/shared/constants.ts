@@ -1315,9 +1315,39 @@ export const ENV_RESERVA_IIMP_CAMPOS_EXTENDIDOS = "RESERVA_IIMP_CAMPOS_EXTENDIDO
 
 export const TIPOS_SOLICITUD = {
   RESERVA_EMPRESA: "reserva_empresa",
+  /** Reserva administrativa de stands y/o auspicios con contrato propio. */
+  RESERVA_EMPRESA_AUSPICIO: "reserva_empresa_auspicio",
 } as const;
 
 export type TipoSolicitud = (typeof TIPOS_SOLICITUD)[keyof typeof TIPOS_SOLICITUD];
+
+/**
+ * Vistas de Facturacion: cada una declara el tipo de solicitud que muestra y NO se mezclan.
+ * Un tipo de solicitud nuevo se agrega aqui (una entrada) y obtiene su propia pagina.
+ */
+export const VISTAS_FACTURACION = {
+  /** Alquiler regular (solicitud.tipo vacio): /dashboard/facturacion. */
+  REGULAR: "regular",
+  /** Pabellones internacionales (reserva_empresa): /dashboard/facturacion-pi. */
+  PABELLONES_INTERNACIONALES: "pabellones_internacionales",
+  /** Reservas administrativas con stands y/o auspicios: /dashboard/facturacion-auspicios. */
+  AUSPICIOS: "auspicios",
+} as const;
+
+export type VistaFacturacion = (typeof VISTAS_FACTURACION)[keyof typeof VISTAS_FACTURACION];
+
+/** Tipo de solicitud (solicitud.tipo) que muestra cada vista de Facturacion; null = flujo regular. */
+export const VISTA_FACTURACION_TIPO: Record<VistaFacturacion, TipoSolicitud | null> = {
+  [VISTAS_FACTURACION.REGULAR]: null,
+  [VISTAS_FACTURACION.PABELLONES_INTERNACIONALES]: TIPOS_SOLICITUD.RESERVA_EMPRESA,
+  [VISTAS_FACTURACION.AUSPICIOS]: TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO,
+};
+
+export const VISTAS_FACTURACION_LABELS: Record<VistaFacturacion, string> = {
+  [VISTAS_FACTURACION.REGULAR]: "Facturación",
+  [VISTAS_FACTURACION.PABELLONES_INTERNACIONALES]: "Facturación PI",
+  [VISTAS_FACTURACION.AUSPICIOS]: "Facturación Auspicios",
+};
 
 /**
  * Plantilla de contrato de una solicitud. Se persiste en `solicitud.tipo_contrato`
