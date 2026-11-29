@@ -40,6 +40,10 @@ export interface FacturacionRow {
   iimpCuentaCorriente: string | null;
   /** Tipo de solicitud: null = flujo regular; reserva_empresa = reserva administrativa. */
   tipoSolicitud: string | null;
+  /** Comprobante pedido en el snapshot de facturacion (factura | boleta); null si no hay snapshot. */
+  comprobanteSolicitado?: string | null;
+  /** Tipo de documento del cliente facturado en el snapshot (6 RUC, 0 empresa extranjera, ...). */
+  tipoDocumentoFacturacion?: string | null;
   createdAt: string;
   cuotas: Array<{
     id: string;

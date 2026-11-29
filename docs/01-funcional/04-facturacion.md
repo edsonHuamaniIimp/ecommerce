@@ -30,6 +30,7 @@ son **referenciales**.
   - `/dashboard/facturacion-pi`: pabellones internacionales (`reserva_empresa`).
   - `/dashboard/facturacion-auspicios`: reservas administrativas con stands y/o auspicios (`reserva_empresa_auspicio`).
   Un tipo de solicitud nuevo se declara en `VISTAS_FACTURACION` (constantes) y recibe su propia vista; el listado `GET /api/facturacion/listar` exige el parámetro `vista`.
+  Cada página tiene **dos modos** (botones arriba a la derecha, como la matriz de DD): **Bandeja** (el listado de siempre; conserva sus filtros al cambiar de modo) y **Estadísticas** (`GET /api/facturacion/estadisticas`): indicadores por moneda (contratado, facturado, por facturar, cobrado, pendiente de cobro; nunca se suman monedas), embudo de la solicitud de factura (clic en una barra abre la bandeja filtrada), cuotas por mes de vencimiento, cuotas vencidas sin factura por antigüedad, top 10 de empresas, solicitudes nuevas por semana y tipos de pago. Cada gráfico tiene su alternativa en tabla. En Facturación PI agrega un panel con comprobantes pedidos, empresas extranjeras y programadas vigentes. Filtro por fecha de creación de la solicitud.
 - **Solicitar factura**: permiso específico `facturacion:solicitar` (o `admin:full`) para
   registrar la reserva en nombre del cliente desde la bandeja. Se asigna en
   `/dashboard/roles`; sin él, el botón aparece deshabilitado y el API responde 403.

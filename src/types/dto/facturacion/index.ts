@@ -3,6 +3,16 @@ export type { AdjuntarComprobanteFiscalRequestDTO } from "./adjuntar-comprobante
 export type { NotificacionFacturaRequestDTO } from "./notificacion-factura-request.dto";
 export type { NotificacionFacturaResponseDTO } from "./notificacion-factura-response.dto";
 export type { SolicitudVigenteResponseDTO } from "./solicitud-vigente-response.dto";
+export type {
+  FacturacionEstadisticasDTO,
+  FacturacionEstadisticasMontosDTO,
+  FacturacionEstadisticasCalendarioDTO,
+  FacturacionEstadisticasVencidasDTO,
+  FacturacionEstadisticasEmpresaDTO,
+  FacturacionEstadisticasSemanaDTO,
+  FacturacionEstadisticasPabellonesDTO,
+  TramoVencidaFacturacion,
+} from "./facturacion-estadisticas-response.dto";
 export type { RecordatorioCandidatoDTO } from "./recordatorio-candidato.dto";
 export type { RecordatoriosResponseDTO } from "./recordatorios-response.dto";
 export type { EnviarRecordatoriosRequestDTO } from "./enviar-recordatorios-request.dto";

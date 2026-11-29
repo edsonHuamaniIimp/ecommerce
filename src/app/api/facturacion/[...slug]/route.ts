@@ -4,6 +4,7 @@ import { facturacionController } from "@/controllers/facturacion.controller";
 export const { GET, POST, PATCH, DELETE } = createRouter({
   GET: {
     listar: (req) => facturacionController.listar(req),
+    estadisticas: (req) => facturacionController.estadisticas(req),
     detalle: (req) => facturacionController.detalle(req),
     expediente: (req) => facturacionController.expediente(req),
     recordatorios: () => facturacionController.recordatorios(),

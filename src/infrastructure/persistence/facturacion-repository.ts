@@ -117,6 +117,8 @@ function toRow(r: FacturacionRaw, empresasPorUsuario: ReadonlyMap<string, string
     iimpContrato: r.solicitud.iimpContrato ?? null,
     iimpCuentaCorriente: r.solicitud.iimpCuentaCorriente ?? null,
     tipoSolicitud: r.solicitud.tipo ?? null,
+    comprobanteSolicitado: (r.solicitud.datosFacturacion as { tipoComprobante?: string | null } | null)?.tipoComprobante ?? null,
+    tipoDocumentoFacturacion: (r.solicitud.datosFacturacion as { tipoDocumento?: string | null } | null)?.tipoDocumento ?? null,
     createdAt: r.createdAt.toISOString(),
     cuotas: r.cuotas.map((c) => ({
       id: c.id, numero: c.numero, monto: Number(c.monto),

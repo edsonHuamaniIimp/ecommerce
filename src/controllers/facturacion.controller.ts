@@ -3,12 +3,23 @@ import { success, error } from "@/lib/server/api-response";
 import { API_ERROR_CODES, TIPOS_SOLICITUD, VISTAS_FACTURACION, type VistaFacturacion } from "@/lib/shared/constants";
 import { getSession } from "@/lib/server/auth";
 import { services } from "@/lib/server/services";
+import { facturacionRepo } from "@/infrastructure/persistence/facturacion-repository";
+import { FacturacionEstadisticasApplicationService } from "@/application/facturacion/facturacion-estadisticas";
 import { adjuntarComprobanteFiscalSchema, enviarRecordatoriosSchema } from "@/validators/facturacion.validator";
 import type { RequisitosFacturacionInput } from "@/application/facturacion-iimp/solicitar-factura-service";
 import type { ReservaIimpArchivoInput } from "@/domain/ports/reserva-iimp-client";
 import type { AdjuntarComprobanteFiscalRequestDTO, EnviarRecordatoriosRequestDTO } from "@/types/dto/facturacion";
 
 const service = services.facturacion;
+const estadisticasService = new FacturacionEstadisticasApplicationService(facturacionRepo, services.facturacionProgramada);
+
+const REGEX_DIA = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+
+/** Vista de Facturacion de la consulta (obligatoria); null si falta o no existe. */
+function leerVista(searchParams: URLSearchParams): VistaFacturacion | null {
+  const vista = searchParams.get("vista");
+  return vista && (Object.values(VISTAS_FACTURACION) as string[]).includes(vista) ? (vista as VistaFacturacion) : null;
+}
 
 export const facturacionController = {
   async listar(request: Request): Promise<NextResponse> {
@@ -22,11 +33,11 @@ export const facturacionController = {
     const search = searchParams.get("search") ?? undefined;
     const tipo = searchParams.get("tipo") ?? undefined;
     const requerimiento = searchParams.get("requerimiento") ?? undefined;
-    const vista = searchParams.get("vista");
-    if (!vista || !(Object.values(VISTAS_FACTURACION) as string[]).includes(vista)) {
+    const vista = leerVista(searchParams);
+    if (!vista) {
       return error(API_ERROR_CODES.VALIDATION, "vista requerida (regular | pabellones_internacionales | auspicios)", 400);
     }
-    const resultado = await service.listar({ page, perPage, eventoId, estado, search, tipo, requerimiento, vista: vista as VistaFacturacion });
+    const resultado = await service.listar({ page, perPage, eventoId, estado, search, tipo, requerimiento, vista });
     /* Solicitudes internas: adjunta la solicitud de factura programada vigente (si existe). */
     const programadas = await services.facturacionProgramada.vigentes(
       resultado.data.filter((r) => r.tipoSolicitud === TIPOS_SOLICITUD.RESERVA_EMPRESA).map((r) => r.solicitudId),
@@ -41,6 +52,22 @@ export const facturacionController = {
       };
     });
     return success({ ...resultado, data });
+  },
+
+  /** Estadisticas de una vista de Facturacion (agregados por moneda, calendario de cuotas, embudo, ranking). */
+  async estadisticas(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    const { searchParams } = new URL(request.url);
+    const vista = leerVista(searchParams);
+    if (!vista) return error(API_ERROR_CODES.VALIDATION, "vista requerida (regular | pabellones_internacionales | auspicios)", 400);
+    const desde = searchParams.get("desde") ?? undefined;
+    const hasta = searchParams.get("hasta") ?? undefined;
+    if ((desde && !REGEX_DIA.test(desde)) || (hasta && !REGEX_DIA.test(hasta))) {
+      return error(API_ERROR_CODES.VALIDATION, "desde/hasta deben ser fechas AAAA-MM-DD", 400);
+    }
+    const resultado = await estadisticasService.obtener({ vista, eventoId: searchParams.get("eventoId") ?? undefined, desde, hasta });
+    return success(resultado);
   },
 
   async detalle(request: Request): Promise<NextResponse> {

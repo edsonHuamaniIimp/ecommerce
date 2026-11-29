@@ -276,9 +276,11 @@ interface FacturacionViewProps {
    * (reserva_empresa); auspicios = /dashboard/facturacion-auspicios (reserva_empresa_auspicio).
    */
   vista: VistaFacturacion;
+  /** Filtro de requerimiento pedido desde fuera (p. ej. clic en el embudo de estadisticas); `nonce` fuerza reaplicarlo. */
+  requerimientoExterno?: { valor: string | null; nonce: number } | null;
 }
 
-export function FacturacionView({ vista }: FacturacionViewProps) {
+export function FacturacionView({ vista, requerimientoExterno = null }: FacturacionViewProps) {
   const [rows, setRows] = useState<FacturacionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -336,6 +338,12 @@ export function FacturacionView({ vista }: FacturacionViewProps) {
   const [search, setSearch] = useState("");
   const [tipo, setTipo] = useState<string | null>(null);
   const [requerimiento, setRequerimiento] = useState<string | null>(null);
+  /* Filtro pedido desde fuera (embudo de estadisticas): se aplica una vez por pedido, durante el render. */
+  const [nonceAplicado, setNonceAplicado] = useState<number | undefined>(requerimientoExterno?.nonce);
+  if (requerimientoExterno && requerimientoExterno.nonce !== nonceAplicado) {
+    setNonceAplicado(requerimientoExterno.nonce);
+    setRequerimiento(requerimientoExterno.valor);
+  }
   // Indicadores por requerimiento de facturacion (solo emision: sin pagos).
   const [stats, setStats] = useState<{
     total: number;

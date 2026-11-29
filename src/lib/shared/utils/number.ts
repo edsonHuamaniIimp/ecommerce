@@ -30,6 +30,14 @@ export const numberUtils = {
     return `${moneda} ${this.numero(valor, opciones)}`;
   },
 
+  /** Numero abreviado para ejes de graficos (ej. 1.2 M, 85 K). */
+  compacto(valor: number): string {
+    const abs = Math.abs(valor);
+    if (abs >= 1_000_000) return `${(valor / 1_000_000).toFixed(abs >= 10_000_000 ? 0 : 1)} M`;
+    if (abs >= 1_000) return `${(valor / 1_000).toFixed(abs >= 10_000 ? 0 : 1)} K`;
+    return String(Math.round(valor));
+  },
+
   /** Porcentaje con un decimal (ej. 37.5). Devuelve 0 si el total es 0. */
   porcentaje(parte: number, total: number): number {
     if (total <= 0) return 0;

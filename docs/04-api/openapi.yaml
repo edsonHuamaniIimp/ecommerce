@@ -1326,6 +1326,117 @@ paths:
           description: vista requerida o invalida
         "401":
           description: Sin sesion
+  /facturacion/estadisticas:
+    get:
+      tags: [Facturacion]
+      summary: Estadisticas de una vista de Facturacion (embudo, montos por moneda, calendario de cuotas, ranking)
+      description: >
+        La vista es obligatoria (igual que en el listado) y fija el tipo de solicitud. Devuelve agregados calculados en el
+        servidor: embudo de requerimientos (mismas definiciones que los indicadores de la bandeja), montos por moneda
+        (contratado, facturado, por facturar, cobrado y pendiente; nunca se suman monedas), cuotas por mes de vencimiento,
+        cuotas vencidas sin factura por antiguedad (1-30, 31-60, 61+ dias), top 10 de empresas por moneda, solicitudes
+        nuevas por semana (hora de Peru) y tipos de pago. En la vista de pabellones internacionales agrega el panel
+        `pabellones` (comprobantes pedidos, empresas extranjeras y programadas vigentes). `desde`/`hasta` filtran por la
+        fecha de creacion de la solicitud. Requiere sesion con permiso de facturacion.
+      parameters:
+        - name: vista
+          in: query
+          required: true
+          schema: { type: string, enum: [regular, pabellones_internacionales, auspicios] }
+        - { name: eventoId, in: query, schema: { type: string } }
+        - { name: desde, in: query, description: "AAAA-MM-DD inclusive", schema: { type: string, format: date } }
+        - { name: hasta, in: query, description: "AAAA-MM-DD inclusive", schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Agregados de la vista
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  vista: { type: string }
+                  generadoEn: { type: string, format: date-time }
+                  solicitudes:
+                    type: object
+                    properties:
+                      total: { type: integer }
+                      sinSolicitud: { type: integer }
+                      conSolicitudSinFactura: { type: integer }
+                      conFactura: { type: integer }
+                      anuladas: { type: integer }
+                  montos:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        moneda: { type: string }
+                        solicitudes: { type: integer }
+                        contratado: { type: number }
+                        facturado: { type: number }
+                        porFacturar: { type: number }
+                        cobrado: { type: number }
+                        pendienteCobro: { type: number }
+                  calendario:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        mes: { type: string, description: AAAA-MM }
+                        moneda: { type: string }
+                        facturado: { type: number }
+                        porFacturar: { type: number }
+                  vencidasSinFactura:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        tramo: { type: string, enum: ["1-30", "31-60", "61+"] }
+                        moneda: { type: string }
+                        cuotas: { type: integer }
+                        monto: { type: number }
+                  topEmpresas:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        empresa: { type: string }
+                        moneda: { type: string }
+                        monto: { type: number }
+                        solicitudes: { type: integer }
+                  solicitudesPorSemana:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        semana: { type: string, format: date }
+                        solicitudes: { type: integer }
+                  tiposPago:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        tipo: { type: string }
+                        solicitudes: { type: integer }
+                  pabellones:
+                    type: object
+                    description: Solo en la vista pabellones_internacionales
+                    properties:
+                      comprobantes:
+                        type: object
+                        properties:
+                          factura: { type: integer }
+                          boleta: { type: integer }
+                          sinDato: { type: integer }
+                      empresasExtranjeras: { type: integer }
+                      programadas:
+                        type: object
+                        properties:
+                          pendientes: { type: integer }
+                          conError: { type: integer }
+        "400":
+          description: vista requerida o invalida, o desde/hasta con formato incorrecto
+        "401":
+          description: Sin sesion
   /facturacion/adjuntar-comprobante:
     post:
       tags: [Facturacion]
