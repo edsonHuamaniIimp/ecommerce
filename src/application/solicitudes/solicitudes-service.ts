@@ -654,6 +654,15 @@ export class SolicitudesApplicationService {
             409,
           );
         }
+        /* La devolucion pidio solo adjuntos sin marcar ninguno: el SGC exige al menos un adjunto
+         * nuevo o actualizado (el contrato firmado no cuenta). */
+        if (err instanceof SgcApiError && err.status === 422 && /adjunto nuevo o actualizado|adjuntos pedidos/i.test(err.message)) {
+          throw new DomainError(
+            "El área legal pidió corregir documentos adjuntos. Sube al menos un documento corregido (el que te indica en su comentario) con «Adjuntar documentos» y vuelve a solicitar la revisión.",
+            API_ERROR_CODES.CONFLICT,
+            409,
+          );
+        }
         /* §8.1/§8.2: el SGC exige una version nueva del documento principal. */
         if (err instanceof SgcApiError && err.status === 422 && /versi[oó]n nueva|new version/i.test(err.message)) {
           throw new DomainError(

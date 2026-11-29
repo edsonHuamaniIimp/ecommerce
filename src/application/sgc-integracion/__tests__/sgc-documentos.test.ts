@@ -716,6 +716,54 @@ describe("SgcIntegracionApplicationService.subirAnexosDeSolicitud", () => {
       expect(client.reservarSubida).toHaveBeenCalledTimes(1);
       expect(client.reservarSubida).toHaveBeenCalledWith("contract-1", expect.objectContaining({ documentId: "sgc-vig", title: TITULO }));
     });
+
+    /* Casos ISC/EXCELLENCE: el SGC marca solo el contrato y el comentario pide la Vigencia. */
+    describe("devolucion que solo marca el contrato", () => {
+      const TITULO = "Vigencia de Poder (o equivalente, en caso de empresa extranjera)";
+      const devolucion = "2026-11-25T20:11:51.000Z";
+      const preparar = (falla = false) => {
+        const client = clientMock();
+        vi.mocked(client.consultarExpediente).mockResolvedValue({
+          lifecycleStatus: SGC_LIFECYCLE_STATUSES.OBSERVED,
+          lastReturn: { returnId: "r1", reason: "Corregir el contrato. Comentario: adjuntar Vigencia actualizada.", requiresDocumentChange: true, occurredAt: devolucion, resolvedAt: null },
+          documents: [
+            { documentId: "sgc-contrato", category: SGC_DOCUMENT_CATEGORIES.CONTRACT, title: "Contrato", observations: [{ observationId: "obs-c", documentId: "sgc-contrato", status: SGC_OBSERVACION_ESTADOS.OPEN, message: "Corrige el contrato" }] },
+            { documentId: "sgc-vig", category: SGC_DOCUMENT_CATEGORIES.ANNEX, title: TITULO, currentFileName: "vigencia-poder-111111.pdf", observations: [] },
+          ],
+          missingDocuments: [],
+        } as never);
+        if (falla) vi.mocked(client.reservarSubida).mockRejectedValue(new Error("SGC 409: pieza ajena"));
+        const svc = build(
+          sgcRepoMock({
+            ...expediente(),
+            lifecycleStatus: SGC_LIFECYCLE_STATUSES.OBSERVED,
+            observaciones: [{ observationId: "obs-c", documentId: "sgc-contrato", category: "contract", title: "Contrato", message: "Corrige el contrato", status: SGC_OBSERVACION_ESTADOS.OPEN, requiresDocumentChange: true, createdAt: devolucion }],
+          }),
+          client,
+          documentoOrigenMock(),
+          solicitudRepoMock(detalle({
+            userId: "user-1",
+            docsAdjuntos: [
+              anexo("ruc-viejo", "/uploads/ruc-viejo.pdf", { requisito: "ficha-ruc", createdAt: new Date("2026-11-13T15:38:00.000Z") }),
+              anexo("vig-nueva", "/uploads/vig-nueva.pdf", { requisito: "vigencia-poder", createdAt: new Date("2026-11-26T10:00:00.000Z") }),
+            ],
+          })),
+        );
+        return { client, svc };
+      };
+
+      it("envia lo que el cliente subio despues de la devolucion y nada anterior", async () => {
+        const { client, svc } = preparar();
+        await svc.subirAnexosDeSolicitud("sol-1", { soloObservado: true });
+        expect(client.reservarSubida).toHaveBeenCalledTimes(1);
+        expect(client.reservarSubida).toHaveBeenCalledWith("contract-1", expect.objectContaining({ documentId: "sgc-vig", title: TITULO }));
+      });
+
+      it("si el SGC rechaza ese extra, no frena el reenvio", async () => {
+        const { svc } = preparar(true);
+        await expect(svc.subirAnexosDeSolicitud("sol-1", { soloObservado: true })).resolves.toEqual([]);
+      });
+    });
   });
 
   /* Caso SCANIA: tras una subsanacion el original (requisito) sigue "activo" junto a la

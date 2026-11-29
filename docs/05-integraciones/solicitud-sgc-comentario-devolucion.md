@@ -38,6 +38,8 @@ Hoy hay **10 expedientes observados** en la misma situación.
 
 ### 1. Reactivar la entrega de webhooks (preferido)
 
+> **Actualización 2026-11-29: resuelto el 25-nov.** El SGC corrigió su cola de entregas y nos llegaron 215 avisos atrasados de golpe (hasta 13 días); el último evento recibido es del 27-nov. De nuestro lado, los eventos atrasados ahora se reconcilian con el GET en vez de aplicarse tal cual.
+
 - Endpoint registrado: `POST https://ecommerce.sistemasiimp.org.pe/api/integracion/sgc/webhook`
 - Último evento aceptado por nuestro lado: **2026-11-12 13:56 UTC**.
 - Si en su panel figuran entregas fallidas, por favor compártannos el código HTTP y la respuesta que recibieron, y la fecha del último intento. Registramos el diagnóstico de firma (`X-SGC-Signature`) de cada intento para cruzarlo.
@@ -45,7 +47,7 @@ Hoy hay **10 expedientes observados** en la misma situación.
 
 ### 2. Exponer el motivo completo en el GET del expediente
 
-> **Actualización 2026-11-29: resuelto.** El `GET /contracts/{id}` ya trae `lastReturn { returnId, reason, requiresDocumentChange, occurredAt, resolvedAt }` con el texto completo. Lo usamos desde esta fecha. Del pedido solo queda pendiente la opción 1 (webhooks).
+> **Actualización 2026-11-29: resuelto.** El `GET /contracts/{id}` ya trae `lastReturn { returnId, reason, requiresDocumentChange, occurredAt, resolvedAt }` con el texto completo. Lo usamos desde esta fecha. Las dos opciones quedaron resueltas.
 
 Cualquiera de estas opciones nos sirve:
 
@@ -59,6 +61,10 @@ Cualquiera de estas opciones nos sirve:
   "occurredAt": "2026-11-25T20:11:51Z"
 }
 ```
+
+## Pedido pendiente (29-nov): motivo del rechazo en el GET
+
+`lastReturn` solo cubre devoluciones. El motivo de un **rechazo** (`workflow.rejected`, guardado en `workflow_approvals.reason`) no aparece en el GET: el historial muestra «Decisión: rechazado» sin el texto. Si el webhook se pierde, el cliente no ve por qué lo rechazaron (hoy hay 1 expediente rechazado sin motivo). Pedimos exponerlo, por ejemplo en `lastReturn` con un campo `kind: "rejected"`, o en un campo `lastRejection`.
 
 ## De nuestro lado (ya desplegado)
 

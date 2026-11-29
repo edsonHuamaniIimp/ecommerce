@@ -69,7 +69,7 @@ Antes de producción:
 
 1. **Migración** `0048_add_sgc_devolucion_datos` sobre `sgc_expediente`:
    - `devolucion_requiere_cambio` BOOLEAN NULL
-   - `devolucion_motivo` VARCHAR(500) NULL
+   - `devolucion_motivo` VARCHAR(500) NULL (desde el 29-nov-2026 es `TEXT`, migración `20261129140000`)
    - `devolucion_destino_step_id` VARCHAR(64) NULL
    - `devolucion_estrategia` VARCHAR(30) NULL
    (additiva; sin backfill; los registros previos quedan `NULL` = comportamiento legado).

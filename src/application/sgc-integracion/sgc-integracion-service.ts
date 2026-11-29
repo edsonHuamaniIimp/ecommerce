@@ -247,9 +247,12 @@ export class SgcIntegracionApplicationService {
     const expediente = await this.repo.findExpedientePorSolicitud(solicitudId).catch(() => null);
     if (!expediente?.contractId) return; // la creacion fallo: lo cubre el reintento del cron
 
+    /* Anexos primero y el contrato al final (guia §3, 18-nov): con el "envio automatico del
+     * primer tramite" encendido, el SGC envia el tramite al aceptar el contrato y desde ahi
+     * rechaza cargas (409); los anexos subidos despues quedarian fuera. */
     const pasos: Array<[string, () => Promise<unknown>]> = [
-      ["contrato", () => this.subirContratoDeSolicitud(solicitudId)],
       ["anexos", () => this.subirAnexosDeSolicitud(solicitudId)],
+      ["contrato", () => this.subirContratoDeSolicitud(solicitudId)],
       [
         "reenvio",
         async () => {
@@ -1133,6 +1136,26 @@ export class SgcIntegracionApplicationService {
       : devueltoSinDetalle
         ? dateUtils.toMs(sgcGrupos?.updatedAt ?? null)
         : null;
+    /* Devolucion que solo marca el contrato (casos ISC/EXCELLENCE: el comentario pide otro anexo):
+     * lo que el cliente subio DESPUES de la devolucion vigente tambien se envia. Si el SGC marco
+     * adjuntos o grupos, rige la regla 9 (solo lo observado; caso ULMA) y los originales
+     * anteriores a la devolucion nunca van. Fecha: `lastReturn` abierto o la observacion abierta
+     * mas antigua. */
+    const abierta = (o: { status?: string | null }) => o.status !== SGC_OBSERVACION_ESTADOS.RESOLVED;
+    const anexosObservadosAbiertos = sgcGrupos
+      ? (sgcGrupos.documents ?? []).some(
+          (d) => d.category !== SGC_DOCUMENT_CATEGORIES.CONTRACT && (d.observations ?? []).some(abierta),
+        ) || (sgcGrupos.missingDocuments ?? []).some((m) => abierta(m) && !observacionesResueltas.has(m.observationId ?? ""))
+      : (expedienteGrupos?.observaciones ?? []).some((o) => abierta(o) && o.category !== SGC_DOCUMENT_CATEGORIES.CONTRACT);
+    const ultimaDevolucion = sgcGrupos?.lastReturn;
+    const fechasObservacionesAbiertas = (expedienteGrupos?.observaciones ?? [])
+      .filter(abierta)
+      .map((o) => dateUtils.toMs(o.createdAt ?? null))
+      .filter((ms): ms is number => ms !== null);
+    const fechaDevolucionVigente = anexosObservadosAbiertos
+      ? null
+      : (ultimaDevolucion && !ultimaDevolucion.resolvedAt ? dateUtils.toMs(ultimaDevolucion.occurredAt ?? null) : null) ??
+        (fechasObservacionesAbiertas.length > 0 ? Math.min(...fechasObservacionesAbiertas) : null);
     const gruposPorObservacion = new Map<string, { piezas: Set<string>; sinPiezas: boolean }>();
     const piezasPorTitulo = new Map<string, { observationId: string; pieceId: string }>();
     for (const o of observacionesGrupo ?? []) {
@@ -1347,7 +1370,9 @@ export class SgcIntegracionApplicationService {
       const esFaltante = observacionesFaltantes.some(coincideFaltante);
       /* Subsanacion: solo se envia lo que el SGC observo; si falta algo mas, el SGC lo observa
        * en la siguiente ronda. Un documento es "observado" si esta vinculado a una observacion
-       * abierta, versiona un documento con observacion abierta o responde a un faltante abierto. */
+       * abierta, versiona un documento con observacion abierta o responde a un faltante abierto.
+       * Ademas va lo que el cliente subio despues de la devolucion vigente (`esExtra`). */
+      let esExtra = false;
       if (opciones.soloObservado) {
         const vinculadoAbierta = Boolean(doc.sgcObservationId && observacionesAbiertasIds.has(doc.sgcObservationId));
         const versionaObservado = Boolean(documentIdObjetivo && documentosObservadosIds.has(documentIdObjetivo));
@@ -1357,7 +1382,12 @@ export class SgcIntegracionApplicationService {
         const docMsDevolucion = dateUtils.toMs(fechaPorUrl.get(doc.url) ?? null);
         const respondeDevolucionSinDetalle =
           fechaDevolucionSinDetalle !== null && docMsDevolucion !== null && docMsDevolucion > fechaDevolucionSinDetalle;
-        if (!vinculadoAbierta && !versionaObservado && !respondeFaltanteAbierto && !respondeDevolucionSinDetalle) continue;
+        const subidoTrasDevolucion =
+          fechaDevolucionVigente !== null && docMsDevolucion !== null && docMsDevolucion > fechaDevolucionVigente;
+        if (!vinculadoAbierta && !versionaObservado && !respondeFaltanteAbierto && !respondeDevolucionSinDetalle) {
+          if (!subidoTrasDevolucion) continue;
+          esExtra = true;
+        }
       }
       const documentIdCandidato = (!esFaltante || esVersionPorTitulo) && puedeVersionarAnexos
         ? documentIdObjetivo
@@ -1371,7 +1401,7 @@ export class SgcIntegracionApplicationService {
           grupo?.piezas.has(doc.sgcPieceId),
       );
       const grupoSinPiezas = Boolean(grupo?.sinPiezas && doc.sgcObservationId);
-      const subido = await this.subirDocumentoDesdeUrl(solicitudId, {
+      const subir = () => this.subirDocumentoDesdeUrl(solicitudId, {
         category: SGC_DOCUMENT_CATEGORIES.ANNEX,
         title: titulo,
         fileName,
@@ -1382,6 +1412,13 @@ export class SgcIntegracionApplicationService {
         esGrupoSinPiezas: grupoSinPiezas,
         replacementReason: documentIdExistente ? SGC_SUBSANACION_MOTIVO : undefined,
       });
+      /* Un extra no observado no debe frenar el reenvio de lo que el SGC si exige. */
+      const subido = esExtra
+        ? await subir().catch((err: unknown) => {
+            console.warn(`[SGC] subirAnexosDeSolicitud(${solicitudId}) extra no enviado: ${err instanceof Error ? err.message : String(err)}`);
+            return null;
+          })
+        : await subir();
       if (subido) resultados.push(subido);
     }
     return resultados;

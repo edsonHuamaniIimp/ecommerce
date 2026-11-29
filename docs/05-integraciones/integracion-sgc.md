@@ -835,3 +835,23 @@ order by i.created_at desc;
   `devolucion-sin-obs-v<versión>` (`SGC_OBSERVACION_IMPLICITA_PREFIX`) y la fecha de la
   devolución, salvo que la devolución tenga `requiresDocumentChange: false`. Activa el flujo de
   contrato observado (regenerar, firmar, reenviar). Ver la bitácora de operación §9.
+
+## Actualización 29-nov-2026: comentario completo, webhooks atrasados y alineación con el SGC
+
+Fuente: repo oficial del SGC (`iimp-projects/sistema-gestion-contratos`, `docs/APIS_USE_HOOKS.md` del 25-nov;
+la copia v11 descargada no trae `lastReturn` ni el envío automático). Detalle y casos en la bitácora de
+operación §10–§11 y en `docs/01-funcional/30-sgc-observaciones-30-pruebas-qa.md`.
+
+- **Motivo del revisor:** `lastReturn.reason` del GET (completo) mientras la devolución siga abierta; si no,
+  `history[]` (recortado a 240). `devolucion_motivo` pasa a `TEXT`, máximo 4.000 caracteres con corte por palabra.
+  El GET **no** trae el motivo de un rechazo: solo llega por webhook (pedido al SGC).
+- **Devolución o rechazo sin observaciones:** webhook y sincronización crean la misma observación implícita del contrato.
+- **Webhooks atrasados** (runbook §10.5): `advanced`/`returned`/`rejected` con más de 10 min de atraso se
+  reconcilian con el GET; no se aplica su `data` ni se avisa al cliente con ella. Motivo: el 25-nov el SGC entregó
+  215 avisos con hasta 13 días de atraso.
+- **Subsanación:** sigue enviando solo lo observado (por `documentId`, `observationId`+`pieceId` y faltantes). Si
+  la devolución solo marca el contrato, también va lo que el cliente subió después de la devolución.
+- **Primer envío:** anexos antes que el contrato (envío automático del primer trámite, guía §3, 18-nov).
+- **Regla de `/resend` del SGC** (verificada en su código): exige versión nueva del contrato salvo que la
+  devolución pida solo adjuntos (`requiredDocuments = annexes`); con adjuntos marcados exige versión nueva sobre
+  cada `documentId` y tantos adjuntos nuevos como archivos pedidos; con grupos, todas las piezas aceptadas.

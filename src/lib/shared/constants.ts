@@ -3884,6 +3884,13 @@ export const SGC_OBSERVACION_IMPLICITA_MENSAJE =
  */
 export const SGC_MOTIVO_DEVOLUCION_MAX = 4000;
 /**
+ * Atraso maximo (entre `createdAt` del evento y su recepcion) para aplicar un webhook del SGC
+ * tal cual. Uno mas viejo puede estar superado: el 25-nov llegaron 215 avisos con hasta 13 dias
+ * de atraso y devoluciones ya resueltas avisaron a clientes con el tramite finalizado. Un evento
+ * atrasado se reconcilia con el GET del expediente (guia, runbook §10.5).
+ */
+export const SGC_WEBHOOK_ATRASO_MAX_MS = 10 * 60 * 1000;
+/**
  * Motivo obligatorio en la reserva de subida. El SGC exige `replacementReason` no
  * vacio junto con `documentId: null` incluso para la carga inicial de un documento.
  */

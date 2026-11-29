@@ -350,7 +350,7 @@ function webhookPayload(eventId: string, eventType: string, contractId: string, 
     apiVersion: "2026-09-01",
     eventId,
     eventType,
-    createdAt: "2026-09-15T14:32:00.000Z",
+    createdAt: new Date().toISOString(),
     resource: { id: contractId, type: "contract", code: STAND_CODE },
     data,
   };

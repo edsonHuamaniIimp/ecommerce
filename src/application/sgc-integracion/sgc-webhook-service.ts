@@ -2,7 +2,7 @@ import type { ISgcRepository, ActualizarSgcExpedienteData } from "@/domain/ports
 import type { ISgcWebhookRepository } from "@/domain/ports/sgc-webhook-repository";
 import type { ISolicitudesRepository } from "@/domain/ports/solicitudes-repository";
 import type { IAuthRepository } from "@/domain/ports/auth-repository";
-import type { SgcExpedienteEntity, SgcObservacionDocumento, SgcWebhookPayload } from "@/domain/models/sgc";
+import type { SgcExpedienteDetalle, SgcExpedienteEntity, SgcObservacionDocumento, SgcWebhookPayload } from "@/domain/models/sgc";
 import {
   SGC_DOCUMENT_CATEGORIES,
   SGC_EVENT_TYPES,
@@ -14,13 +14,14 @@ import {
   SGC_OBSERVACION_IMPLICITA_PREFIX,
   SGC_STAGES,
   SGC_TITULOS_DOCUMENTO,
+  SGC_WEBHOOK_ATRASO_MAX_MS,
 } from "@/lib/shared/constants";
 import type { SgcStage } from "@/lib/shared/constants";
 import type { SgcIntegracionConfig } from "@/application/sgc-integracion/sgc-integracion-service";
 import { resolverIdiomaDestinatario } from "@/application/idioma/resolver-idioma";
 import { enviarEmailPlantilla } from "@/lib/server/email";
 import { permiteCorreosSolicitud } from "@/lib/shared/utils/correos-solicitud";
-import { debeNotificarDevolucionSgc, documentosAvisoDevolucionSgc, normalizarObservacionesSgc, recortarTextoSgc } from "@/lib/shared/utils/sgc";
+import { debeNotificarDevolucionSgc, documentosAvisoDevolucionSgc, esEventoSgcAtrasado, normalizarObservacionesSgc, recortarTextoSgc } from "@/lib/shared/utils/sgc";
 import { notificarDevolucionSgc } from "./notificar-devolucion";
 import { notificarContratoObservadoSgc, procesarContratoObservadoSgc } from "./contrato-observado";
 import type { ContratoApplicationService } from "@/application/contratos/contrato-service";
@@ -34,6 +35,21 @@ export interface SgcWebhookResultado {
   recibido: boolean;
   duplicado: boolean;
 }
+
+/** Reconciliacion con el GET del expediente (la implementa `SgcIntegracionApplicationService`). */
+export interface SgcSincronizadorExpediente {
+  consultarExpediente(solicitudId: string): Promise<SgcExpedienteDetalle | null>;
+}
+
+/**
+ * Eventos que cambian el estado de la revision. Si llegan atrasados no se aplican tal cual:
+ * pueden estar superados (una devolucion ya subsanada o un tramite ya aprobado).
+ */
+const EVENTOS_RECONCILIABLES: ReadonlySet<string> = new Set([
+  SGC_EVENT_TYPES.WORKFLOW_ADVANCED,
+  SGC_EVENT_TYPES.WORKFLOW_RETURNED,
+  SGC_EVENT_TYPES.WORKFLOW_REJECTED,
+]);
 
 /**
  * Procesa webhooks del SGC: idempotencia por eventId (inbox) y actualizacion de
@@ -50,6 +66,8 @@ export class SgcWebhookApplicationService {
     private readonly auth?: IAuthRepository,
     private readonly contrato?: ContratoApplicationService,
     private readonly configuracion?: ConfiguracionApplicationService,
+    /* Opcional: GET del expediente para reconciliar eventos atrasados (guia, runbook §10.5). */
+    private readonly sincronizador?: SgcSincronizadorExpediente,
   ) {}
 
   async procesar(payload: SgcWebhookPayload, deliveryId?: string | null): Promise<SgcWebhookResultado> {
@@ -90,6 +108,11 @@ export class SgcWebhookApplicationService {
 
     const expediente = await this.sgcRepo.findExpedientePorContractId(contractId);
     if (!expediente) return;
+
+    if (EVENTOS_RECONCILIABLES.has(payload.eventType) && esEventoSgcAtrasado(payload.createdAt, Date.now(), SGC_WEBHOOK_ATRASO_MAX_MS)) {
+      await this.reconciliarEventoAtrasado(payload, expediente);
+      return;
+    }
 
     const cambios: ActualizarSgcExpedienteData = { lastSyncedAt: new Date(), lastError: null };
     const data = payload.data ?? {};
@@ -213,6 +236,27 @@ export class SgcWebhookApplicationService {
     /* Aprobado el contrato (Vigente), la orden de facturacion se genera sola. */
     if (aprobadoAhora && this.solicitudes) {
       await habilitarOrdenPagoAutomatica(this.solicitudes, expediente.solicitudId);
+    }
+  }
+
+  /**
+   * Evento atrasado: su `data` puede describir una ronda ya superada. No se aplica ni se avisa
+   * al cliente con el payload; se toma el estado vigente del GET (la sincronizacion decide
+   * estado, observaciones, regeneracion y avisos con sus reglas de idempotencia). Sin GET no se
+   * cambia nada: el cron de reconciliacion lo corrige. El GET no trae el motivo de un rechazo
+   * (`lastReturn` solo cubre devoluciones), asi que se conserva el `reason` del evento si el
+   * expediente sigue rechazado.
+   */
+  private async reconciliarEventoAtrasado(payload: SgcWebhookPayload, expediente: SgcExpedienteEntity): Promise<void> {
+    const detalle = this.sincronizador
+      ? await this.sincronizador.consultarExpediente(expediente.solicitudId).catch(() => null)
+      : null;
+    if (!detalle) {
+      throw new Error("Evento atrasado del SGC no aplicado: el GET del expediente no respondio; lo corrige la reconciliacion.");
+    }
+    if (payload.eventType === SGC_EVENT_TYPES.WORKFLOW_REJECTED && detalle.lifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED) {
+      const motivo = motivoDevolucion(payload.data?.reason);
+      if (motivo) await this.sgcRepo.actualizarExpediente(expediente.id, { devolucionMotivo: motivo });
     }
   }
 

@@ -618,9 +618,13 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
               <>
                 <ObservacionesSgcLista observaciones={observacionesSgc} vineta="•" className="mt-0.5 space-y-0.5 text-[11px] text-foreground" />
                 <ComentarioAreaLegalSgc motivo={solicitud.sgcDevolucionMotivo} className="mt-1.5" />
-                {observacionesSgcAnexos.length > 0 && (
+                {observacionesSgcAnexos.length > 0 ? (
                   <p className="mt-1.5 text-[11px] text-foreground">
                     Además de firmar, corrige los documentos observados con <strong>Subir / reemplazar documentos</strong>.
+                  </p>
+                ) : (
+                  <p className="mt-1.5 text-[11px] text-foreground">
+                    Si el área legal te pide otro documento en su comentario, adjúntalo con <strong>Adjuntar documentos</strong> antes de firmar: se enviará junto con el contrato.
                   </p>
                 )}
               </>

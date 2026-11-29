@@ -368,6 +368,15 @@ export function comentarioDevolucionSgc(motivo: string | null | undefined): stri
  * Recorta un texto del SGC a `max` caracteres sin partir palabras y marca el corte con «…».
  * Sin recorte devuelve el texto tal cual.
  */
+/**
+ * El evento del SGC se genero hace mas de `maxMs` (fecha `createdAt` del envelope). Una fecha
+ * ausente o invalida no cuenta como atrasada (compatibilidad con eventos sin `createdAt`).
+ */
+export function esEventoSgcAtrasado(createdAt: string | null | undefined, ahoraMs: number, maxMs: number): boolean {
+  const ms = Date.parse(String(createdAt ?? ""));
+  return Number.isFinite(ms) && ahoraMs - ms > maxMs;
+}
+
 export function recortarTextoSgc(texto: string, max: number): string {
   if (texto.length <= max) return texto;
   const base = texto.slice(0, Math.max(0, max - 1));

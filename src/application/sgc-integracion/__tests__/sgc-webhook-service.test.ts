@@ -68,7 +68,7 @@ function payload(
     apiVersion: "2026-09-01",
     eventId: "evt-1",
     eventType: SGC_EVENT_TYPES.WORKFLOW_ADVANCED,
-    createdAt: "2026-09-15T14:32:00.000Z",
+    createdAt: new Date().toISOString(),
     resource: { id: "contract-1", type: "contract", code: "STAND-1" },
     data: { from: "internal-review", to: SGC_STAGES.APPROVAL, round: 1 },
     ...overrides,

@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-import { SgcWebhookApplicationService } from "../sgc-webhook-service";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { SgcWebhookApplicationService, type SgcSincronizadorExpediente } from "../sgc-webhook-service";
 import type { ISolicitudesRepository } from "@/domain/ports/solicitudes-repository";
 import type { ISgcWebhookRepository } from "@/domain/ports/sgc-webhook-repository";
 import type { ISgcRepository } from "@/domain/ports/sgc-repository";
@@ -39,7 +39,16 @@ function expediente(extra: Partial<SgcExpedienteEntity> = {}): SgcExpedienteEnti
   };
 }
 
-function montar(exp: SgcExpedienteEntity = expediente()) {
+/* Los eventos se generan a las 15:00; se reciben un minuto despues (no estan atrasados). */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-29T15:01:00.000Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function montar(exp: SgcExpedienteEntity = expediente(), sincronizador?: SgcSincronizadorExpediente) {
   const repo = {
     findEvento: vi.fn().mockResolvedValue(null),
     findEventoPorDelivery: vi.fn().mockResolvedValue(null),
@@ -54,10 +63,10 @@ function montar(exp: SgcExpedienteEntity = expediente()) {
     detalle: vi.fn().mockResolvedValue({ id: "sol-1", standCode: "836", email: "cliente@example.invalid", userId: "user-1" }),
     crearAlertaReserva: vi.fn().mockResolvedValue(undefined),
   } as unknown as ISolicitudesRepository;
-  const svc = new SgcWebhookApplicationService(repo, sgcRepo, CONFIG, solicitudes);
+  const svc = new SgcWebhookApplicationService(repo, sgcRepo, CONFIG, solicitudes, undefined, undefined, undefined, sincronizador);
   const cambios = () => vi.mocked(sgcRepo.actualizarExpediente).mock.calls[0]?.[1];
   const alerta = () => vi.mocked(solicitudes.crearAlertaReserva).mock.calls[0]?.[0];
-  return { svc, sgcRepo, solicitudes, cambios, alerta };
+  return { svc, repo, sgcRepo, solicitudes, cambios, alerta };
 }
 
 function evento(eventType: string, data: Record<string, unknown>): SgcWebhookPayload {
@@ -199,5 +208,54 @@ describe("webhook de devolucion SGC: aviso al cliente (B4)", () => {
     expect(alerta()?.datos).toEqual(
       expect.objectContaining({ total: 2, documentos: ["Vigencia de poder del apoderado", "DNI del apoderado"] }),
     );
+  });
+});
+
+describe("webhook atrasado del SGC (25-nov: 215 avisos con hasta 13 dias de atraso)", () => {
+  const atrasado = (eventType: string, data: Record<string, unknown>): SgcWebhookPayload => ({
+    ...evento(eventType, data),
+    createdAt: "2026-11-12T16:55:48.000Z",
+  });
+  const sincronizadorCon = (lifecycleStatus: string | null) => ({
+    consultarExpediente: vi.fn().mockResolvedValue({ contractId: "contract-1", lifecycleStatus, stage: SGC_STAGES.APPROVAL, documents: [] }),
+  }) as unknown as SgcSincronizadorExpediente;
+
+  it("una devolucion vieja de un tramite ya finalizado no observa ni avisa: reconcilia con el GET", async () => {
+    const sincronizador = sincronizadorCon(SGC_LIFECYCLE_STATUSES.FINALIZED);
+    const { svc, sgcRepo, alerta } = montar(expediente({ lifecycleStatus: SGC_LIFECYCLE_STATUSES.FINALIZED }), sincronizador);
+    const r = await svc.procesar(atrasado(SGC_EVENT_TYPES.WORKFLOW_RETURNED, { reason: "Adjuntar vigencia.", observations: [contratoAbierto] }));
+    expect(r).toEqual({ recibido: true, duplicado: false });
+    expect(sincronizador.consultarExpediente).toHaveBeenCalledWith("sol-1");
+    expect(sgcRepo.actualizarExpediente).not.toHaveBeenCalled();
+    expect(alerta()).toBeUndefined();
+  });
+
+  it("sin GET disponible no aplica el evento y deja el error en el inbox", async () => {
+    const sincronizador = { consultarExpediente: vi.fn().mockResolvedValue(null) } as unknown as SgcSincronizadorExpediente;
+    const { svc, repo, sgcRepo, alerta } = montar(expediente(), sincronizador);
+    await svc.procesar(atrasado(SGC_EVENT_TYPES.WORKFLOW_RETURNED, { reason: "Adjuntar vigencia.", observations: [contratoAbierto] }));
+    expect(sgcRepo.actualizarExpediente).not.toHaveBeenCalled();
+    expect(alerta()).toBeUndefined();
+    expect(vi.mocked(repo.marcarProcesado).mock.calls[0]?.[1]).toMatch(/atrasado/i);
+  });
+
+  it("un rechazo atrasado que sigue vigente conserva su motivo (el GET no lo trae)", async () => {
+    const { svc, cambios } = montar(expediente(), sincronizadorCon(SGC_LIFECYCLE_STATUSES.REJECTED));
+    await svc.procesar(atrasado(SGC_EVENT_TYPES.WORKFLOW_REJECTED, { reason: "La empresa no cuenta con RUC activo." }));
+    expect(cambios()).toEqual({ devolucionMotivo: "La empresa no cuenta con RUC activo." });
+  });
+
+  it("un rechazo atrasado ya superado no pisa el motivo", async () => {
+    const { svc, sgcRepo } = montar(expediente(), sincronizadorCon(SGC_LIFECYCLE_STATUSES.ACTIVE));
+    await svc.procesar(atrasado(SGC_EVENT_TYPES.WORKFLOW_REJECTED, { reason: "Motivo viejo." }));
+    expect(sgcRepo.actualizarExpediente).not.toHaveBeenCalled();
+  });
+
+  it("un evento reciente se aplica como siempre aunque haya sincronizador", async () => {
+    const sincronizador = sincronizadorCon(SGC_LIFECYCLE_STATUSES.OBSERVED);
+    const { svc, cambios } = montar(expediente(), sincronizador);
+    await svc.procesar(evento(SGC_EVENT_TYPES.WORKFLOW_RETURNED, { reason: "Adjuntar vigencia.", observations: [contratoAbierto] }));
+    expect(sincronizador.consultarExpediente).not.toHaveBeenCalled();
+    expect(cambios()?.lifecycleStatus).toBe(SGC_LIFECYCLE_STATUSES.OBSERVED);
   });
 });

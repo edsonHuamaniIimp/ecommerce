@@ -764,6 +764,10 @@ describe("SgcIntegracionApplicationService.enviarExpedienteAlSgc", () => {
       "contract-1",
       expect.stringContaining("/inicial-v1"),
     );
+    /* Guia §3 (envio automatico del primer tramite): anexos antes que el contrato. */
+    const ordenAnexos = vi.mocked(svc.subirAnexosDeSolicitud).mock.invocationCallOrder[0];
+    const ordenContrato = vi.mocked(svc.subirContratoDeSolicitud).mock.invocationCallOrder[0];
+    expect(ordenAnexos).toBeLessThan(ordenContrato ?? 0);
   });
 
   it("no reabre una revision ya iniciada", async () => {

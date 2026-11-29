@@ -227,4 +227,26 @@ Diagnóstico sobre los 44 expedientes abiertos de prod (solo lectura, BD + API d
 ### Reglas añadidas
 14. **El motivo completo del revisor sale de `lastReturn.reason`**, no del historial (240) ni del webhook si este no llega.
 15. **Webhook y sincronización deben producir el mismo estado** ante una devolución sin observaciones.
-16. **Pendiente (no se corrigió):** si el SGC marca el contrato pero el comentario pide otro anexo (casos ISC, EXCELLENCE), por la regla 9 ese anexo no se reenvía. El cliente ahora ve el comentario, pero el SGC debe marcar el adjunto correcto.
+16. **Corregido en §11:** si el SGC marca solo el contrato pero el comentario pide otro anexo (casos ISC, EXCELLENCE), se envía también lo que el cliente subió después de la devolución.
+
+## 11. 29 nov 2026 (tarde): webhooks atrasados y alineación con la guía del SGC
+
+Revisión contra el repo oficial del SGC (`iimp-projects/sistema-gestion-contratos`, `docs/APIS_USE_HOOKS.md`
+del 25-nov, más nuevo que la copia v11 del 12-nov) y consulta de solo lectura a prod.
+
+| Hallazgo | Causa raíz | Corrección |
+|---|---|---|
+| 22 alertas falsas «Documentos observados» a 16 clientes con el trámite finalizado (25-nov 22:24–22:32 UTC) y un contrato regenerado (solicitud `786d322b`) | El SGC corrigió su cola (`expandOutboxDeliveries`) y entregó de golpe 215 avisos atrasados (hasta 13 días). El webhook aplicaba `workflow.returned` viejos tal cual (40 devoluciones ya superadas) | `advanced`/`returned`/`rejected` con más de `SGC_WEBHOOK_ATRASO_MAX_MS` (10 min) de atraso no se aplican: se reconcilian con el GET (`consultarExpediente`, mismas reglas de estado y aviso). Sin GET no se cambia nada (error en el inbox; lo corrige el cron). Un rechazo atrasado que sigue vigente conserva su `reason` |
+| ISC/EXCELLENCE: el SGC marca el contrato y el comentario pide otro anexo; ese anexo no se enviaba | Regla 9 (solo lo observado) | Si la devolución no marca adjuntos ni grupos, se envía también lo que el cliente subió después de la devolución vigente (`lastReturn.occurredAt` o la observación abierta más antigua). Un error del SGC con ese extra no frena el reenvío. Si el SGC marcó adjuntos, la regla 9 sigue igual (caso ULMA) |
+| Envío automático del primer trámite (SGC, 18-nov) | Subíamos el contrato antes que los anexos; con el interruptor encendido los anexos llegan con el trámite ya enviado (409) | `enviarExpedienteAlSgc`: anexos primero, contrato al final |
+| 422 «Sube al menos un adjunto nuevo o actualizado» (devolución «solo adjuntos» sin marcar ninguno) | Sin traducción: llegaba como error genérico | Mensaje claro al cliente en `reenviarObservacion` |
+| El motivo de un rechazo no está en el GET | `lastReturn` solo cubre devoluciones (`workflow_returns`); el rechazo vive en `workflow_approvals.reason` | Pendiente del SGC (ver `docs/05-integraciones/solicitud-sgc-comentario-devolucion.md`). En prod hay 1 expediente rechazado sin motivo |
+
+Verificado: el webhook sí llega desde el 25-nov (último evento: 27-nov). El estado de los 25
+expedientes afectados se autocorrigió; las alertas y el contrato regenerado siguen en prod (limpieza
+pendiente de autorización).
+
+### Reglas añadidas
+17. **Un webhook atrasado no se aplica tal cual:** puede describir una ronda superada. Manda el GET.
+18. **Los anexos se suben antes que el contrato** en el primer envío.
+19. **La guía vigente del SGC está en su repo** (`docs/APIS_USE_HOOKS.md`, `docs/INTEGRATIONS.md`, `BITACORA.md`), no en las copias descargadas.

@@ -5,6 +5,7 @@ import type { ISgcRepository } from "@/domain/ports/sgc-repository";
 import type { ISgcClient } from "@/domain/ports/sgc-client";
 import { SgcIntegracionApplicationService } from "@/application/sgc-integracion/sgc-integracion-service";
 import type { RevisionEntity, SolicitudRow } from "@/domain/models/entities";
+import { SgcApiError } from "@/domain/models/sgc";
 import { REVISION_AREAS, RESULTADOS_APROBACION, ESTADOS_SOLICITUD, TIPOS_DOCUMENTO_SOLICITUD, ALERTA_TIPOS, ROLES, ANEXOS_KEYS, SGC_LIFECYCLE_STATUSES, SGC_STAGES, TIPOS_SOLICITUD, ORIGENES_DOCUMENTO, PERMISSIONS, ESTADOS_DOCUMENTO_SOLICITUD, MODOS_NOTIFICACION } from "@/lib/shared/constants";
 import { sha256Hex } from "@/lib/shared/utils/sgc";
 import { enviarEmailPlantilla } from "@/lib/server/email";
@@ -477,7 +478,7 @@ describe("SolicitudesApplicationService + SGC", () => {
     );
   });
 
-  it("permite reenviar al SGC cuando el cliente ya firmo el contrato corregido", async () => {
+  function prepararReenvioContratoCorregido() {
     const repo = repoMock(REVISION_AREAS.ASOCIADO, RESULTADOS_APROBACION.APROBADO);
     const sgc = sgcMock();
     vi.spyOn(sgc, "consultarExpediente").mockResolvedValue(null);
@@ -537,11 +538,23 @@ describe("SolicitudesApplicationService + SGC", () => {
       ],
     }));
     const svc = new SolicitudesApplicationService(repo, sgc);
+    return { svc, reenviar };
+  }
 
+  it("permite reenviar al SGC cuando el cliente ya firmo el contrato corregido", async () => {
+    const { svc, reenviar } = prepararReenvioContratoCorregido();
     await expect(
       svc.reenviarObservacion("sol-1", "user-1", "cliente@iimp.org.pe"),
     ).resolves.toBeUndefined();
     expect(reenviar).toHaveBeenCalledWith("sol-1", "cliente@iimp.org.pe");
+  });
+
+  it("traduce el 422 de «solo adjuntos» del SGC a un mensaje para el cliente", async () => {
+    const { svc, reenviar } = prepararReenvioContratoCorregido();
+    reenviar.mockRejectedValue(new SgcApiError("SGC 422: Sube al menos un adjunto nuevo o actualizado (en Documentos) antes de reenviar el trámite: la devolución solo pidió corregir adjuntos.", 422));
+    await expect(
+      svc.reenviarObservacion("sol-1", "user-1", "cliente@iimp.org.pe"),
+    ).rejects.toThrow(/Sube al menos un documento corregido/);
   });
 });
 
