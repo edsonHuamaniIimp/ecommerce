@@ -1,11 +1,11 @@
 name: SGC reconciliacion
 
-# Reconciliacion periodica del estado de los expedientes SGC (fallback de polling
-# cuando los webhooks no pueden alcanzar el entorno). Requiere los secretos de
-# repositorio SGC_RECONCILE_URL (URL del endpoint) y SGC_CRON_SECRET (x-cron-secret).
+# Reconciliacion MANUAL del estado de los expedientes SGC. La periodica (cada 10 min) la
+# dispara EventBridge Scheduler en AWS (terraform/modules/cron_sgc_reconciliar, desde el
+# 30-nov-2026): el `schedule` de GitHub corria cada 7-9 h y, con los dos activos, las corridas
+# se podian solapar. Este workflow queda como respaldo (Actions > Run workflow).
+# Requiere los secretos SGC_RECONCILE_URL (URL del endpoint) y SGC_CRON_SECRET (x-cron-secret).
 on:
-  schedule:
-    - cron: "*/10 * * * *"
   workflow_dispatch:
 
 jobs:

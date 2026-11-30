@@ -126,7 +126,8 @@ Volúmenes del servicio `app`:
   → `deploy-ecs` (`update-service --force-new-deployment` + `wait services-stable`).
 - **Secrets (ya cargados, no recrear):** `ECR_REGISTRY`, `ECR_REPOSITORY`, `AWS_ACCESS_KEY_ID`,
   `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `APP_URL`, `ECS_CLUSTER`, `ECS_SERVICE`,
-  `SGC_RECONCILE_URL`, `SGC_CRON_SECRET`.
+  `SGC_RECONCILE_URL`, `SGC_CRON_SECRET` (solo para correr a mano la reconciliación SGC; la
+  periódica cada 10 min la dispara EventBridge Scheduler, `terraform/modules/cron_sgc_reconciliar`).
 - El job `deploy-ec2` (legado) queda deshabilitado salvo `vars.DEPLOY_EC2=1`.
 
 ---

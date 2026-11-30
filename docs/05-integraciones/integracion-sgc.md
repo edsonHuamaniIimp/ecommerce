@@ -373,10 +373,14 @@ responder 2xx y salir.
 ### 8.4 Local vs producción
 El SGC **no entrega a localhost/IP privada**. Mientras no exista host HTTPS público:
 - **Fase intermedia**: polling con `GET /contracts/{contractId}` (botón de refresco en el
-  sidebar) + **cron de reconciliación** `POST /api/cron/sgc-reconciliar` (header
-  `x-cron-secret`), disparado por `.github/workflows/sgc-reconciliar.yml` cada 10 min.
-  Ese cron refresca/reintenta expedientes en `estadoEnvio = error` **y despacha el outbox**
-  (contrato/anexos/subsanación) con backoff.
+  sidebar) + **cron de reconciliación** (header `x-cron-secret`). Desde el 30-nov-2026 lo
+  dispara **EventBridge Scheduler cada 10 min** (`terraform/modules/cron_sgc_reconciliar`) con
+  `POST /api/cron/sgc-reconciliar/programado`, que responde 202 y reconcilia después de responder
+  (la API destination corta a los 5 s). Antes lo disparaba `.github/workflows/sgc-reconciliar.yml`,
+  cuyo `schedule` de GitHub corría en la práctica cada 7–9 h; ese workflow queda solo manual
+  (`POST /api/cron/sgc-reconciliar`, síncrono). Ese cron refresca/reintenta expedientes en
+  `estadoEnvio = error` **y despacha el outbox** (contrato/anexos/subsanación) con backoff.
+  Alarma `iimp-ctrst-prod-cron-sgc-reconciliar-fallos` (SNS de alarmas) si no logra invocar la app.
 - **Pruebas reales**: túnel (ngrok) y registrar la URL temporal al equipo del SGC.
 
 ## 9. Frontend
