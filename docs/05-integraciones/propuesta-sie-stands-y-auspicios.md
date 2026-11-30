@@ -18,7 +18,7 @@ Mismo `POST /stands/reserva` de siempre. **No cambia nada de lo vigente**; solo 
 |---|---|
 | `TipoEnvio` | `STANDS`, `AUSPICIOS` o `STANDS_Y_AUSPICIOS`. |
 | `Stands` | Los de siempre; `[]` si solo hay auspicios. |
-| `Auspicios[]` | `Codigo`, `Nombre`, `Tipo`, `BaseImponible`, `Igv`, `Monto` (descuento global ya prorrateado). |
+| `Auspicios[]` | `Codigo`, `Nombre`, `Tipo`, **`PrecioLista`, `DescuentoPorcentaje`, `DescuentoMonto`, `PrecioNeto`** (como `StandsDetalle`), `BaseImponible` (= `PrecioNeto`), `Igv`, `Monto`. El descuento global va prorrateado. |
 | `Comercial` y `Cuotas[].BaseImponible/Igv/Monto` | Los ya acordados para solicitudes internas; incluyen stands **y** auspicios. La base de cada cuota corresponde a su porcentaje (tolerancia 0.05), como en pabellones internacionales. |
 | `StandsDetalle` | Precio pactado de cada stand (lista, descuento, neto), como en pabellones internacionales; solo la parte de stands del contrato (§3.1). |
 | `Cuotas[].Conceptos[]` | **Solo en la cuota que se solicita.** Una cuota = **una factura** con **una línea por concepto de servicio** (`EXHIBICION`, `AUSPICIO`; luego inscripción): `Item`, `Concepto`, `BaseImponible`, `Igv`, `Monto`. |

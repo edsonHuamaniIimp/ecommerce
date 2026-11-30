@@ -126,7 +126,8 @@ Son los de la reserva (guía *API de reserva de stands*). Lo que **cambia o se p
 
 Si el contrato incluye auspicios (`Origen.TipoSolicitud = "RESERVA_EMPRESA_AUSPICIO"` al enviarse), la respuesta trae además
 `TipoEnvio`, `Auspicios[]` y, en cada cuota **ya solicitada**, `Conceptos[]` (la factura de la cuota: una línea por
-concepto de servicio). Puede no tener stands (`Stands = []`). `StandsDetalle` cubre solo la parte de stands. Ver
+concepto de servicio). Puede no tener stands (`Stands = []`). `StandsDetalle` cubre solo la parte de stands. Cada elemento de `Auspicios[]` trae
+`PrecioLista`, `DescuentoPorcentaje`, `DescuentoMonto` y `PrecioNeto` (= `BaseImponible`), igual que cada stand en `StandsDetalle`. Ver
 [propuesta-sie-stands-y-auspicios.md](./propuesta-sie-stands-y-auspicios.md).
 
 ### Sumas (las mismas que valida el SIE)

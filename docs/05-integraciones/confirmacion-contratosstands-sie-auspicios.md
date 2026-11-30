@@ -22,6 +22,12 @@
 - La respuesta de `/stands/documentos` se lee con el formato de su §6 (`Cuota`, `Fecha`, `Estado`); la serie y el número llegan por el aviso de siempre.
 - La consulta `GET /api/integracion/solicitud` devuelve `TipoEnvio`, `Auspicios[]`, `StandsDetalle` y `Conceptos[]` de las cuotas ya solicitadas.
 
+## 2.1 Ajuste posterior: lista y descuento en `Auspicios[]`
+
+En las pruebas en QA (30-11-2026) se vio que `Auspicios[]` llegaba solo con el neto, sin precio de lista ni descuento (los stands sí los traían en
+`StandsDetalle`). Desde el commit `7c83b6eb` cada auspicio envía `PrecioLista`, `DescuentoPorcentaje`, `DescuentoMonto` y `PrecioNeto` (= `BaseImponible`).
+Ver el reporte [envios-prueba-qa-auspicios.md](./envios-prueba-qa-auspicios.md).
+
 ## 3. Un campo nuevo que pedimos: `CorreosCopia`
 
 En la solicitud de factura de auspicios, Facturación puede agregar **correos adicionales que reciben en copia (CC)** el mismo correo de la factura
