@@ -37,6 +37,34 @@ B1–B6 corregidos (commit `306cd736`). B8 se corrigió de paso: el aviso solo n
 
 Siguen visibles en esta corrida: D1 (S30 dice «observó un documento» y pide 8), D8 (un rechazo se lee como «observó» con badge «Observado»), D4 (cinco botones) y los textos sin tildes del aviso («El area revisora observo… reenvia»).
 
+## Quinta corrida en QA (30-nov, `1c89e87f`): tarea completa del cliente en 43 escenarios
+
+**Método nuevo** (`scripts/e2e-sgc-qa/completar.mjs` + `verificar-bd.mjs`): por escenario, el cliente sube cada archivo observado, pulsa *Enviar documentos*, firma el contrato corregido con *Firmar automáticamente* (sube su firma PNG si no la tiene) y se verifica que *Solicitar nueva revisión* quede habilitado. No se pulsa (reenvía al SGC). Luego la BD de QA confirma que cada observación abierta tiene su archivo nuevo vinculado (`sgc_piece_id` en piezas, `sgc_observation_id` en anexos, contrato firmado nuevo si el contrato está observado).
+
+**Resultado:** 38 de 43 terminan la subsanación y la BD cubre todas sus observaciones; 5 no piden acción y no muestran ninguna (S24, S31, S35, S37, S43).
+
+**Cobertura contra el código del SGC** (inventario de `iimp-projects/sistema-gestion-contratos`, contrastado con prod en solo lectura):
+
+| Variante que el SGC puede emitir | En prod | Escenarios |
+|---|---|---|
+| `returned` con cambio documental a origen (`return-to-sender`) | 71 | S01–S30, S33, S34, S38 |
+| `returned` a etapa interna con cambio / `restart-forward` | 1 / 1 | S32 |
+| `returned` sin cambio documental (`observations: []`, count ≥ 1) | 5 | S24, S37 |
+| Retroceso administrativo («Corrección administrativa:») tras aprobado | sí (27-oct) | S31 |
+| Reaviso / «Corregir lo pedido» (`resent: true`, sin `strategy` ni `step`) | 15 | S39, S40 |
+| Plantillas de `message`: «Corrige el contrato», «Corrige el adjunto», «Falta enviar», «Falta completar los adjuntos de» (son las 4 únicas del código) | 57 / 61 / 24 / 15 | todas |
+| Título = nombre de archivo | 51 de 157 | S03, S04, S12, S13, S27, S38 |
+| Grupo con piezas aceptadas parcialmente | solo vía GET | S33 |
+| `rejected` (solo `reason`, `round`, `step`; nunca observaciones) | 2 | S22, S42 (S21, S36 con variantes defensivas) |
+| `started` con «Aceptar lo recibido» (`acceptedWithMissing`) | 6 | S41 |
+| `approved`/`completed` con `finalization` `finalized`/`active` | 147 | S31, S35 |
+| `completed` con `finalization: pending-signature` | 0 | S43 |
+| Evento atrasado | sí (25-nov) | S35 |
+
+**No se puede probar en QA:** el envío real al SGC al pulsar *Solicitar nueva revisión* y los estados que decide el GET (S31, S35, S41, S43), porque los contratos de prueba no existen en el SGC de QA (GET 404). Esos tramos están cubiertos por tests unitarios.
+
+**Deudas de UI vistas (no bloquean):** tras subir la firma PNG por primera vez, el aviso rojo «sube la firma PNG de…» sigue visible y hay que pulsar *Cerrar* para que la firma continúe; «Obligatorios para la revision del area legal» sin tildes; en un rechazo sin observaciones (S42) el texto implícito dice «devolvió el trámite».
+
 ## Cuarta corrida en QA (29-nov, `32499bb6`): 38 escenarios con siembra fiel a prod
 
 La siembra ahora registra los documentos enviados al SGC (`sgc_documento`) y deja los anexos originales sin `sgc_document_id`, como en prod (S01 y S02 lo conservan a propósito). Los 46 webhooks respondieron 200; 42 capturas (38 escritorio + 4 móvil) sin errores.

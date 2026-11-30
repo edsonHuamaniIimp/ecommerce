@@ -110,7 +110,10 @@ async function webhook(contractId, code, tipo, data, createdAt) {
       const tipo = ev.tipo || "workflow.returned";
       /* Forma real de cada evento (guia §6.2): returned trae reason/observations/strategy;
        * rejected solo reason y round; approved/started/advanced sus propios campos. */
-      const data = tipo === "workflow.returned"
+      /* Reaviso o «Corregir lo pedido» (SGC W:415-418): forma reducida, sin strategy/step/destino. */
+      const data = tipo === "workflow.returned" && ev.reaviso
+        ? { observationCount: observations.length, observations, reason: ev.reason, requiresDocumentChange: true, resent: true, round: 1 }
+        : tipo === "workflow.returned"
         ? { reason: ev.reason, requiresDocumentChange: ev.requiresDocumentChange !== false, strategy: "return-to-sender", observations, observationCount: observations.length, ...(ev.data || {}) }
         : tipo === "workflow.rejected"
           ? { reason: ev.reason, ...(ev.observations ? { observations } : {}), ...(ev.data || {}) }

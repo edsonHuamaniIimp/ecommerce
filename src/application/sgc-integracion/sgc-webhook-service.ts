@@ -11,6 +11,7 @@ import {
   SGC_MOTIVO_DEVOLUCION_MAX,
   SGC_OBSERVACION_ESTADOS,
   SGC_OBSERVACION_IMPLICITA_MENSAJE,
+  SGC_OBSERVACION_IMPLICITA_MENSAJE_RECHAZO,
   SGC_OBSERVACION_IMPLICITA_PREFIX,
   SGC_STAGES,
   SGC_TITULOS_DOCUMENTO,
@@ -335,7 +336,10 @@ export class SgcWebhookApplicationService {
       documentId: contrato?.documentId ?? null,
       category: SGC_DOCUMENT_CATEGORIES.CONTRACT,
       title: contrato?.title ?? SGC_TITULOS_DOCUMENTO.CONTRATO,
-      message: SGC_OBSERVACION_IMPLICITA_MENSAJE,
+      message:
+        cambios.lifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED
+          ? SGC_OBSERVACION_IMPLICITA_MENSAJE_RECHAZO
+          : SGC_OBSERVACION_IMPLICITA_MENSAJE,
       severity: "blocking",
       requiresDocumentChange: true,
       status: SGC_OBSERVACION_ESTADOS.OPEN,

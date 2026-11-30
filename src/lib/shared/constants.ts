@@ -3880,6 +3880,9 @@ export const SGC_SUBSANACION_MOTIVO = "Subsanacion solicitada por el SGC";
 export const SGC_OBSERVACION_IMPLICITA_PREFIX = "devolucion-sin-obs";
 export const SGC_OBSERVACION_IMPLICITA_MENSAJE =
   "El área legal devolvió el trámite sin marcar documentos: adjunta los documentos que te solicitó el área legal y firma nuevamente el contrato.";
+/** Misma observacion implicita en un rechazo (el SGC nunca envia observaciones al rechazar). */
+export const SGC_OBSERVACION_IMPLICITA_MENSAJE_RECHAZO =
+  "El área legal rechazó el trámite: revisa el motivo, adjunta los documentos que te pida y firma nuevamente el contrato.";
 /**
  * Largo maximo del motivo de devolucion del SGC que se guarda (`sgc_expediente.devolucion_motivo`,
  * TEXT). El revisor escribe comentarios de mas de 1.000 caracteres; antes se cortaba a 500.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
   Badge,
@@ -858,6 +858,12 @@ export function FirmaContratoWorkspace({
     await guardarFirmaPara(firmante, pendiente, dataUrl, metodo);
   };
 
+  /* El padre retoma la firma automatica despues de subir una PNG. Antes recibia la funcion del
+   * render anterior, que aun veia `pngOriginales` sin la firma nueva: volvia a pedir la PNG y
+   * dejaba el aviso rojo. Se le entrega una funcion estable que llama a la version vigente. */
+  const reanudarVigenteRef = useRef<() => void>(() => {});
+  const reanudarConEstadoVigente = useCallback(() => reanudarVigenteRef.current(), []);
+
   const firmarAutomaticamente = async () => {
     if (finalizando || guardando) return;
     if (modoPrueba) {
@@ -884,7 +890,7 @@ export function FirmaContratoWorkspace({
       setError(`Para firmar automáticamente, sube la firma PNG de: ${sinPng.map((f) => f.nombre).join(", ")}.`);
       continuarAutomaticoRef.current = true;
       setCambiarFirmaOpen(true);
-      onPendienteAutomatico?.(reanudarAutomatico);
+      onPendienteAutomatico?.(reanudarConEstadoVigente);
       return;
     }
     const ok = await confirm({
@@ -916,7 +922,7 @@ export function FirmaContratoWorkspace({
     if (!ok) {
       continuarAutomaticoRef.current = true;
       setCambiarFirmaOpen(true);
-      onPendienteAutomatico?.(reanudarAutomatico);
+      onPendienteAutomatico?.(reanudarConEstadoVigente);
       return;
     }
     setFinalizando(true);
@@ -1062,6 +1068,10 @@ export function FirmaContratoWorkspace({
       setFinalizando(false);
     }
   };
+
+  useEffect(() => {
+    reanudarVigenteRef.current = reanudarAutomatico;
+  });
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !guardando && !finalizando) onClose(); }}>

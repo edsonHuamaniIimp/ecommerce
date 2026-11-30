@@ -11,6 +11,7 @@ import {
   SGC_LIFECYCLE_STATUSES,
   SGC_MOTIVO_DEVOLUCION_MAX,
   SGC_OBSERVACION_ESTADOS,
+  SGC_OBSERVACION_IMPLICITA_MENSAJE_RECHAZO,
   SGC_OBSERVACION_IMPLICITA_PREFIX,
   SGC_STAGES,
 } from "@/lib/shared/constants";
@@ -120,6 +121,8 @@ describe("webhook de devolucion SGC: sin observaciones abiertas (B3)", () => {
         category: SGC_DOCUMENT_CATEGORIES.CONTRACT,
         status: SGC_OBSERVACION_ESTADOS.OPEN,
         createdAt: "2026-11-29T15:00:00.000Z",
+        /* Un rechazo no se describe como devolucion ante el cliente. */
+        message: SGC_OBSERVACION_IMPLICITA_MENSAJE_RECHAZO,
       }),
     );
   });

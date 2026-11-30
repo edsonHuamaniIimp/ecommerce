@@ -36,6 +36,7 @@ import {
   SGC_STAGES,
   SGC_LIFECYCLE_STATUSES,
   SGC_OBSERVACION_IMPLICITA_MENSAJE,
+  SGC_OBSERVACION_IMPLICITA_MENSAJE_RECHAZO,
   SGC_OBSERVACION_IMPLICITA_PREFIX,
   SGC_MOTIVO_DEVOLUCION_MAX,
   CATEGORIAS_DOCUMENTO,
@@ -1569,7 +1570,10 @@ export class SgcIntegracionApplicationService {
       documentId: contrato.documentId,
       category: SGC_DOCUMENT_CATEGORIES.CONTRACT,
       title: contrato.title,
-      message: SGC_OBSERVACION_IMPLICITA_MENSAJE,
+      message:
+        detalle.lifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED
+          ? SGC_OBSERVACION_IMPLICITA_MENSAJE_RECHAZO
+          : SGC_OBSERVACION_IMPLICITA_MENSAJE,
       severity: "blocking",
       requiresDocumentChange: true,
       status: SGC_OBSERVACION_ESTADOS.OPEN,

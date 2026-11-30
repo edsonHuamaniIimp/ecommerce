@@ -84,4 +84,23 @@ module.exports = [
   ], espera: "Ve el motivo del rechazo de la ronda 2, no la observacion de la ronda 1" },
   { id: "S37", nombre: "Devolucion interna sin cambio mientras esta en revision (validacion entre areas)", eventos: [{ reason: "Validar la cláusula de penalidades con Legal.", requiresDocumentChange: false, observations: [], data: { destinationStepId: "{X4}", strategy: "return-to-sender" } }], espera: "Cliente sin accion ni alerta" },
   { id: "S38", nombre: "Solo contrato marcado y el comentario pide otro anexo (ISC/EXCELLENCE actuales)", eventos: [{ reason: "Por favor adjuntar Vigencia de Poder actualizada, la vigencia de poder proporcionada cuenta con una antigüedad de 5 meses y medio siendo que la antigüedad maxima es de 3 meses.", observations: [con({ title: "1792432546914_b2vsyy.pdf", message: "Corrige el contrato «1792432546914_b2vsyy.pdf» y vuelve a enviarlo." })] }], espera: "Ve el comentario y la indicacion de adjuntar el documento antes de firmar" },
+  // ---- Variantes del codigo del SGC (inventario 30-nov) sin escenario previo ----
+  { id: "S39", nombre: "Reaviso del SGC (resent:true, forma reducida sin strategy/step) de una devolucion abierta", eventos: [
+    { reason: "Adjuntos a corregir: DNI. Comentario: El DNI esta vencido.", observations: [anx("{D}", T_DNI, { observationId: "{O1}" })] },
+    { reaviso: true, reason: "Adjuntos a corregir: DNI. Comentario: El DNI esta vencido.", observations: [anx("{D}", T_DNI, { observationId: "{O1}" })] },
+  ], espera: "Igual que la devolucion: subir el DNI corregido; sin duplicar la observacion" },
+  { id: "S40", nombre: "Corregir lo pedido: mismo grupo (mismos ids) con titulos de pieza cambiados", eventos: [
+    { reason: "Falta enviar: Vigencia; DNI. Comentario: Completar.", observations: [grupo("Se solicita documentos", ["Vigencia de poder", "DNI"], { observationId: "{G1}" })] },
+    { reaviso: true, reason: "Falta enviar: Vigencia de poder del Gerente General (no mayor a 3 meses); DNI del Gerente General en PDF. Comentario: Se precisa lo pedido.", observations: [grupo("Se solicita documentos", ["Vigencia de poder del Gerente General (no mayor a 3 meses)", "DNI del Gerente General en PDF"], { observationId: "{G1}" })] },
+  ], espera: "Ve los titulos nuevos de las 2 piezas y las sube" },
+  { id: "S41", nombre: "Aceptar lo recibido: devolucion con grupo y luego started con acceptedWithMissing", eventos: [
+    { reason: "Falta enviar: Vigencia; DNI.", observations: [grupo("Se solicita documentos", ["Vigencia de poder", "DNI"])] },
+    { tipo: "workflow.started", data: { round: 2, step: "internal-review", automaticStart: false, originConstancy: "acknowledgement", acceptedWithMissing: ["DNI"] } },
+  ], espera: "El estado lo decide el GET (en QA 404: sin cambios, error en el inbox); el cliente no queda con una accion falsa" },
+  { id: "S42", nombre: "Rechazo real del SGC: solo reason, round y step (sin clave observations)", eventos: [
+    { tipo: "workflow.rejected", reason: "Se rechaza: la empresa no acredita facultades para arrendar el stand.", data: { round: 1, step: "approval" } },
+  ], espera: "Ve el motivo; para reenviar debe firmar una version nueva del contrato (el SGC la exige tras un rechazo)" },
+  { id: "S43", nombre: "Fin del flujo con finalization pending-signature (modo additional-signatures)", eventos: [
+    { tipo: "workflow.completed", data: { finalization: "pending-signature", round: 1, step: "approval" } },
+  ], espera: "No se toma como aprobado ni como finalizado; va al GET (en QA 404: sin cambios)" },
 ];
