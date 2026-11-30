@@ -1,4 +1,16 @@
 import type { VistaFacturacion } from "@/lib/shared/constants";
+import type { DivisionFacturaCuota } from "@/lib/shared/utils/division-factura-cuota";
+
+/** Factura en que se divide una cuota (persistida). */
+export interface DivisionFacturaCuotaRow extends DivisionFacturaCuota {
+  id: string;
+  numero: number;
+  descripcion: string | null;
+  /** pendiente_sie | enviado (ESTADOS_DOCUMENTO_CUOTA). */
+  estado: string;
+  /** Siempre 1: la cuota se factura una sola vez, en un documento con una linea por concepto. */
+  lote: number;
+}
 
 /** Comprobante fiscal (boleta/factura) adjuntado a una cuota pagada. */
 export interface ComprobanteFiscalRow {
@@ -63,6 +75,8 @@ export interface FacturacionRow {
     documentoSieFechaEmision: string | null;
     /** Documento fiscal emitido por el IIMP para la cuota (1ra al reservar; resto en su fecha). */
     iimpDocumento: IimpDocumentoRow | null;
+    /** Stands y auspicios: monto de la cuota ya pedido en solicitudes de factura (0 si aun no se pidio nada). */
+    montoSolicitado?: number;
   }>;
 }
 
@@ -181,4 +195,11 @@ export interface IFacturacionRepository {
   listarCandidatosRecordatorio(): Promise<RecordatorioCandidatoRow[]>;
   /** Auditoria: registra un recordatorio enviado en el historial de la facturacion. */
   registrarNotificacionRecordatorio(facturacionId: string, detalle: string, createdBy: string): Promise<void>;
+  /** Lineas de la factura ya solicitada de una cuota (vacio = aun no se solicito). */
+  divisionesDeCuota(cuotaId: string): Promise<DivisionFacturaCuotaRow[]>;
+  /**
+   * Registra la factura de la cuota (una linea por concepto) y deja rastro en el historial. La cuota se factura una
+   * sola vez: si ya tiene lineas, falla. Devuelve el numero de solicitud (siempre 1).
+   */
+  agregarDocumentosCuota(cuotaId: string, lineas: DivisionFacturaCuota[], estado: string, createdBy: string): Promise<number>;
 }

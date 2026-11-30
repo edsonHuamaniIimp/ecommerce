@@ -942,6 +942,7 @@ export const SOLICITUDES_FILTRO_DD = {
 export const SOLICITUDES_FILTRO_TIPO = {
   REGULAR: "regular",
   RESERVA_EMPRESA: "reserva_empresa",
+  RESERVA_EMPRESA_AUSPICIO: "reserva_empresa_auspicio",
 } as const;
 
 export type SolicitudesFiltroTipo = (typeof SOLICITUDES_FILTRO_TIPO)[keyof typeof SOLICITUDES_FILTRO_TIPO];
@@ -949,6 +950,7 @@ export type SolicitudesFiltroTipo = (typeof SOLICITUDES_FILTRO_TIPO)[keyof typeo
 export const SOLICITUDES_FILTRO_TIPO_LABELS: Record<SolicitudesFiltroTipo, string> = {
   [SOLICITUDES_FILTRO_TIPO.REGULAR]: "Alquiler regular",
   [SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA]: "Reserva administrativa",
+  [SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA_AUSPICIO]: "Stands y auspicios",
 };
 
 export type SolicitudesFiltroDd = (typeof SOLICITUDES_FILTRO_DD)[keyof typeof SOLICITUDES_FILTRO_DD];
@@ -1350,6 +1352,23 @@ export const VISTAS_FACTURACION_LABELS: Record<VistaFacturacion, string> = {
   [VISTAS_FACTURACION.AUSPICIOS]: "Facturación Auspicios",
 };
 
+/** Maximo de auspicios por solicitud administrativa. */
+export const MAX_AUSPICIOS_SOLICITUD = 20;
+/** Importe neto maximo por auspicio (cabe en DECIMAL(12,2)). */
+export const AUSPICIO_IMPORTE_MAX = 9_999_999_999;
+
+/**
+ * Estado del envio de un auspicio de la solicitud al servicio externo (KBServicios).
+ * El catalogo de auspicios es externo: localmente solo se guarda la referencia.
+ */
+export const ESTADOS_AUSPICIO_KBS = {
+  PENDIENTE: "pendiente",
+  ENVIADO: "enviado",
+  ERROR: "error",
+} as const;
+
+export type EstadoAuspicioKbs = (typeof ESTADOS_AUSPICIO_KBS)[keyof typeof ESTADOS_AUSPICIO_KBS];
+
 /**
  * Plantilla de contrato de una solicitud. Se persiste en `solicitud.tipo_contrato`
  * y toda generacion/regeneracion del contrato la respeta. Sin valor persistido se
@@ -1360,6 +1379,8 @@ export const TIPOS_CONTRATO = {
   ESTANDAR: "estandar",
   /** Contrato del Operador Internacional (flujo de /dashboard/reservar-empresa). */
   OPERADOR_INTERNACIONAL: "operador_internacional",
+  /** Contrato de stands y/o auspicios (flujo de /dashboard/solicitud-auspicios). */
+  OPERADOR_AUSPICIOS: "operador_auspicios",
 } as const;
 
 export type TipoContrato = (typeof TIPOS_CONTRATO)[keyof typeof TIPOS_CONTRATO];
@@ -1369,6 +1390,7 @@ export const TIPOS_CONTRATO_VALORES = Object.values(TIPOS_CONTRATO) as [TipoCont
 export const TIPOS_CONTRATO_LABELS: Record<TipoContrato, string> = {
   [TIPOS_CONTRATO.ESTANDAR]: "Contrato estándar",
   [TIPOS_CONTRATO.OPERADOR_INTERNACIONAL]: "Contrato Operador Internacional",
+  [TIPOS_CONTRATO.OPERADOR_AUSPICIOS]: "Contrato de stands y auspicios",
 };
 
 /** Estados de la solicitud de factura programada (solicitudes internas). */
@@ -3161,7 +3183,27 @@ export const ACCIONES_FACTURACION = {
   ELIMINAR: "eliminar",
   ELIMINAR_CUOTA: "eliminar_cuota",
   NOTIFICAR_RECORDATORIO: "notificar_recordatorio",
+  DIVIDIR_CUOTA: "dividir_cuota",
 } as const;
+
+/** Concepto de cada linea de la factura de una cuota de stands y auspicios (una linea por concepto; cada uno va a su partida y centro de costo). */
+export const CONCEPTOS_FACTURA_CUOTA = {
+  AUSPICIO: "auspicio",
+  EXHIBICION: "exhibicion",
+} as const;
+export type ConceptoFacturaCuota = (typeof CONCEPTOS_FACTURA_CUOTA)[keyof typeof CONCEPTOS_FACTURA_CUOTA];
+export const CONCEPTO_FACTURA_CUOTA_LABELS: Record<ConceptoFacturaCuota, string> = {
+  [CONCEPTOS_FACTURA_CUOTA.AUSPICIO]: "Auspicio",
+  [CONCEPTOS_FACTURA_CUOTA.EXHIBICION]: "Exhibicion (stand)",
+};
+
+/** Estado de envio al SIE de un documento de una cuota de stands y auspicios. */
+export const ESTADOS_DOCUMENTO_CUOTA = {
+  /** Registrado en la web; aun no se envio al SIE (contrato del SIE pendiente). */
+  PENDIENTE_SIE: "pendiente_sie",
+  ENVIADO: "enviado",
+} as const;
+export type EstadoDocumentoCuota = (typeof ESTADOS_DOCUMENTO_CUOTA)[keyof typeof ESTADOS_DOCUMENTO_CUOTA];
 
 /** Autores tecnicos que firman movimientos automaticos del sistema. */
 export const AUTORES_SISTEMA = {
@@ -3397,6 +3439,10 @@ export const API_ERROR_CODES = {
   TOO_MANY_REQUESTS: "TOO_MANY_REQUESTS",
   SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
 } as const;
+
+/** Mensaje al cliente mientras la solicitud/reserva de stands esta bloqueada temporalmente. */
+export const MENSAJE_RESERVA_BLOQUEADA =
+  "La solicitud y reserva de stands está en mantenimiento temporal. Vuelve a intentarlo cuando termine la ventana indicada.";
 
 /** Origen de un registro en `error_log` (trazabilidad de fallos). */
 export const ERROR_LOG_SOURCES = {

@@ -4,6 +4,7 @@ const prismaMock = vi.hoisted(() => ({
   empresa: { findMany: vi.fn() },
   userRole: { findMany: vi.fn() },
   solicitud: { count: vi.fn(), findMany: vi.fn() },
+  evento: { findUnique: vi.fn().mockResolvedValue({ tipoEvento: 1, codigoEvento: 38 }) },
   $queryRaw: vi.fn(),
 }));
 

@@ -9,6 +9,27 @@ export interface ReservaIimpContacto {
 }
 
 /** Cuota del API de reserva: porcentaje entero y fecha AAAA-MM-DD. */
+/** Linea de la factura de una cuota: un concepto de servicio con su parte de la cuota. Solo stands y auspicios. */
+export interface ReservaIimpConceptoCuota {
+  /** Orden de la linea dentro de la factura (1..n). */
+  item: number;
+  /** AUSPICIO | EXHIBICION (partidas y centros de costo distintos). */
+  concepto: string;
+  baseImponible: string;
+  igv: string;
+  monto: string;
+}
+
+/** Auspicio del contrato (catalogo de KBServicios). Importes en la moneda del contrato. */
+export interface ReservaIimpAuspicio {
+  codigo: number;
+  nombre: string;
+  tipo: string;
+  baseImponible: string;
+  igv: string;
+  monto: string;
+}
+
 export interface ReservaIimpCuotaInput {
   porcentaje: number;
   fecha: string;
@@ -18,6 +39,8 @@ export interface ReservaIimpCuotaInput {
   baseImponible?: string;
   igv?: string;
   monto?: string;
+  /** Stands y auspicios: lineas de la factura de la cuota, una por concepto (suman `monto`). */
+  conceptos?: ReservaIimpConceptoCuota[];
 }
 
 /** Condiciones comerciales pactadas (solo solicitudes internas). Importes string decimal, 2 dec. */
@@ -94,7 +117,12 @@ export interface ReservaIimpInput {
   moneda?: string | null;
   /** Tipo de cambio pactado (soles por dolar, 4 dec.). "1.0000" si el contrato es USD. */
   tipoCambio?: string | null;
+  /** Stands y auspicios: STANDS | AUSPICIOS | STANDS_Y_AUSPICIOS. Ausente = reserva de stands de siempre. */
+  tipoEnvio?: string | null;
+  /** Stands y auspicios: vacio si el contrato solo tiene auspicios. */
   stands: string[];
+  /** Stands y auspicios: auspicios del contrato. */
+  auspicios?: ReservaIimpAuspicio[] | null;
   /** Solicitudes internas: precio pactado por stand (cuando hay descuento por stand). */
   standsDetalle?: ReservaIimpStandDetalle[] | null;
   /** Solicitudes internas: condiciones comerciales pactadas. */

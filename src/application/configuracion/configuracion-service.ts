@@ -5,9 +5,11 @@ import {
   MAX_STANDS_RESERVA_DEFAULT,
   MAX_STANDS_RESERVA_LIMITE,
   MAX_STANDS_RESERVA_MIN,
+  MENSAJE_RESERVA_BLOQUEADA,
   PERMISSIONS,
   REGEX_EMAIL,
 } from "@/lib/shared/constants";
+import { reservaBloqueadaAhora } from "@/lib/shared/utils/bloqueo-reserva";
 import { DomainError } from "@/lib/server/router";
 import type { IConfiguracionRepository } from "@/domain/ports/configuracion-repository";
 import type { PortalConfigEntity } from "@/domain/models/configuracion";
@@ -28,6 +30,9 @@ const PORTAL_VACIO: PortalConfigEntity = {
   mantenimientoInicio: null,
   mantenimientoFin: null,
   mantenimientoPermiteCerrar: false,
+  bloqueoReservaActivo: false,
+  bloqueoReservaInicio: null,
+  bloqueoReservaFin: null,
   updatedBy: null,
   updatedAt: null,
 };
@@ -46,6 +51,9 @@ export interface PortalConfigInput {
   mantenimientoInicio?: string | null;
   mantenimientoFin?: string | null;
   mantenimientoPermiteCerrar?: boolean;
+  bloqueoReservaActivo?: boolean;
+  bloqueoReservaInicio?: string | null;
+  bloqueoReservaFin?: string | null;
 }
 
 /** Texto limpio (trim) o null si queda vacio. */
@@ -191,6 +199,24 @@ export class ConfiguracionApplicationService {
       );
     }
 
+    const bloqueoReservaInicio = dateUtils.toDate(input.bloqueoReservaInicio);
+    const bloqueoReservaFin = dateUtils.toDate(input.bloqueoReservaFin);
+    const bloqueoReservaActivo = input.bloqueoReservaActivo ?? false;
+    if (bloqueoReservaActivo && (!bloqueoReservaInicio || !bloqueoReservaFin)) {
+      throw new DomainError(
+        "El bloqueo de reserva de stands requiere fecha de inicio y fin",
+        API_ERROR_CODES.VALIDATION,
+        400,
+      );
+    }
+    if (bloqueoReservaInicio && bloqueoReservaFin && !dateUtils.isBefore(bloqueoReservaInicio, bloqueoReservaFin)) {
+      throw new DomainError(
+        "La fecha de fin del bloqueo de reserva debe ser posterior a la de inicio",
+        API_ERROR_CODES.VALIDATION,
+        400,
+      );
+    }
+
     return this.repo.guardarPortal({
       mesaAyudaEmail: correo(input.mesaAyudaEmail, "Mesa de Ayuda"),
       contactoEmail: correo(input.contactoEmail, "Contacto"),
@@ -204,9 +230,25 @@ export class ConfiguracionApplicationService {
       mantenimientoInicio,
       mantenimientoFin,
       mantenimientoPermiteCerrar: input.mantenimientoPermiteCerrar ?? false,
+      bloqueoReservaActivo,
+      bloqueoReservaInicio,
+      bloqueoReservaFin,
       updatedBy: limpiar(actualizadoPor),
     });
   }
+
+  /**
+   * Rechaza (503) solicitar/reservar stands mientras rige el bloqueo temporal.
+   * Los administradores quedan exentos. Si la config no se puede leer no bloquea.
+   */
+  async asegurarReservaAbierta(userPermissions: string[]): Promise<void> {
+    if (userPermissions.includes(PERMISSIONS.ADMIN_FULL)) return;
+    const config = await this.repo.obtenerPortal().catch(() => null);
+    if (reservaBloqueadaAhora(config)) {
+      throw new DomainError(MENSAJE_RESERVA_BLOQUEADA, API_ERROR_CODES.SERVICE_UNAVAILABLE, 503);
+    }
+  }
+
   /** Receptores internos del aviso de nuevas solicitudes. */
   async obtenerNotificacionesSolicitudes(): Promise<string[]> {
     return this.repo.obtenerNotificacionesSolicitudes();

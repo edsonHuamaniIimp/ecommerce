@@ -23,6 +23,10 @@ export interface PortalConfigEntity {
   mantenimientoInicio: Date | null;
   mantenimientoFin: Date | null;
   mantenimientoPermiteCerrar: boolean;
+  /** Bloqueo temporal de la vista de solicitar/reservar stands (/mapa). */
+  bloqueoReservaActivo: boolean;
+  bloqueoReservaInicio: Date | null;
+  bloqueoReservaFin: Date | null;
   updatedBy: string | null;
   updatedAt: Date | null;
 }
@@ -41,5 +45,8 @@ export interface ActualizarPortalConfigData {
   mantenimientoInicio: Date | null;
   mantenimientoFin: Date | null;
   mantenimientoPermiteCerrar: boolean;
+  bloqueoReservaActivo: boolean;
+  bloqueoReservaInicio: Date | null;
+  bloqueoReservaFin: Date | null;
   updatedBy: string | null;
 }

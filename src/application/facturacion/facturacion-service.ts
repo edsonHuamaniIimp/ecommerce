@@ -1,10 +1,14 @@
-import type { IFacturacionRepository, FacturacionListParams, FacturacionListResult, FacturacionRow, DatosComprobanteFiscal } from "@/domain/ports/facturacion-repository";
+import type { IFacturacionRepository, FacturacionListParams, FacturacionListResult, FacturacionRow, DatosComprobanteFiscal, DivisionFacturaCuotaRow } from "@/domain/ports/facturacion-repository";
+import { esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
+import { repartirCuotaPorConcepto } from "@/lib/shared/utils/division-factura-cuota";
+import { pesosConceptosAuspicios } from "@/application/facturacion-iimp/extension-reserva-iimp";
+import type { ConceptoSugeridoDTO, FacturaCuotaResponseDTO } from "@/types/dto/facturacion";
 import type { IAuthRepository } from "@/domain/ports/auth-repository";
 import type { IEmpresaRepository } from "@/domain/ports/empresa-repository";
 import type { ISolicitudesRepository } from "@/domain/ports/solicitudes-repository";
 import type { IReservaIimpClient, ReservaIimpArchivo } from "@/domain/ports/reserva-iimp-client";
 import { DomainError } from "@/lib/server/router";
-import { API_ERROR_CODES, ESTADOS_CUOTA, PERMISSIONS, TIPOS_COMPROBANTE } from "@/lib/shared/constants";
+import { API_ERROR_CODES, ESTADOS_CUOTA, PERMISSIONS, TIPOS_COMPROBANTE, type ConceptoFacturaCuota } from "@/lib/shared/constants";
 import { enviarEmailPlantilla } from "@/lib/server/email";
 import { resolverIdiomaDestinatario } from "@/application/idioma/resolver-idioma";
 import { permiteCorreosSolicitud } from "@/lib/shared/utils/correos-solicitud";
@@ -81,8 +85,27 @@ export class FacturacionApplicationService {
         .catch(() => []);
     }
 
+    /* Stands y auspicios: auspicios de la solicitud y division de cada cuota en facturas (declarada aqui, sin SIE). */
+    const conAuspicios = esSolicitudConAuspicios(solicitud.tipo);
+    const divisionesPorCuota = new Map<string, DivisionFacturaCuotaRow[]>();
+    if (conAuspicios) {
+      for (const c of facturacion?.cuotas ?? []) divisionesPorCuota.set(c.id, await this.repo.divisionesDeCuota(c.id));
+    }
+
     return {
       solicitudId: solicitud.id,
+      auspicios: conAuspicios
+        ? (solicitud.auspicios ?? []).map((a) => ({
+            id: a.id,
+            codAuspicio: a.codAuspicio,
+            nombre: a.nombre,
+            tipo: a.tipo,
+            importe: a.importe,
+            moneda: a.moneda,
+            importeContrato: a.importeContrato,
+            kbsEstado: a.kbsEstado,
+          }))
+        : [],
       empresaNombre: solicitud.empresa,
       email: solicitud.email,
       estadoSolicitud: solicitud.estadoSolicitud,
@@ -170,6 +193,14 @@ export class FacturacionApplicationService {
         documentoSieFechaEmision: c.documentoSieFechaEmision ?? null,
         iimpDocumento: c.iimpDocumento,
         archivos: archivosCuenta.filter((a) => a.cuota === c.numero),
+        divisiones: (divisionesPorCuota.get(c.id) ?? []).map((d) => ({
+          numero: d.numero,
+          concepto: d.concepto,
+          monto: d.monto,
+          descripcion: d.descripcion,
+          estado: d.estado,
+          lote: d.lote,
+        })),
       })),
       moneda: facturacion?.moneda ?? null,
     };
@@ -190,6 +221,36 @@ export class FacturacionApplicationService {
   async agregarCuota(facturacionId: string, monto: number, fechaVencimiento: string | null, createdBy: string): Promise<void> {
     await this.validarConfiguracionEditable(facturacionId);
     return this.repo.agregarCuota(facturacionId, monto, fechaVencimiento, createdBy);
+  }
+
+  /**
+   * Factura de una cuota de stands y auspicios: las lineas ya solicitadas y el reparto por defecto de la cuota entre los
+   * conceptos del contrato (cada uno con el mismo % que tiene en el contrato).
+   */
+  async facturaCuota(cuotaId: string): Promise<FacturaCuotaResponseDTO> {
+    const fact = await this.repo.facturacionDeCuota(cuotaId);
+    const cuota = fact?.cuotas.find((c) => c.id === cuotaId);
+    if (!fact || !cuota) throw new DomainError("Cuota no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
+    const solicitada = (await this.repo.divisionesDeCuota(cuotaId)).map((d) => ({
+      id: d.id,
+      numero: d.numero,
+      concepto: d.concepto as ConceptoFacturaCuota,
+      monto: d.monto,
+      descripcion: d.descripcion,
+      estado: d.estado,
+      lote: d.lote,
+    }));
+    let sugerida: ConceptoSugeridoDTO[] = [];
+    if (esSolicitudConAuspicios(fact.tipoSolicitud)) {
+      const datos = await this.solicitudes.datosReservaIImp(fact.solicitudId);
+      if (datos) {
+        sugerida = repartirCuotaPorConcepto(
+          cuota.monto,
+          pesosConceptosAuspicios({ plan: datos.planCuotas, auspicios: datos.auspicios ?? [], cantidadStands: datos.stands.length }),
+        );
+      }
+    }
+    return { cuotaMonto: cuota.monto, solicitada, sugerida };
   }
 
   async pagarCuota(cuotaId: string, createdBy: string, comprobante: string | null): Promise<void> {

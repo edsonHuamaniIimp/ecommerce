@@ -3,6 +3,7 @@ import { MONEDAS } from "@/lib/shared/constants";
 import { sumarMontos } from "../importes";
 import { planCuotasConFechas } from "../cuotas";
 import {
+  convertirImporteEntreMonedas,
   convertirNeto,
   etiquetaMoneda,
   formatearPrecioSolicitud,
@@ -10,6 +11,7 @@ import {
   simboloMoneda,
   tipoCambioValido,
   MONEDAS_CONTRATO,
+  monedaContratoDesdeSimbolo,
 } from "../moneda";
 
 describe("moneda del contrato", () => {
@@ -82,5 +84,32 @@ describe("importesEnMoneda (orden de calculo)", () => {
 
     expect(plan.reduce((sum, cuota) => sum + cuota.monto, 0)).toBeCloseTo(r.total, 2);
     expect(sumarMontos(plan)).toBe(r.total);
+  });
+});
+
+describe("monedaContratoDesdeSimbolo", () => {
+  it("mapea simbolos y codigos; lo desconocido cae en USD", () => {
+    expect(monedaContratoDesdeSimbolo("S/")).toBe("PEN");
+    expect(monedaContratoDesdeSimbolo("pen")).toBe("PEN");
+    expect(monedaContratoDesdeSimbolo("US$")).toBe("USD");
+    expect(monedaContratoDesdeSimbolo(undefined)).toBe("USD");
+  });
+});
+
+describe("convertirImporteEntreMonedas", () => {
+  it("misma moneda solo redondea", () => {
+    expect(convertirImporteEntreMonedas(1000.005, "USD", "USD", 3.75)).toBe(1000.01);
+    expect(convertirImporteEntreMonedas(500, "PEN", "PEN", null)).toBe(500);
+  });
+
+  it("USD a PEN multiplica y PEN a USD divide por el tipo de cambio", () => {
+    expect(convertirImporteEntreMonedas(1000, "USD", "PEN", 3.75)).toBe(3750);
+    expect(convertirImporteEntreMonedas(3750, "PEN", "USD", 3.75)).toBe(1000);
+    expect(convertirImporteEntreMonedas(100, "PEN", "USD", 3)).toBe(33.33);
+  });
+
+  it("exige tipo de cambio valido para PEN a USD y rechaza importes invalidos", () => {
+    expect(() => convertirImporteEntreMonedas(100, "PEN", "USD", null)).toThrow();
+    expect(() => convertirImporteEntreMonedas(-1, "USD", "USD", 3.75)).toThrow();
   });
 });

@@ -7,6 +7,10 @@ describe("permiteCorreosSolicitud", () => {
     expect(permiteCorreosSolicitud(TIPOS_SOLICITUD.RESERVA_EMPRESA)).toBe(false);
   });
 
+  it("bloquea correos para reserva_empresa_auspicio", () => {
+    expect(permiteCorreosSolicitud(TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO)).toBe(false);
+  });
+
   it("permite correos regulares y tipos desconocidos", () => {
     expect(permiteCorreosSolicitud(null)).toBe(true);
     expect(permiteCorreosSolicitud(undefined)).toBe(true);

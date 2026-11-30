@@ -17,4 +17,8 @@ export interface PortalConfigDTO {
   mantenimientoInicio: string | null;
   mantenimientoFin: string | null;
   mantenimientoPermiteCerrar: boolean;
+  /** Bloqueo temporal de la vista de solicitar/reservar stands (/mapa). */
+  bloqueoReservaActivo: boolean;
+  bloqueoReservaInicio: string | null;
+  bloqueoReservaFin: string | null;
 }

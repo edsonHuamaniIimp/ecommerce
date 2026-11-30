@@ -1,9 +1,11 @@
+import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
 import 'server-only';
 
 import { prisma } from "@/lib/server/db";
 import { usuariosDeEmpresa } from "@/infrastructure/persistence/empresa-usuarios";
-import { ACCIONES_FACTURACION, AUTORES_SISTEMA, ESTADOS_FACTURACION, ESTADOS_CUOTA, ESTADOS_PAGO_EXTERNO, ESTADOS_PAGO_SOLICITUD, REQUERIMIENTOS_FACTURACION, TIPOS_SOLICITUD, VISTA_FACTURACION_TIPO } from "@/lib/shared/constants";
+import { ACCIONES_FACTURACION, AUTORES_SISTEMA, ESTADOS_FACTURACION, ESTADOS_CUOTA, ESTADOS_PAGO_EXTERNO, ESTADOS_PAGO_SOLICITUD, REQUERIMIENTOS_FACTURACION, VISTA_FACTURACION_TIPO } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
+import type { DivisionFacturaCuota } from "@/lib/shared/utils/division-factura-cuota";
 import type {
   IFacturacionRepository,
   FacturacionRow,
@@ -13,6 +15,7 @@ import type {
   ClienteIdent,
   CuotaUpdate,
   DatosComprobanteFiscal,
+  DivisionFacturaCuotaRow,
   RecordatorioCandidatoRow,
 } from "@/domain/ports/facturacion-repository";
 
@@ -27,6 +30,8 @@ interface FacturacionRaw {
   modoPago: string;
   createdAt: Date;
   cuotas: Array<{
+    /** Documentos ya pedidos de la cuota (stands y auspicios). */
+    divisiones?: Array<{ monto: unknown }>;
     id: string;
     numero: number;
     monto: unknown;
@@ -73,7 +78,7 @@ const SOLICITUD_SELECT = {
 };
 
 const INCLUDE = {
-  cuotas: { orderBy: { numero: "asc" as const } },
+  cuotas: { orderBy: { numero: "asc" as const }, include: { divisiones: { select: { monto: true } } } },
   solicitud: { select: SOLICITUD_SELECT },
 };
 
@@ -83,7 +88,7 @@ function empresaDeSolicitud(
 ): string | null {
   /* Reserva interna: en una boleta la razon social guardada es la persona (titular); la bandeja
      muestra la empresa a la que pertenece la solicitud, no al titular del comprobante. */
-  if (r.solicitud.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA && r.solicitud.userId) {
+  if (esSolicitudAdministrativa(r.solicitud.tipo) && r.solicitud.userId) {
     const deEmpresa = empresasPorUsuario.get(r.solicitud.userId)?.trim();
     if (deEmpresa) return deEmpresa;
   }
@@ -138,6 +143,7 @@ function toRow(r: FacturacionRaw, empresasPorUsuario: ReadonlyMap<string, string
       documentoSieJustificacion: c.iimpJustificacion ?? null,
       documentoSieFechaEmision: c.documentoSieFechaEmision ? c.documentoSieFechaEmision.toISOString().slice(0, 10) : null,
       iimpDocumento: (c.iimpDocumento ?? null) as FacturacionRow["cuotas"][number]["iimpDocumento"],
+      montoSolicitado: Math.round((c.divisiones ?? []).reduce((total, d) => total + Number(d.monto), 0) * 100) / 100,
     })),
   };
 }
@@ -176,10 +182,18 @@ export class FacturacionPrismaRepository implements IFacturacionRepository {
 
     const condicionesSolicitud: Record<string, unknown>[] = [];
     if (params.eventoId) {
+      /* Los auspicios no cuelgan de un stand: su evento es el par (tipo, codigo) de KBServicios. */
+      const evento = await prisma.evento.findUnique({
+        where: { id: params.eventoId },
+        select: { tipoEvento: true, codigoEvento: true },
+      });
       condicionesSolicitud.push({
         OR: [
           { gessStand: { eventoId: params.eventoId } },
           { stands: { some: { gessStand: { eventoId: params.eventoId } } } },
+          ...(evento
+            ? [{ auspicios: { some: { tipoEvento: evento.tipoEvento, codigoEvento: evento.codigoEvento, flgActivo: true } } }]
+            : []),
         ],
       });
     }
@@ -541,6 +555,53 @@ export class FacturacionPrismaRepository implements IFacturacionRepository {
     const c = await prisma.facturacionCuota.findUnique({ where: { id: cuotaId }, select: { facturacionId: true } });
     if (!c) return null;
     return this.detalle(c.facturacionId);
+  }
+
+  async divisionesDeCuota(cuotaId: string): Promise<DivisionFacturaCuotaRow[]> {
+    const rows = await prisma.facturacionCuotaDivision.findMany({ where: { cuotaId }, orderBy: { numero: "asc" } });
+    return rows.map((r) => ({
+      id: r.id,
+      numero: r.numero,
+      concepto: r.concepto,
+      monto: Number(r.monto),
+      descripcion: r.descripcion,
+      estado: r.estado,
+      lote: r.lote,
+    }));
+  }
+
+  async agregarDocumentosCuota(cuotaId: string, lineas: DivisionFacturaCuota[], estado: string, createdBy: string): Promise<number> {
+    const cuota = await prisma.facturacionCuota.findUnique({ where: { id: cuotaId }, select: { facturacionId: true, numero: true } });
+    if (!cuota) throw new Error("Cuota no encontrada");
+    const lote = 1;
+    await prisma.$transaction(async (tx) => {
+      /* La cuota se factura una sola vez: la unicidad (cuota, numero) tambien cubre dos solicitudes simultaneas. */
+      if ((await tx.facturacionCuotaDivision.count({ where: { cuotaId } })) > 0) throw new Error("La factura de esta cuota ya fue solicitada");
+      /* El texto libre es uno solo por factura: viaja en la primera linea. */
+      const texto = lineas.find((l) => l.descripcion?.trim())?.descripcion?.trim() || null;
+      await tx.facturacionCuotaDivision.createMany({
+        data: lineas.map((l, indice) => ({
+          cuotaId,
+          numero: indice + 1,
+          concepto: String(l.concepto),
+          monto: l.monto,
+          descripcion: indice === 0 ? texto : null,
+          estado,
+          lote,
+          createdBy,
+        })),
+      });
+      const resumen = lineas.map((l) => `${l.concepto} ${Number(l.monto).toFixed(2)}`).join(", ");
+      await tx.facturacionHistorial.create({
+        data: {
+          facturacionId: cuota.facturacionId,
+          accion: ACCIONES_FACTURACION.DIVIDIR_CUOTA,
+          detalle: `Cuota #${cuota.numero}: solicitud de factura con ${lineas.length} linea(s) por concepto: ${resumen}`,
+          createdBy,
+        },
+      });
+    });
+    return lote;
   }
 
   private coincide(solicitud: { userId: string | null; email: string | null }, ident: ClienteIdent): boolean {

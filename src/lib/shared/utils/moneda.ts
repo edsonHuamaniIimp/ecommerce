@@ -10,6 +10,12 @@ export const MONEDAS_CONTRATO = {
 
 export type MonedaContrato = (typeof MONEDAS_CONTRATO)[keyof typeof MONEDAS_CONTRATO];
 
+/** Moneda de contrato a partir del simbolo (`S/`, `US$`) o codigo que devuelve la API de auspicios. */
+export function monedaContratoDesdeSimbolo(valor: string | null | undefined): MonedaContrato {
+  const limpio = (valor ?? "").trim().toUpperCase();
+  return limpio === MONEDAS.SOL.toUpperCase() || limpio === MONEDAS.PEN ? MONEDAS_CONTRATO.PEN : MONEDAS_CONTRATO.USD;
+}
+
 /** Limites del tipo de cambio (soles por dolar). */
 export const TIPO_CAMBIO_MAX = 100;
 /** Escala usada para convertir sin aritmetica de floats (4 decimales). */
@@ -75,6 +81,28 @@ export function convertirNeto(
   }
   const netoPenCents = Math.round(producto / ESCALA_TIPO_CAMBIO);
   return netoPenCents / CENTAVOS_POR_UNIDAD;
+}
+
+/**
+ * Convierte un importe entre las monedas del contrato (USD | PEN) con el tipo de cambio
+ * de la solicitud (soles por dolar). Misma moneda: solo redondea.
+ */
+export function convertirImporteEntreMonedas(
+  importe: number,
+  desde: string,
+  hacia: string,
+  tipoCambio: number | null | undefined,
+): number {
+  if (!Number.isFinite(importe) || importe < 0) {
+    throw new TypeError("El importe debe ser un monto finito y no negativo");
+  }
+  if (desde === hacia) return redondear2(importe);
+  if (hacia === MONEDAS_CONTRATO.PEN) return convertirNeto(importe, hacia, tipoCambio);
+  if (!tipoCambioValido(tipoCambio)) {
+    throw new Error("La solicitud no tiene un tipo de cambio valido para convertir a dolares.");
+  }
+  const centavos = Math.round((aCentavos(importe) * ESCALA_TIPO_CAMBIO) / Math.round((tipoCambio + Number.EPSILON) * ESCALA_TIPO_CAMBIO));
+  return centavos / CENTAVOS_POR_UNIDAD;
 }
 
 export function importesEnMoneda(

@@ -19,6 +19,9 @@ type FilaPortalConfig = {
   mantenimientoInicio: Date | null;
   mantenimientoFin: Date | null;
   mantenimientoPermiteCerrar: boolean;
+  bloqueoReservaActivo: boolean;
+  bloqueoReservaInicio: Date | null;
+  bloqueoReservaFin: Date | null;
   updatedBy: string | null;
   updatedAt: Date;
 };
@@ -44,6 +47,9 @@ function aEntidad(row: FilaPortalConfig): PortalConfigEntity {
     mantenimientoInicio: row.mantenimientoInicio,
     mantenimientoFin: row.mantenimientoFin,
     mantenimientoPermiteCerrar: row.mantenimientoPermiteCerrar,
+    bloqueoReservaActivo: row.bloqueoReservaActivo,
+    bloqueoReservaInicio: row.bloqueoReservaInicio,
+    bloqueoReservaFin: row.bloqueoReservaFin,
     updatedBy: row.updatedBy,
     updatedAt: row.updatedAt,
   };

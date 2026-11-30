@@ -606,6 +606,8 @@ model Solicitud {
   reevaluaciones Reevaluacion[]
   docsAdjuntos   SolicitudDocumento[] @relation("SolicitudDocs")
   stands         SolicitudStand[]
+  /** Auspicios (referencias al catalogo de KBServicios) de las solicitudes `reserva_empresa_auspicio`. */
+  auspicios      SolicitudAuspicio[]
   facturaciones  Facturacion[]
   sgcExpediente  SgcExpediente?
   /// Bitacora de intentos de reenvio/subsanacion al SGC (exitos y errores).
@@ -848,9 +850,33 @@ model FacturacionCuota {
   createdAt               DateTime  @default(now()) @map("created_at")
 
   facturacion Facturacion @relation(fields: [facturacionId], references: [id], onDelete: Cascade)
+  divisiones  FacturacionCuotaDivision[]
 
   @@index([facturacionId])
   @@map("facturacion_cuota")
+}
+
+/// Factura en que se divide una cuota de una solicitud con auspicios (la suma de las divisiones = monto de la cuota).
+model FacturacionCuotaDivision {
+  id          String   @id @default(uuid())
+  cuotaId     String   @map("cuota_id")
+  numero      Int
+  /// auspicio | exhibicion (CONCEPTOS_FACTURA_CUOTA).
+  concepto    String   @db.VarChar(20)
+  monto       Decimal  @db.Decimal(12, 2)
+  /// Texto libre de la factura (max. 100).
+  descripcion String?  @db.VarChar(100)
+  /// pendiente_sie (registrado, aun no enviado al SIE) | enviado (ESTADOS_DOCUMENTO_CUOTA).
+  estado      String   @default("pendiente_sie") @db.VarChar(20)
+  /// Solicitud de factura en que se pidio el documento (1, 2, ... por cuota): una cuota se puede pedir en varias solicitudes.
+  lote        Int      @default(1)
+  createdBy   String?  @map("created_by") @db.VarChar(100)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  cuota FacturacionCuota @relation(fields: [cuotaId], references: [id], onDelete: Cascade)
+
+  @@unique([cuotaId, numero])
+  @@map("facturacion_cuota_division")
 }
 
 model FacturacionHistorial {
@@ -953,6 +979,42 @@ model SolicitudStand {
   @@index([solicitudId])
   @@index([gessStandId])
   @@map("solicitud_stand")
+}
+
+/// Pivote solicitud-auspicio. El catalogo de auspicios es de KBServicios: aqui solo se guarda
+/// la referencia (evento + codigo) y el snapshot comercial pactado en la solicitud.
+model SolicitudAuspicio {
+  id             String    @id @default(uuid())
+  solicitudId    String    @map("solicitud_id")
+  /// Evento en KBServicios (par con `codigoEvento`).
+  tipoEvento     Int       @map("tipo_evento")
+  codigoEvento   Int       @map("codigo_evento")
+  /// Codigo del auspicio en KBServicios (`listauspicio.codigo`).
+  codAuspicio    Int       @map("cod_auspicio")
+  /// Snapshot del catalogo al momento de la solicitud.
+  nombre         String    @db.VarChar(200)
+  tipo           String    @db.VarChar(100)
+  /// Importe neto pactado, tal como se digito, y su moneda (USD | PEN).
+  importe        Decimal   @db.Decimal(12, 2)
+  moneda         String    @db.VarChar(3)
+  /// Importe neto convertido a la moneda de la solicitud (base del plan de cuotas).
+  importeContrato Decimal  @map("importe_contrato") @db.Decimal(12, 2)
+  /// Envio a KBServicios (`saveauspicio`): pendiente | enviado | error.
+  kbsEstado      String    @default("pendiente") @map("kbs_estado") @db.VarChar(20)
+  /// Referencia devuelta por KBServicios al registrar el auspicio.
+  kbsReferencia  String?   @map("kbs_referencia") @db.VarChar(100)
+  kbsEnviadoAt   DateTime? @map("kbs_enviado_at")
+  kbsError       String?   @map("kbs_error") @db.VarChar(500)
+  flgActivo      Boolean   @default(true) @map("flg_activo")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  solicitud Solicitud @relation(fields: [solicitudId], references: [id])
+
+  @@unique([solicitudId, codAuspicio])
+  @@index([solicitudId])
+  @@index([tipoEvento, codigoEvento, codAuspicio])
+  @@map("solicitud_auspicio")
 }
 
 /**
@@ -1385,6 +1447,10 @@ model PortalConfig {
   mantenimientoFin    DateTime? @map("mantenimiento_fin")
   /// true = el usuario puede cerrar el aviso; false = bloqueo hasta el fin.
   mantenimientoPermiteCerrar Boolean @default(false) @map("mantenimiento_permite_cerrar")
+  /// Bloqueo temporal de la vista de solicitar/reservar stands (/mapa); el resto del portal sigue operando.
+  bloqueoReservaActivo Boolean   @default(false) @map("bloqueo_reserva_activo")
+  bloqueoReservaInicio DateTime? @map("bloqueo_reserva_inicio")
+  bloqueoReservaFin    DateTime? @map("bloqueo_reserva_fin")
   updatedBy      String?  @map("updated_by") @db.VarChar(200)
   updatedAt      DateTime @updatedAt @map("updated_at")
 

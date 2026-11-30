@@ -190,6 +190,8 @@ function solicitudRepoMock(
     findSolicitudIdPorContrato: vi.fn(),
     listarIdsPorEmpresa: vi.fn().mockResolvedValue([]),
     actualizarRequisitosFacturacion: vi.fn(),
+    guardarAuspicios: vi.fn(),
+    listarAuspicios: vi.fn(),
   };
 }
 function build(

@@ -1,5 +1,6 @@
 "use client";
 
+import { esSolicitudAdministrativa, esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, Badge, Button, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@nrivera-iimp/ui-kit-iimp";
 import { CreditCard, CheckCircle2, Clock, Download, ExternalLink, Eye, Info, Loader2, Check, Plus, Search, Pencil, Trash2, X, Upload, FileText, Archive, Receipt, XCircle, Bell } from "lucide-react";
@@ -16,10 +17,11 @@ import { NotificarRecordatoriosDialog } from "@/components/facturacion/notificar
 import { EnviarReservaIimp } from "@/components/pagos/enviar-reserva-iimp";
 import { requisitosVacios } from "@/lib/shared/utils/requisitos-facturacion";
 import { diasParaHabilitarSolicitudFactura, solicitudFacturaHabilitada } from "@/lib/shared/utils/facturacion";
-import { BADGE_STYLES, COMPROBANTE_FISCAL_ACCEPT, ESTADO_CUOTA_LABELS, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA, ESTADOS_CUOTA, ANEXOS_REQUERIDOS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD_LABELS, PERMISSIONS, REQUERIMIENTOS_FACTURACION, TIPOS_DOCUMENTO_EMPRESA_LABELS, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_DOCUMENTO_SOLICITUD_LABELS, TIPO_COMPROBANTE_LABELS, TIPOS_FACTURACION, TIPOS_COMPROBANTE, TIPOS_SOLICITUD, NIUBIZ_HABILITADO, type EstadoSolicitud, type VistaFacturacion } from "@/lib/shared/constants";
+import { BADGE_STYLES, COMPROBANTE_FISCAL_ACCEPT, ESTADO_CUOTA_LABELS, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA, ESTADOS_CUOTA, ANEXOS_REQUERIDOS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD_LABELS, PERMISSIONS, REQUERIMIENTOS_FACTURACION, TIPOS_DOCUMENTO_EMPRESA_LABELS, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_DOCUMENTO_SOLICITUD_LABELS, TIPO_COMPROBANTE_LABELS, TIPOS_FACTURACION, TIPOS_COMPROBANTE, NIUBIZ_HABILITADO, type EstadoSolicitud, type VistaFacturacion } from "@/lib/shared/constants";
 import { TIPOS_ARCHIVO_LABELS } from "@/components/pagos/form-archivo-iimp";
 import { numberUtils } from "@/lib/shared/utils/number";
 import { ConfiguracionPabellonPanel } from "@/components/facturacion/configuracion-pabellon-panel";
+import { ConfiguracionAuspiciosPanel, type AuspicioExpediente } from "@/components/facturacion/configuracion-auspicios-panel";
 import type { PlanCuotasSolicitud } from "@/domain/models/entities";
 
 interface ComprobanteFiscalItem {
@@ -43,6 +45,8 @@ interface CuotaItem {
   documentoSieAnulado: boolean;
   documentoSieFechaEmision: string | null;
   iimpDocumento: { serie: string; numero: number; fechaEmision: string } | null;
+  /** Stands y auspicios: monto de la cuota ya pedido en solicitudes de factura (puede ser parcial). */
+  montoSolicitado?: number;
 }
 
 /** true si la cuota tiene un documento de factura vigente. */
@@ -149,6 +153,8 @@ interface ExpedienteCuota {
   documentoSieFechaEmision: string | null;
   iimpDocumento: { serie: string; numero: number; fechaEmision: string } | null;
   archivos: ExpedienteArchivo[];
+  /** Stands y auspicios: documentos pedidos de la cuota (de todas sus solicitudes de factura). */
+  divisiones: Array<{ numero: number; concepto: string; monto: number; descripcion: string | null; estado: string; lote: number }>;
 }
 
 /** Empresa y contactos del expediente (ficha que la empresa cargo previamente). */
@@ -227,6 +233,8 @@ interface ExpedienteItem {
   documentos: ExpedienteDocumento[];
   cuotas: ExpedienteCuota[];
   moneda: string | null;
+  /** Stands y auspicios: auspicios de la solicitud (referencia a KBServicios + importe pactado). */
+  auspicios: AuspicioExpediente[];
   contratoFirmadoSgc: { url: string; expiresInSeconds: number } | null;
 }
 
@@ -298,6 +306,9 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
     standCode: string;
     cuotas: Array<{ id: string; numero: number }>;
     interna: boolean;
+    /** Stands y auspicios: todas las cuotas, para configurar sus documentos en el mismo modal. */
+    cuotasDocumentos?: Array<{ id: string; numero: number; monto: number; estado: string; facturada: boolean; montoSolicitado: number }>;
+    moneda?: string;
   } | null>(null);
   /** Documento abierto en la vista previa (modal en la misma pagina). */
   const [previewDoc, setPreviewDoc] = useState<{ url: string; nombre: string } | null>(null);
@@ -656,7 +667,14 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                     /* Cuota de origen de los requisitos, para completarlos en nombre del cliente. */
                     const cuotaRequisitos = row.cuotas.find((c) => c.numero === (row.requisitos?.cuota ?? 1)) ?? row.cuotas[0];
                     /* Cuota sugerida para registrar la solicitud (primera no pagada). */
-                    const cuotaSolicitud = row.cuotas.find((c) => c.estado !== ESTADOS_CUOTA.PAGADO) ?? row.cuotas[0];
+                    /* Stands y auspicios: la cuota se factura una sola vez (un documento con una linea por concepto); queda disponible hasta que se solicita. */
+                    const esAus = esSolicitudConAuspicios(row.tipoSolicitud);
+                    const saldoDeCuota = (c: CuotaItem) => Math.round((c.monto - (c.montoSolicitado ?? 0)) * 100) / 100;
+                    const cuotaSolicitud = esAus
+                      ? row.cuotas.find((c) => c.estado !== ESTADOS_CUOTA.PAGADO && !c.comprobanteFiscal && saldoDeCuota(c) > 0)
+                      : (row.cuotas.find((c) => c.estado !== ESTADOS_CUOTA.PAGADO) ?? row.cuotas[0]);
+                    const totalSolicitado = row.cuotas.reduce((t, c) => t + Math.min(c.monto, c.montoSolicitado ?? 0), 0);
+                    const totalCuotas = row.cuotas.reduce((t, c) => t + c.monto, 0);
                     const diasSolicitud = cuotaSolicitud && cuotaSolicitud.numero !== 1
                       ? diasParaHabilitarSolicitudFactura(cuotaSolicitud.fechaVencimiento)
                       : null;
@@ -665,6 +683,7 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                       : false;
                     const cuotasRegistro = row.cuotas
                       .filter((c) => solicitudFacturaHabilitada(c.fechaVencimiento, c.numero))
+                      .filter((c) => !esAus || (c.estado !== ESTADOS_CUOTA.PAGADO && !c.comprobanteFiscal && saldoDeCuota(c) > 0))
                       .map((c) => ({ id: c.id, numero: c.numero }));
                     /* Con factura generada se renderiza una fila por cada cuota facturada. */
                     const filas: Array<CuotaItem | null> = esConFactura
@@ -681,7 +700,7 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                                   <TableCell rowSpan={filas.length} className="align-top text-xs font-mono font-medium">
                                     <div className="flex flex-col gap-1">
                                       <span>{row.standCode}</span>
-                                      {row.tipoSolicitud === TIPOS_SOLICITUD.RESERVA_EMPRESA && (
+                                      {esSolicitudAdministrativa(row.tipoSolicitud) && (
                                         <Badge className={`pointer-events-none w-fit text-[9px] ${BADGE_STYLES.INFO}`}>
                                           <span>Solicitud interna</span>
                                         </Badge>
@@ -695,10 +714,10 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                                   </TableCell>
                                   <TableCell rowSpan={filas.length} className="align-top text-xs font-medium">{row.montoTotal.toFixed(2)} {row.moneda}</TableCell>
                                   <TableCell rowSpan={filas.length} className="align-top">
-                                    {!row.iimpContrato && cuotaSolicitud ? (
+                                    {(esAus || !row.iimpContrato) && cuotaSolicitud ? (
                                       <div className="flex flex-col items-start gap-1">
                                         <Badge className={`pointer-events-none text-[9px] ${BADGE_STYLES.WARNING}`}>
-                                          <span>Sin solicitud</span>
+                                          <span>{esAus && totalSolicitado > 0 ? `Solicitado ${totalSolicitado.toFixed(2)} de ${totalCuotas.toFixed(2)}` : "Sin solicitud"}</span>
                                         </Badge>
                                         <Button
                                           size="sm"
@@ -716,7 +735,20 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                                             numero: cuotaSolicitud.numero,
                                             standCode: row.standCode,
                                             cuotas: cuotasRegistro,
-                                            interna: row.tipoSolicitud === TIPOS_SOLICITUD.RESERVA_EMPRESA,
+                                            interna: esSolicitudAdministrativa(row.tipoSolicitud),
+                                            ...(esSolicitudConAuspicios(row.tipoSolicitud)
+                                              ? {
+                                                  moneda: row.moneda,
+                                                  cuotasDocumentos: row.cuotas.map((c) => ({
+                                                    id: c.id,
+                                                    numero: c.numero,
+                                                    monto: c.monto,
+                                                    estado: c.estado,
+                                                    facturada: Boolean(c.comprobanteFiscal),
+                                                    montoSolicitado: c.montoSolicitado ?? 0,
+                                                  })),
+                                                }
+                                              : {}),
                                           })}
                                         >
                                           <FileText className="h-3 w-3" />
@@ -765,6 +797,10 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                                           <span>Completar requisitos</span>
                                         </Button>
                                       </div>
+                                    ) : esAus && totalSolicitado > 0 ? (
+                                      <Badge className={`pointer-events-none text-[9px] ${BADGE_STYLES.SUCCESS}`}>
+                                        <span>Solicitado completo</span>
+                                      </Badge>
                                     ) : row.iimpContrato ? (
                                       <Badge className={`pointer-events-none text-[9px] ${row.cuotas.some(cuotaFacturada) ? BADGE_STYLES.SUCCESS : BADGE_STYLES.INFO}`}>
                                         <span>{row.cuotas.some(cuotaFacturada) ? "Factura emitida" : "Requisitos OK"}</span>
@@ -860,6 +896,7 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
         }}
       />
 
+
       <EnviarReservaIimp
         key={solicitarAdmin?.cuotaId ?? "solicitar-admin"}
         open={solicitarAdmin !== null}
@@ -869,6 +906,8 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
         standCode={solicitarAdmin?.standCode}
         cuotas={solicitarAdmin?.cuotas}
         interna={solicitarAdmin?.interna ?? false}
+        cuotasDocumentos={solicitarAdmin?.cuotasDocumentos}
+        moneda={solicitarAdmin?.moneda}
         modo="solicitud"
         admin
         onEnviado={() => {
@@ -908,7 +947,19 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
             <div className="space-y-4">
               {/* Resumen de la facturacion (siempre visible) */}
               <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border bg-muted/20 p-3 text-xs sm:grid-cols-3 lg:grid-cols-6">
-                <div><p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Stand</p><p className="font-mono font-medium text-foreground">{detailRow.standCode}</p></div>
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {esSolicitudConAuspicios(detailRow.tipoSolicitud) ? "Stands / auspicios" : "Stand"}
+                  </p>
+                  <p className="font-mono font-medium text-foreground">
+                    {esSolicitudConAuspicios(detailRow.tipoSolicitud)
+                      ? [
+                          detailRow.standCode !== "—" ? `Stands: ${detailRow.standCode}` : null,
+                          expediente?.auspicios?.length ? `${expediente.auspicios.length} auspicio(s)` : null,
+                        ].filter(Boolean).join(" · ") || "—"
+                      : detailRow.standCode}
+                  </p>
+                </div>
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Estado</p>
                   <Badge className={`pointer-events-none text-[10px] ${detailRow.estado === ESTADOS_FACTURACION.PAGADO ? BADGE_STYLES.SUCCESS : detailRow.estado === ESTADOS_FACTURACION.PENDIENTE ? BADGE_STYLES.WARNING : BADGE_STYLES.INDIGO}`}>
@@ -936,12 +987,26 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                     <TabsTrigger value="contacto" className="text-[11px]"><span>Contacto y facturación</span></TabsTrigger>
                     <TabsTrigger value="empresa" className="text-[11px]"><span>Empresa</span></TabsTrigger>
                     <TabsTrigger value="solicitud" className="text-[11px]"><span>Solicitud y anexos</span></TabsTrigger>
-                    {detailRow.tipoSolicitud === TIPOS_SOLICITUD.RESERVA_EMPRESA && (
-                      <TabsTrigger value="configuracion-pabellon" className="text-[11px]"><span>Configuración pabellones internacionales</span></TabsTrigger>
+                    {esSolicitudAdministrativa(detailRow.tipoSolicitud) && (
+                      <TabsTrigger value="configuracion-pabellon" className="text-[11px]">
+                        <span>{esSolicitudConAuspicios(detailRow.tipoSolicitud) ? "Stands y auspicios" : "Configuración pabellones internacionales"}</span>
+                      </TabsTrigger>
                     )}
                   </TabsList>
 
-                  {detailRow.tipoSolicitud === TIPOS_SOLICITUD.RESERVA_EMPRESA && (
+                  {esSolicitudConAuspicios(detailRow.tipoSolicitud) && (
+                    <TabsContent value="configuracion-pabellon" className="pt-2">
+                      <ConfiguracionAuspiciosPanel
+                        plan={expediente.planCuotas as PlanCuotasSolicitud | null}
+                        moneda={expediente.moneda}
+                        standCodes={detailRow.standCode === "—" ? [] : detailRow.standCode.split(", ")}
+                        auspicios={expediente.auspicios ?? []}
+                        cuotas={expediente.cuotas.map((c) => ({ numero: c.numero, monto: c.monto, estado: c.estado, divisiones: c.divisiones ?? [] }))}
+                      />
+                    </TabsContent>
+                  )}
+
+                  {esSolicitudAdministrativa(detailRow.tipoSolicitud) && !esSolicitudConAuspicios(detailRow.tipoSolicitud) && (
                     <TabsContent value="configuracion-pabellon" className="pt-2">
                       <ConfiguracionPabellonPanel
                         plan={expediente.planCuotas as PlanCuotasSolicitud | null}

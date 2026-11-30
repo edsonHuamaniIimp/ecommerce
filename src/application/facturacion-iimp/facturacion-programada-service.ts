@@ -1,8 +1,8 @@
+import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
 import {
   API_ERROR_CODES,
   MAX_FACTURACION_PROGRAMADA_POR_CORRIDA,
   MINUTOS_FACTURACION_PROGRAMADA_ATASCADA,
-  TIPOS_SOLICITUD,
 } from "@/lib/shared/constants";
 import { DomainError } from "@/lib/server/router";
 import type { IFacturacionRepository } from "@/domain/ports/facturacion-repository";
@@ -54,7 +54,7 @@ export class FacturacionProgramadaApplicationService {
     }
     const fact = await this.facturacion.facturacionDeCuota(cuotaId);
     if (!fact) throw new DomainError("Cuota no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
-    if (fact.tipoSolicitud !== TIPOS_SOLICITUD.RESERVA_EMPRESA) {
+    if (!esSolicitudAdministrativa(fact.tipoSolicitud)) {
       throw new DomainError("Solo las solicitudes internas permiten programar la factura", API_ERROR_CODES.CONFLICT, 409);
     }
     if (fact.iimpContrato) {

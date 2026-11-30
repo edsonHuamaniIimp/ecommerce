@@ -111,7 +111,20 @@ function cuerpo(input: ReservaIimpInput): Record<string, unknown> {
     EvenCod: input.evenCod,
     ...(input.moneda ? { Moneda: input.moneda } : {}),
     ...(input.tipoCambio ? { TipoCambio: input.tipoCambio } : {}),
+    ...(input.tipoEnvio ? { TipoEnvio: input.tipoEnvio } : {}),
     Stands: input.stands,
+    ...(input.auspicios && input.auspicios.length > 0
+      ? {
+          Auspicios: input.auspicios.map((a) => ({
+            Codigo: a.codigo,
+            Nombre: a.nombre,
+            Tipo: a.tipo,
+            BaseImponible: a.baseImponible,
+            Igv: a.igv,
+            Monto: a.monto,
+          })),
+        }
+      : {}),
     ...(input.standsDetalle && input.standsDetalle.length > 0
       ? {
           StandsDetalle: input.standsDetalle.map((s) => ({
@@ -161,6 +174,17 @@ function cuerpo(input: ReservaIimpInput): Record<string, unknown> {
       ...(c.baseImponible ? { BaseImponible: c.baseImponible } : {}),
       ...(c.igv ? { Igv: c.igv } : {}),
       ...(c.monto ? { Monto: c.monto } : {}),
+      ...(c.conceptos && c.conceptos.length > 0
+        ? {
+            Conceptos: c.conceptos.map((d) => ({
+              Item: d.item,
+              Concepto: d.concepto,
+              BaseImponible: d.baseImponible,
+              Igv: d.igv,
+              Monto: d.monto,
+            })),
+          }
+        : {}),
     })),
     ...(input.requisitos
       ? {

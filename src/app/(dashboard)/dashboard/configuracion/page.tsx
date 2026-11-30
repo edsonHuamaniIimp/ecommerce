@@ -32,6 +32,9 @@ export default function ConfiguracionPortalPage() {
   const [mantenimientoInicio, setMantenimientoInicio] = useState("");
   const [mantenimientoFin, setMantenimientoFin] = useState("");
   const [mantenimientoPermiteCerrar, setMantenimientoPermiteCerrar] = useState(false);
+  const [bloqueoReservaActivo, setBloqueoReservaActivo] = useState(false);
+  const [bloqueoReservaInicio, setBloqueoReservaInicio] = useState("");
+  const [bloqueoReservaFin, setBloqueoReservaFin] = useState("");
 
   useEffect(() => {
     let activo = true;
@@ -55,6 +58,9 @@ export default function ConfiguracionPortalPage() {
         setMantenimientoInicio(dateUtils.toLimaDateTimeInput(config.mantenimientoInicio));
         setMantenimientoFin(dateUtils.toLimaDateTimeInput(config.mantenimientoFin));
         setMantenimientoPermiteCerrar(Boolean(config.mantenimientoPermiteCerrar));
+        setBloqueoReservaActivo(Boolean(config.bloqueoReservaActivo));
+        setBloqueoReservaInicio(dateUtils.toLimaDateTimeInput(config.bloqueoReservaInicio));
+        setBloqueoReservaFin(dateUtils.toLimaDateTimeInput(config.bloqueoReservaFin));
       } catch {
         if (activo) toast.error("No se pudo cargar la configuracion");
       } finally {
@@ -97,6 +103,18 @@ export default function ConfiguracionPortalPage() {
           return;
         }
       }
+      if (bloqueoReservaActivo) {
+        if (!bloqueoReservaInicio || !bloqueoReservaFin) {
+          toast.error("Indica la fecha de inicio y fin del bloqueo de reserva de stands");
+          setGuardando(false);
+          return;
+        }
+        if (!dateUtils.isBefore(bloqueoReservaInicio, bloqueoReservaFin)) {
+          toast.error("La fecha de fin del bloqueo de reserva debe ser posterior a la de inicio");
+          setGuardando(false);
+          return;
+        }
+      }
       await configuracionService.actualizarNotificacionesSolicitudes({
         emails: notificacionesEmails.map((v) => v.trim()).filter(Boolean),
       });
@@ -113,6 +131,9 @@ export default function ConfiguracionPortalPage() {
         mantenimientoInicio: dateUtils.fromLimaDateTimeInput(mantenimientoInicio),
         mantenimientoFin: dateUtils.fromLimaDateTimeInput(mantenimientoFin),
         mantenimientoPermiteCerrar,
+        bloqueoReservaActivo,
+        bloqueoReservaInicio: dateUtils.fromLimaDateTimeInput(bloqueoReservaInicio),
+        bloqueoReservaFin: dateUtils.fromLimaDateTimeInput(bloqueoReservaFin),
       });
       invalidarPortalConfig();
       toast.success("Configuracion del portal guardada");
@@ -452,6 +473,60 @@ export default function ConfiguracionPortalPage() {
                 </div>
                 <p className="text-[11px] text-muted-foreground">
                   Si el modo está activo, la ventana debe tener inicio y fin. El aviso aparece en la plataforma durante ese rango.
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="space-y-1">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <CardTitle><span>Bloquear vista de solicitar stand | reservar stand</span></CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                      Pone en mantenimiento solo el mapa de stands (/mapa y sus pabellones).
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {bloqueoReservaActivo ? "Activo" : "Inactivo"}
+                    </span>
+                    <Switch
+                      id="bloqueo-reserva-activo"
+                      checked={bloqueoReservaActivo}
+                      onCheckedChange={setBloqueoReservaActivo}
+                    />
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <p className="text-[11px] text-muted-foreground">
+                  Durante la ventana, los clientes ven un aviso en lugar del mapa y no pueden bloquear ni reservar stands.
+                  El resto del portal sigue funcionando y los administradores no se ven afectados.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="bloqueo-reserva-inicio"><span>Inicio</span></Label>
+                    <Input
+                      id="bloqueo-reserva-inicio"
+                      type="datetime-local"
+                      value={bloqueoReservaInicio}
+                      onChange={(e) => setBloqueoReservaInicio(e.target.value)}
+                      className="text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="bloqueo-reserva-fin"><span>Fin</span></Label>
+                    <Input
+                      id="bloqueo-reserva-fin"
+                      type="datetime-local"
+                      value={bloqueoReservaFin}
+                      onChange={(e) => setBloqueoReservaFin(e.target.value)}
+                      className="text-xs"
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Si el bloqueo está activo, la ventana debe tener inicio y fin.
                 </p>
               </CardContent>
             </Card>

@@ -91,6 +91,12 @@ export interface ResultadoSolicitudFacturaDTO {
   documento: CuotaPagoDTO["iimpDocumento"];
   /** Payload exacto que el servidor envio al IIMP (visible en la respuesta para validacion). */
   payloadEnviado?: unknown;
+  /** Stands y auspicios: la solicitud se registro en la web y aun no se envio al SIE. */
+  soloRegistrada?: boolean;
+  /** Stands y auspicios: numero de solicitud de factura de la cuota (1, 2, ...). */
+  lote?: number;
+  /** Stands y auspicios: lo que queda de la cuota por pedir. */
+  saldoCuota?: number;
 }
 
 /** Archivo (link) registrado en la cuenta corriente del IIMP: OC, HES, detraccion o diferencia. */

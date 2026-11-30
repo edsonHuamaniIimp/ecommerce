@@ -122,6 +122,13 @@ Son los de la reserva (guía *API de reserva de stands*). Lo que **cambia o se p
 - **Una empresa extranjera recibe boleta (`03`) a nombre de la empresa**: `TipDocFacturacion` `0`, su razón social
   y su país. **Nunca a nombre del representante legal.**
 
+### Solicitudes de stands y auspicios
+
+Si el contrato incluye auspicios (`Origen.TipoSolicitud = "RESERVA_EMPRESA_AUSPICIO"` al enviarse), la respuesta trae además
+`TipoEnvio`, `Auspicios[]` y, en cada cuota **ya solicitada**, `Conceptos[]` (la factura de la cuota: una línea por
+concepto de servicio). Puede no tener stands (`Stands = []`). `StandsDetalle` cubre solo la parte de stands. Ver
+[propuesta-sie-stands-y-auspicios.md](./propuesta-sie-stands-y-auspicios.md).
+
 ### Sumas (las mismas que valida el SIE)
 
 Tolerancia 0.02: `BaseImponible + Igv = Total`; `SumaLista − DescuentoTotal = BaseImponible`; por cuota

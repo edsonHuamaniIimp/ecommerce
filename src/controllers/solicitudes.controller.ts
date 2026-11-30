@@ -1,3 +1,4 @@
+import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
 import { NextResponse, after } from "next/server";
 import { services } from "@/lib/server/services";
 import { success, error } from "@/lib/server/api-response";
@@ -7,7 +8,7 @@ import type { SolicitudRow } from "@/domain/models/entities";
 import type { SolicitudDdEstadoDTO } from "@/types/dto/solicitudes/solicitud-dd-estado.dto";
 import { getSession } from "@/lib/server/auth";
 import { solicitudesListarSchema, solicitudesPaisesSchema, solicitudesDetalleSchema, solicitudesCambiarMonedaSchema, solicitudesRevisarSchema, solicitudesNotificarSchema, solicitudesReenviarObservacionSchema, solicitudesHabilitarContratoSchema, uploadDocumentoSchema, solicitudesRecortePlanoSchema } from "@/validators/solicitudes.validator";
-import { REVISION_AREA_LABELS, REVISION_AREA_PERMISSIONS, RESULTADOS_APROBACION, ESTADOS_REEVALUACION, ESTADOS_REVISION, PERMISSIONS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_DD, TIPOS_SOLICITUD, VER_COMO } from "@/lib/shared/constants";
+import { REVISION_AREA_LABELS, REVISION_AREA_PERMISSIONS, RESULTADOS_APROBACION, ESTADOS_REEVALUACION, ESTADOS_REVISION, PERMISSIONS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_DD, VER_COMO } from "@/lib/shared/constants";
 import { areasRevisionLocal } from "@/lib/shared/utils/revision-areas";
 import { tieneObservacionSgcContrato } from "@/lib/shared/utils/solicitud-documentos";
 import { mapDdEvaluacionSolicitudToDTO } from "@/lib/shared/mappers/debida-diligencia";
@@ -360,7 +361,7 @@ export const solicitudesController = {
     );
     /* Bypass exclusivo de administradores (admin:full): pueden revisar sin DD APTA. */
     const ddBypassAdmin = !evaluacionDd.aptoParaContratar && session.permissions.includes(PERMISSIONS.ADMIN_FULL);
-    const esReservaEmpresa = solicitud.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA;
+    const esReservaEmpresa = esSolicitudAdministrativa(solicitud.tipo);
     if (!esReservaEmpresa && !evaluacionDd.aptoParaContratar && !ddBypassAdmin) {
       return error(
         API_ERROR_CODES.CONFLICT,

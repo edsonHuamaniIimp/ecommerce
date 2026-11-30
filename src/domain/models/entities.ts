@@ -1,4 +1,5 @@
 import type { Rol, TipoDescuento, TipoDescuentoGlobal } from "@/lib/shared/constants";
+import type { SolicitudAuspicioEntity } from "./solicitud-auspicio";
 
 /** Observacion del SGC sobre un documento (campo OPCIONAL de la integracion; puede no venir). */
 export interface SgcObservacionSolicitud {
@@ -242,6 +243,8 @@ export interface SolicitudRow {
   gessStandId: string | null;
   standCode: string;
   standCodes: string[];
+  /** Auspicios (referencia a KBServicios) del tipo `reserva_empresa_auspicio`. */
+  auspicios?: SolicitudAuspicioEntity[];
   /** Stands de la solicitud con su bloque y pabellon de plano (para ubicacion agrupada). */
   standsDetalle?: Array<{
     standCode: string;

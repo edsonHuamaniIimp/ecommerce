@@ -1,5 +1,6 @@
 "use client";
 
+import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
 import Image from "next/image";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -26,7 +27,7 @@ import { TableSkeleton } from "@/components/shared/table-skeleton";
 import { ModificarSolicitudModal } from "./modificar-solicitud-modal";
 import { ClienteUploadModal } from "./cliente-upload-modal";
 import { RecortePlano, type RecortePlanoHandle } from "@/components/plano/recorte-plano";
-import { RESULTADOS_APROBACION, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_SOLICITUD, ESTADOS_REEVALUACION, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, MAESTRA_TABLAS, BADGE_STYLES, SGC_LIFECYCLE_STATUSES, SGC_OBSERVACION_ESTADOS, NIUBIZ_HABILITADO, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, VISTAS_BANDEJA, PERMISSIONS } from "@/lib/shared/constants";
+import { RESULTADOS_APROBACION, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_SOLICITUD, ESTADOS_REEVALUACION, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, MAESTRA_TABLAS, BADGE_STYLES, SGC_LIFECYCLE_STATUSES, SGC_OBSERVACION_ESTADOS, NIUBIZ_HABILITADO, TIPOS_DOCUMENTO_SOLICITUD, VISTAS_BANDEJA, PERMISSIONS } from "@/lib/shared/constants";
 import { areasRevisionLocal, legalDelegadaAlSgc } from "@/lib/shared/utils/revision-areas";
 import { formatearPrecioSolicitud } from "@/lib/shared/utils/moneda";
 import { anexosBloqueantesFaltantes, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, devolucionSgcSinDetalle, enVentanaContratoReserva, enVentanaLegalSgc, enVentanaDocumentosSgc, enVentanaSubsanacionSgc, esperandoContratoCorregidoSgc, esObservacionSgcAnexo, esObservacionSgcContrato, estadoCorreccionSgc, observacionContratoSgcPendiente, observacionesSgcSubsanadas, requiereDocsReevaluacion, sgcObservacionesAbiertas, textoArchivosPendientesSgc, textoObservacionSgc, tieneObservacionSgcAnexos, tieneObservacionSgcContrato } from "@/lib/shared/utils/solicitud-documentos";
@@ -56,13 +57,13 @@ function faltanDocumentosMultiStand(row: SolicitudRow) { return requiereDocsReev
 function faltanAnexosReserva(row: SolicitudRow) {
   /* La reserva administrativa ya valida empresa/representante y no exige los
      anexos del flujo regular (Vigencia de Poderes / DNI). */
-  if (row.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA) return false;
+  if (esSolicitudAdministrativa(row.tipo)) return false;
   return enVentanaContratoReserva(row) && anexosBloqueantesFaltantes(row.docsAdjuntos).length > 0;
 }
 
 /** La reserva administrativa ya fue firmada y espera la aprobacion del Asociado. */
 function contratoFirmadoReservaPendienteAprobacion(row: SolicitudRow) {
-  if (row.tipo !== TIPOS_SOLICITUD.RESERVA_EMPRESA || row.estadoSolicitud !== ESTADOS_SOLICITUD.PENDIENTE) return false;
+  if (!esSolicitudAdministrativa(row.tipo) || row.estadoSolicitud !== ESTADOS_SOLICITUD.PENDIENTE) return false;
   return (row.docsAdjuntos ?? []).some(
     (documento) =>
       documento.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO &&

@@ -1,4 +1,4 @@
-import { API_ERROR_CODES, MONEDAS, TIPOS_DESCUENTO, TIPOS_SOLICITUD } from "@/lib/shared/constants";
+import { API_ERROR_CODES, CONCEPTOS_FACTURA_CUOTA, MONEDAS, TIPOS_DESCUENTO, TIPOS_SOLICITUD, type ConceptoFacturaCuota } from "@/lib/shared/constants";
 import { DomainError } from "@/lib/server/router";
 import { convertirNeto } from "@/lib/shared/utils/moneda";
 import type { PlanCuotasSolicitud } from "@/domain/models/entities";
@@ -58,7 +58,7 @@ export interface ContextoExtensionReserva {
   /** Solicitud interna: agrega ademas requisitos, modalidad y origen. */
   interna: boolean;
   requisitos: ReservaIimpRequisitos | null;
-  origen: Omit<ReservaIimpOrigen, "sistema" | "registradoEn"> | null;
+  origen: Omit<ReservaIimpOrigen, "sistema" | "registradoEn" | "tipoSolicitud"> & { tipoSolicitud?: string } | null;
   ahora: Date;
   /**
    * Consulta de solo lectura del SIE: devuelve SIEMPRE `Comercial`, importes por cuota, `StandsDetalle`
@@ -241,12 +241,209 @@ export function extensionReserva(ctx: ContextoExtensionReserva): Partial<Reserva
           ...(ctx.requisitos ? { requisitos: ctx.requisitos } : {}),
           origen: {
             sistema: SISTEMA_ORIGEN,
-            tipoSolicitud: TIPOS_SOLICITUD.RESERVA_EMPRESA.toUpperCase(),
+            tipoSolicitud: (ctx.origen?.tipoSolicitud ?? TIPOS_SOLICITUD.RESERVA_EMPRESA).toUpperCase(),
             registradoPor: ctx.origen?.registradoPor ?? null,
             registradoEn: ctx.ahora.toISOString(),
             programadaPara: ctx.origen?.programadaPara ?? null,
           },
         }
       : {}),
+  };
+}
+
+/** Linea de la factura de una cuota: concepto y monto con IGV, en la moneda del contrato. */
+export interface DivisionCuotaSie {
+  concepto: string;
+  monto: number;
+  descripcion?: string | null;
+}
+
+export interface ContextoExtensionAuspicios {
+  moneda: string;
+  tipoCambio: number | null;
+  plan: PlanCuotasSolicitud | null;
+  /** Cuotas ya redondeadas a porcentajes enteros (las que viajan al IIMP). */
+  cuotas: ReservaIimpCuotaInput[];
+  /** Cantidad de stands del contrato (0 = solo auspicios). */
+  cantidadStands: number;
+  auspicios: Array<{ codAuspicio: number; nombre: string; tipo: string; importeContrato: number }>;
+  /** Lineas de la factura de cada cuota ya solicitada, por numero de cuota (1..n). Sin entrada = aun no se pidio. */
+  divisionesPorCuota: ReadonlyMap<number, DivisionCuotaSie[]>;
+  /** Precio de lista de cada stand: con ellos se arma `StandsDetalle` (como en pabellones internacionales). */
+  stands?: StandPrecioReserva[];
+  requisitos: ReservaIimpRequisitos | null;
+  origen: Omit<ReservaIimpOrigen, "sistema" | "registradoEn" | "tipoSolicitud"> | null;
+  ahora: Date;
+  /** Lectura para el SIE (API de solicitud vigente): siempre con `StandsDetalle` y, en dolares, con el tipo de cambio del evento. */
+  lecturaSie?: boolean;
+  tipoCambioEvento?: number | null;
+}
+
+export const TIPOS_ENVIO_SIE = {
+  STANDS: "STANDS",
+  AUSPICIOS: "AUSPICIOS",
+  STANDS_Y_AUSPICIOS: "STANDS_Y_AUSPICIOS",
+} as const;
+
+/** Reparte `totalC` en proporcion a `pesos`; el ultimo absorbe los centavos. */
+function repartirCentavos(totalC: number, pesos: number[]): number[] {
+  const suma = pesos.reduce((a, b) => a + b, 0);
+  let acumulado = 0;
+  return pesos.map((peso, i) => {
+    if (i === pesos.length - 1) return totalC - acumulado;
+    const parte = suma > 0 ? Math.round((totalC * peso) / suma) : 0;
+    acumulado += parte;
+    return parte;
+  });
+}
+
+/**
+ * Base neta del contrato y la parte que corresponde a los auspicios. El descuento global alcanza a los auspicios; el
+ * descuento por stand no (entran a precio pactado). Lo que no es auspicio es exhibicion (stands).
+ */
+function desgloseContrato(plan: PlanCuotasSolicitud, total: number, igv: number, auspicios: ContextoExtensionAuspicios["auspicios"]) {
+  const totalC = aCentavos(total);
+  const baseC = typeof plan.netoDescontado === "number" ? aCentavos(plan.netoDescontado) : totalC - aCentavos(igv);
+  const netoListaC = aCentavos(typeof plan.netoLista === "number" ? plan.netoLista : plan.netoDescontado ?? total - igv);
+  const listaAuspiciosC = auspicios.reduce((suma, a) => suma + aCentavos(a.importeContrato), 0);
+  const proporcional = plan.descuentoTipo !== TIPOS_DESCUENTO.POR_STAND && netoListaC > 0;
+  const baseAuspiciosC = proporcional ? Math.round((listaAuspiciosC * baseC) / netoListaC) : listaAuspiciosC;
+  if (baseAuspiciosC > baseC + TOLERANCIA_SUMA_C) {
+    throw invalido("El neto de los auspicios supera la base del contrato; actualiza la solicitud antes de enviarla.");
+  }
+  return { totalC, baseC, netoListaC, baseAuspiciosC, listaAuspiciosC };
+}
+
+/**
+ * Peso de cada concepto en el contrato (su base neta, en centavos): sirve para repartir cada cuota en lineas de factura
+ * con el mismo % que tiene cada concepto en el contrato. Plan incompleto = sin reparto posible.
+ */
+export function pesosConceptosAuspicios(ctx: {
+  plan: PlanCuotasSolicitud | null;
+  auspicios: ContextoExtensionAuspicios["auspicios"];
+  cantidadStands: number;
+}): Array<{ concepto: ConceptoFacturaCuota; peso: number }> {
+  const plan = ctx.plan;
+  if (!plan || typeof plan.total !== "number" || typeof plan.igv !== "number") return [];
+  const { baseC, baseAuspiciosC } = desgloseContrato(plan, plan.total, plan.igv, ctx.auspicios);
+  const pesos: Array<{ concepto: ConceptoFacturaCuota; peso: number }> = [];
+  if (ctx.cantidadStands > 0) pesos.push({ concepto: CONCEPTOS_FACTURA_CUOTA.EXHIBICION, peso: baseC - baseAuspiciosC });
+  if (ctx.auspicios.length > 0) pesos.push({ concepto: CONCEPTOS_FACTURA_CUOTA.AUSPICIO, peso: baseAuspiciosC });
+  return pesos;
+}
+
+/**
+ * Campos de la reserva de **stands y/o auspicios** (`reserva_empresa_auspicio`) para el SIE:
+ * `TipoEnvio`, `Auspicios[]`, `Comercial`, importes por cuota y `Cuotas[].Conceptos[]` (la cuota se factura
+ * en un solo documento con una linea por concepto), mas `Modalidad`, `Requisitos` y `Origen`. Los stands viajan en `Stands`.
+ * Valida que los conceptos de cada factura sumen exactamente su cuota. Ver docs/05-integraciones/propuesta-sie-stands-y-auspicios.md.
+ */
+export function extensionAuspicios(ctx: ContextoExtensionAuspicios): Partial<ReservaIimpInput> {
+  const plan = ctx.plan;
+  let tipoCambio = tipoCambioPactado(ctx.moneda, plan?.tipoCambio ?? ctx.tipoCambio);
+  /* Lectura del SIE en dolares: tipo de cambio real del evento (el SIE no acepta 1). */
+  if (ctx.lecturaSie && ctx.moneda !== MONEDAS.PEN) {
+    const tcEvento = ctx.tipoCambioEvento;
+    if (!(typeof tcEvento === "number" && Number.isFinite(tcEvento) && tcEvento > 0)) {
+      throw invalido("El evento no tiene tipo de cambio configurado; el SIE exige el tipo de cambio real aun en dolares.");
+    }
+    tipoCambio = tcEvento.toFixed(4);
+  }
+  if (ctx.moneda === MONEDAS.PEN && !tipoCambio) {
+    throw invalido("La solicitud en soles no tiene tipo de cambio pactado; no se puede enviar al SIE.");
+  }
+  if (!plan || plan.cuotas.length === 0 || typeof plan.total !== "number" || typeof plan.igv !== "number") {
+    throw invalido("El plan de pagos de la solicitud esta incompleto; no se puede armar el envio para el SIE.");
+  }
+  if (ctx.cantidadStands === 0 && ctx.auspicios.length === 0) {
+    throw invalido("La solicitud no tiene stands ni auspicios.");
+  }
+  const { totalC, baseC, netoListaC, baseAuspiciosC, listaAuspiciosC } = desgloseContrato(plan, plan.total, plan.igv, ctx.auspicios);
+  const basesAuspicios = repartirCentavos(baseAuspiciosC, ctx.auspicios.map((a) => aCentavos(a.importeContrato)));
+  const auspicios = ctx.auspicios.map((a, i) => {
+    const b = basesAuspicios[i] ?? 0;
+    const igvC = Math.round((b * TASA_IGV) / 100);
+    return { codigo: a.codAuspicio, nombre: a.nombre, tipo: a.tipo, baseImponible: decimal(b), igv: decimal(igvC), monto: decimal(b + igvC) };
+  });
+
+  const tipoDescuento = baseC < netoListaC - 1
+    ? (TIPO_DESCUENTO_IIMP[plan.descuentoTipo ?? TIPOS_DESCUENTO.PORCENTAJE] ?? TIPO_DESCUENTO_IIMP.NINGUNO)
+    : TIPO_DESCUENTO_IIMP.NINGUNO;
+  const comercial: ReservaIimpComercial = {
+    tipoDescuento,
+    sumaLista: decimal(netoListaC),
+    descuentoTotal: decimal(Math.max(0, netoListaC - baseC)),
+    baseImponible: decimal(baseC),
+    tasaIgv: TASA_IGV.toFixed(2),
+    igv: decimal(totalC - baseC),
+    total: decimal(totalC),
+  };
+
+  /* Importes por cuota y documentos fiscales de cada cuota. */
+  const importes = importesPorCuota(plan.cuotas.map((c) => c.monto), baseC / 100);
+  const cuotas = ctx.cuotas.map((c, i) => {
+    const importe = importes[i];
+    if (!importe) return c;
+    const montoC = aCentavos(Number(importe.monto));
+    const baseCuotaC = aCentavos(Number(importe.baseImponible));
+    /* Como en pabellones internacionales: la base de cada cuota debe corresponder a su porcentaje (el SIE tolera 0.05). */
+    if (Math.abs(baseCuotaC - (baseC * c.porcentaje) / 100) > TOLERANCIA_CUOTA_C) {
+      throw invalido(
+        `La cuota ${i + 1} (${c.porcentaje} %) no es proporcional a su monto; el SIE exige que la base corresponda al porcentaje. Ajusta el plan de cuotas.`,
+      );
+    }
+    const pedidos = ctx.divisionesPorCuota.get(i + 1) ?? [];
+    if (pedidos.length === 0) return { ...c, ...importe };
+    /* La cuota se factura en UN documento con una linea por concepto: las lineas deben sumar el monto de la cuota. */
+    const sumaC = pedidos.reduce((total, d) => total + aCentavos(d.monto), 0);
+    if (sumaC !== montoC) {
+      throw invalido(
+        `Los conceptos de la cuota ${i + 1} (${decimal(sumaC)}) no suman el monto de la cuota (${decimal(montoC)}).`,
+      );
+    }
+    /* La base de cada linea es proporcional a su monto (IGV 18 %); la ultima se cuadra a la base de la cuota. */
+    const basesLinea = pedidos.map((d) => Math.round((aCentavos(d.monto) * 100) / (100 + TASA_IGV)));
+    const ajuste = baseCuotaC - basesLinea.reduce((a, b) => a + b, 0);
+    basesLinea[basesLinea.length - 1] = (basesLinea[basesLinea.length - 1] ?? 0) + ajuste;
+    const conceptos = pedidos.map((d, j) => {
+      const b = basesLinea[j] ?? 0;
+      const m = aCentavos(d.monto);
+      return { item: j + 1, concepto: d.concepto.toUpperCase(), baseImponible: decimal(b), igv: decimal(m - b), monto: decimal(m) };
+    });
+    /* Texto libre de la factura: uno solo, el de la primera linea que lo trae. */
+    const textoLibre = pedidos.find((d) => d.descripcion?.trim())?.descripcion?.trim();
+    return { ...c, ...importe, conceptos, ...(textoLibre ? { textoLibre } : {}) };
+  });
+
+  /* Precio pactado de cada stand (el SIE lo exige con soles o con descuento): solo la parte de stands del contrato. */
+  const hayDescuento = baseC < netoListaC - 1;
+  const standsDetalle =
+    ctx.stands !== undefined && ctx.cantidadStands > 0 && (ctx.moneda === MONEDAS.PEN || hayDescuento || ctx.lecturaSie === true)
+      ? detalleStandsReserva(plan, ctx.stands, ctx.moneda, plan.tipoCambio ?? ctx.tipoCambio, netoListaC - listaAuspiciosC, baseC - baseAuspiciosC)
+      : [];
+
+  const tipoEnvio =
+    ctx.cantidadStands > 0 && ctx.auspicios.length > 0
+      ? TIPOS_ENVIO_SIE.STANDS_Y_AUSPICIOS
+      : ctx.auspicios.length > 0
+        ? TIPOS_ENVIO_SIE.AUSPICIOS
+        : TIPOS_ENVIO_SIE.STANDS;
+
+  return {
+    ...(tipoCambio ? { tipoCambio } : {}),
+    tipoEnvio,
+    comercial,
+    cuotas,
+    ...(standsDetalle.length > 0 ? { standsDetalle } : {}),
+    ...(auspicios.length > 0 ? { auspicios } : {}),
+    ...(plan.modalidad ? { modalidad: plan.modalidad } : {}),
+    ...(ctx.requisitos ? { requisitos: ctx.requisitos } : {}),
+    origen: {
+      sistema: SISTEMA_ORIGEN,
+      tipoSolicitud: TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO.toUpperCase(),
+      registradoPor: ctx.origen?.registradoPor ?? null,
+      registradoEn: ctx.ahora.toISOString(),
+      programadaPara: ctx.origen?.programadaPara ?? null,
+    },
   };
 }

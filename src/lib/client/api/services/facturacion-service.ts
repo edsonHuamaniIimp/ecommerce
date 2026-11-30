@@ -3,6 +3,8 @@ import 'client-only';
 import { internalApi } from "./internal-api";
 import type { RequisitosFacturacionDTO, ArchivoIImpInputDTO, ResultadoSolicitudFacturaDTO } from "./pagos-service";
 import type {
+  DivisionCuotaDTO,
+  FacturaCuotaResponseDTO,
   EnviarRecordatoriosRequestDTO,
   EnviarRecordatoriosResultDTO,
   RecordatoriosResponseDTO,
@@ -25,10 +27,11 @@ export const facturacionService = {
   },
 
   /** Facturacion registra la solicitud de factura en nombre del cliente. */
-  solicitarFactura(cuotaId: string, requisitos: RequisitosFacturacionDTO, archivos: ArchivoIImpInputDTO[] = []) {
+  solicitarFactura(cuotaId: string, requisitos: RequisitosFacturacionDTO, archivos: ArchivoIImpInputDTO[] = [], documentos?: DivisionCuotaDTO[]) {
     return internalApi.post<ResultadoSolicitudFacturaDTO>("/api/facturacion/solicitar-factura", {
       cuotaId,
       ...(archivos.length > 0 ? { archivos } : {}),
+      ...(documentos && documentos.length > 0 ? { documentos } : {}),
       requisitos,
     });
   },
@@ -41,6 +44,11 @@ export const facturacionService = {
       ...(archivos.length > 0 ? { archivos } : {}),
       requisitos,
     });
+  },
+
+  /** Factura de una cuota de stands y auspicios: la ya solicitada y la distribucion sugerida por concepto. */
+  divisionesCuota(cuotaId: string) {
+    return internalApi.get<FacturaCuotaResponseDTO>(`/api/facturacion/divisiones?cuotaId=${encodeURIComponent(cuotaId)}`);
   },
 
   /** Cancela la solicitud de factura programada de la solicitud. */

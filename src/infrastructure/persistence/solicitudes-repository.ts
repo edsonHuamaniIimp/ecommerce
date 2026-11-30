@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/server/db";
 import type { ISolicitudesRepository, PaisConteo, SolicitudesListParams, SolicitudesPaginatedResult } from "@/domain/ports/solicitudes-repository";
 import type { SolicitudRow, RevisionEntity, RevisionHistorialEntity, ReevaluacionEntity, PlanCuotasSolicitud, DatosFacturacionSolicitud } from "@/domain/models/entities";
+import type { SolicitudAuspicioEntity, SolicitudAuspicioInput } from "@/domain/models/solicitud-auspicio";
 import { ADMIN_USER_ID, REVISION_AREAS, RESULTADOS_APROBACION, ESTADOS_SOLICITUD, ESTADOS_REVISION, ESTADOS_REEVALUACION, ESTADOS_CUOTA, ESTADOS_STAND, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_FACTURACION, IDIOMAS, IIMP_NUMERO_SOLICITUD_PREFIJO, MODOS_PAGO, TIPOS_FACTURACION, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ORIGENES_DOCUMENTO, MONEDAS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_TIPO, normalizarCategorias } from "@/lib/shared/constants";
 import { getAppUrl } from "@/lib/server/app-url";
 import { getAlertaPlantilla } from "@/lib/shared/alert-templates";
@@ -18,6 +19,7 @@ import { usuariosDeEmpresa } from "@/infrastructure/persistence/empresa-usuarios
 import { dateUtils } from "@/lib/shared/utils/date";
 import { nombreCompleto } from "@/lib/shared/utils/nombre";
 import { codigoComercialStand } from "@/lib/shared/utils/stand-codigo";
+import { esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
 
 type SolicitudConRelaciones = Prisma.SolicitudGetPayload<{
   include: {
@@ -64,6 +66,29 @@ function motivoWebhookSgc(payload: Prisma.JsonValue): string {
   return typeof data?.reason === "string" && data.reason.trim()
     ? data.reason.trim().slice(0, 500)
     : "Evento recibido del SGC";
+}
+
+async function listarAuspiciosDe(solicitudId: string): Promise<SolicitudAuspicioEntity[]> {
+  const rows = await prisma.solicitudAuspicio.findMany({
+    where: { solicitudId, flgActivo: true },
+    orderBy: { createdAt: "asc" },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    solicitudId: r.solicitudId,
+    tipoEvento: r.tipoEvento,
+    codigoEvento: r.codigoEvento,
+    codAuspicio: r.codAuspicio,
+    nombre: r.nombre,
+    tipo: r.tipo,
+    importe: Number(r.importe),
+    moneda: r.moneda,
+    importeContrato: Number(r.importeContrato),
+    kbsEstado: r.kbsEstado,
+    kbsReferencia: r.kbsReferencia,
+    kbsEnviadoAt: r.kbsEnviadoAt,
+    kbsError: r.kbsError,
+  }));
 }
 
 async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
@@ -343,9 +368,24 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
       }
     }
 
+    /* Auspicios (referencia a KBServicios): solo el tipo con auspicios los tiene. Si no hay stands, el evento sale de ellos. */
+    let auspicios: SolicitudAuspicioEntity[] | undefined;
+    if (esSolicitudConAuspicios(row.tipo)) {
+      auspicios = await listarAuspiciosDe(solicitudId);
+      const primero = auspicios[0];
+      if (!eventoId && primero) {
+        const evento = await prisma.evento.findFirst({
+          where: { tipoEvento: primero.tipoEvento, codigoEvento: primero.codigoEvento },
+          select: { id: true },
+        });
+        eventoId = evento?.id ?? null;
+      }
+    }
+
     return {
     id: solicitudId,
     eventoId,
+    auspicios,
     gessStandId,
     standCode,
     standCodes,
@@ -427,6 +467,12 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
       EXISTS (SELECT 1 FROM gess_stand gs_evento WHERE gs_evento.id = s.gess_stand_id AND gs_evento.evento_id = ${params.eventoId})
       OR EXISTS (
         SELECT 1
+        FROM solicitud_auspicio sa_evento
+        JOIN evento ev_ausp ON ev_ausp.tipo_evento = sa_evento.tipo_evento AND ev_ausp.codigo_evento = sa_evento.codigo_evento
+        WHERE sa_evento.solicitud_id = s.id AND sa_evento.flg_activo = true AND ev_ausp.id = ${params.eventoId}
+      )
+      OR EXISTS (
+        SELECT 1
         FROM solicitud_stand ss_evento
         JOIN gess_stand gs_evento2 ON gs_evento2.id = ss_evento.gess_stand_id
         WHERE ss_evento.solicitud_id = s.id AND gs_evento2.evento_id = ${params.eventoId}
@@ -455,10 +501,18 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
     /* Excluye las bajas logicas (`flgActivo = false`) en TODOS los listados. */
     const and: Record<string, unknown>[] = [{ flgActivo: true }];
     if (params.eventoId) {
+      /* Una solicitud solo de auspicios no tiene stands: se enlaza al evento por su referencia en KBServicios. */
+      const eventoRef = await prisma.evento.findUnique({
+        where: { id: params.eventoId },
+        select: { tipoEvento: true, codigoEvento: true },
+      });
       and.push({
         OR: [
           { gessStand: { eventoId: params.eventoId } },
           { stands: { some: { gessStand: { eventoId: params.eventoId } } } },
+          ...(eventoRef
+            ? [{ auspicios: { some: { flgActivo: true, tipoEvento: eventoRef.tipoEvento, codigoEvento: eventoRef.codigoEvento } } }]
+            : []),
         ],
       });
     }
@@ -467,6 +521,8 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
     }
     if (params.tipo === SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA) {
       and.push({ tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA });
+    } else if (params.tipo === SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA_AUSPICIO) {
+      and.push({ tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO });
     } else if (params.tipo === SOLICITUDES_FILTRO_TIPO.REGULAR) {
       and.push({ tipo: null });
     }
@@ -856,6 +912,27 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
     return created.id;
   }
 
+  async guardarAuspicios(solicitudId: string, auspicios: SolicitudAuspicioInput[]): Promise<void> {
+    if (auspicios.length === 0) return;
+    await prisma.solicitudAuspicio.createMany({
+      data: auspicios.map((a) => ({
+        solicitudId,
+        tipoEvento: a.tipoEvento,
+        codigoEvento: a.codigoEvento,
+        codAuspicio: a.codAuspicio,
+        nombre: a.nombre,
+        tipo: a.tipo,
+        importe: a.importe,
+        moneda: a.moneda,
+        importeContrato: a.importeContrato,
+      })),
+    });
+  }
+
+  listarAuspicios(solicitudId: string): Promise<SolicitudAuspicioEntity[]> {
+    return listarAuspiciosDe(solicitudId);
+  }
+
   /**
    * Contexto de una alerta: evento de la solicitud (via su stand) y empresa del destinatario.
    * Sin solicitud ni empresa devuelve nulls (alertas legacy / de sistema).
@@ -863,13 +940,22 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
   private async contextoAlerta(solicitudId: string | null | undefined, userId: string | null): Promise<{ eventoId: string | null; empresaId: string | null }> {
     const [solicitud, cuenta] = await Promise.all([
       solicitudId
-        ? prisma.solicitud.findUnique({ where: { id: solicitudId }, select: { gessStand: { select: { eventoId: true } }, stands: { take: 1, select: { gessStand: { select: { eventoId: true } } } } } })
+        ? prisma.solicitud.findUnique({ where: { id: solicitudId }, select: { gessStand: { select: { eventoId: true } }, stands: { take: 1, select: { gessStand: { select: { eventoId: true } } } }, auspicios: { where: { flgActivo: true }, take: 1, select: { tipoEvento: true, codigoEvento: true } } } })
         : Promise.resolve(null),
       userId && userId !== ADMIN_USER_ID
         ? prisma.userRole.findFirst({ where: { userId, empresaId: { not: null } }, select: { empresaId: true } })
         : Promise.resolve(null),
     ]);
-    return { eventoId: solicitud?.gessStand?.eventoId ?? solicitud?.stands[0]?.gessStand.eventoId ?? null, empresaId: cuenta?.empresaId ?? null };
+    let eventoId = solicitud?.gessStand?.eventoId ?? solicitud?.stands[0]?.gessStand.eventoId ?? null;
+    const auspicio = solicitud?.auspicios?.[0];
+    if (!eventoId && auspicio) {
+      const evento = await prisma.evento.findFirst({
+        where: { tipoEvento: auspicio.tipoEvento, codigoEvento: auspicio.codigoEvento },
+        select: { id: true },
+      });
+      eventoId = evento?.id ?? null;
+    }
+    return { eventoId, empresaId: cuenta?.empresaId ?? null };
   }
 
   /**
@@ -1478,12 +1564,18 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
       include: {
         gessStand: { select: { eventoId: true, standApiId: true, standCode: true, medidas: true, tipoStand: true, rawData: true } },
         stands: { include: { gessStand: { select: { eventoId: true, standApiId: true, standCode: true, medidas: true, tipoStand: true, rawData: true } } } },
+        auspicios: { where: { flgActivo: true }, take: 1, select: { tipoEvento: true, codigoEvento: true } },
       },
     });
     if (!row) return null;
     const gessStands = row.gessStand ? [row.gessStand] : row.stands.map((s) => s.gessStand).filter((s): s is NonNullable<typeof s> => s !== null);
     const eventoId = gessStands[0]?.eventoId ?? null;
-    const evento = eventoId ? await prisma.evento.findUnique({ where: { id: eventoId }, select: { tipoEvento: true, codigoEvento: true, tipoCambio: true } }) : null;
+    const auspicioRef = row.auspicios[0];
+    const evento = eventoId
+      ? await prisma.evento.findUnique({ where: { id: eventoId }, select: { tipoEvento: true, codigoEvento: true, tipoCambio: true } })
+      : auspicioRef
+        ? await prisma.evento.findFirst({ where: { tipoEvento: auspicioRef.tipoEvento, codigoEvento: auspicioRef.codigoEvento }, select: { tipoEvento: true, codigoEvento: true, tipoCambio: true } })
+        : null;
     return {
       iimpContrato: row.iimpContrato ?? null,
       iimpCuentaCorriente: row.iimpCuentaCorriente ?? null,
@@ -1494,6 +1586,8 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
       codigoEvento: evento?.codigoEvento ?? null,
       tipoCambioEvento: evento?.tipoCambio ?? null,
       stands: gessStands.map((s) => s.standApiId ?? s.standCode).filter(Boolean),
+      tipoSolicitud: row.tipo ?? null,
+      auspicios: row.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO ? await listarAuspiciosDe(solicitudId) : [],
       standsPrecio: gessStands
         .map((s) => ({ codigo: s.standApiId ?? s.standCode, standCode: s.standCode, precioUsd: resolverPrecioStand(s) }))
         .filter((s) => Boolean(s.codigo)),

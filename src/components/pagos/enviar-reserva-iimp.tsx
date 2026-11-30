@@ -11,6 +11,7 @@ import { useConfirm } from "@/hooks/use-confirm";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { MAX_DESCRIPCION_FACTURA, TIPOS_ARCHIVO_IIMP, type TipoArchivoIImp } from "@/lib/shared/constants";
 import { TIPOS_ARCHIVO_LABELS } from "./form-archivo-iimp";
+import { DocumentosCuotaEditor, documentosDeFilas, type CuotaDocumentos, type FilaDocumento } from "@/components/facturacion/documentos-cuota-editor";
 
 interface Props {
   open: boolean;
@@ -28,6 +29,10 @@ interface Props {
   cuotas?: Array<{ id: string; numero: number }>;
   /** Solicitud interna (solo admin al solicitar): permite guardar la solicitud como tarea con fecha y hora. */
   interna?: boolean;
+  /** Stands y auspicios (solo admin al solicitar): cuotas con su monto ya pedido; permite pedir los documentos (facturas) de la cuota en este mismo modal. */
+  cuotasDocumentos?: CuotaDocumentos[];
+  /** Moneda de las cuotas (se muestra en la configuracion de documentos). */
+  moneda?: string;
   /** Se ejecuta tras registrar la solicitud (recarga del listado). */
   onEnviado: () => void;
 }
@@ -165,10 +170,12 @@ function AdjuntoRequisito({
  * los documentos en el mismo modal. La cuota (la de la bandeja) ya viene fijada.
  * Los requisitos son referenciales; las constancias de pago se adjuntan al pagar.
  */
-export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, standCode, modo = "solicitud", admin = false, cuotas = [], interna = false, onEnviado }: Props) {
+export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, standCode, modo = "solicitud", admin = false, cuotas = [], interna = false, cuotasDocumentos = [], moneda = "", onEnviado }: Props) {
   const esCompletar = modo === "completar";
   const esAdminSolicitud = admin && modo === "solicitud";
-  const permiteProgramar = esAdminSolicitud && interna;
+  const conDocumentos = esAdminSolicitud && cuotasDocumentos.length > 0;
+  /* Stands y auspicios no se programan: cada solicitud pide documentos concretos de la cuota. */
+  const permiteProgramar = esAdminSolicitud && interna && !conDocumentos;
   /** Panel "Configurar fecha" abierto y fecha/hora (datetime-local, hora de Peru). */
   const [configurandoFecha, setConfigurandoFecha] = useState(false);
   const [fechaLocal, setFechaLocal] = useState("");
@@ -182,6 +189,9 @@ export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, st
   const [requisitos, setRequisitos] = useState<RequisitosFacturacionDTO>(esCompletar ? REQUISITOS_COMPLETAR : REQUISITOS_INICIALES);
   /** Error de validacion de requisitos (plataforma, otros o documentos faltantes). */
   const [error, setError] = useState<string | null>(null);
+  /** Stands y auspicios: documentos que se piden ahora sobre la cuota de origen y su validacion. */
+  const [filasDoc, setFilasDoc] = useState<FilaDocumento[]>([]);
+  const [errorDoc, setErrorDoc] = useState<string | null>("Cargando…");
 
   const marcar = (campo: keyof RequisitosFacturacionDTO, valor: boolean) => {
     setError(null);
@@ -213,6 +223,8 @@ export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, st
       setCuotaOrigen({ id: cuotaId, numero: cuotaNumero ?? 1 });
       setConfigurandoFecha(false);
       setFechaLocal("");
+      setFilasDoc([]);
+      setErrorDoc("Cargando…");
     }
     onOpenChange(v);
   };
@@ -268,6 +280,10 @@ export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, st
       setError("Especifica el requisito en \"Otros requisitos\".");
       return false;
     }
+    if (conDocumentos && errorDoc) {
+      setError(errorDoc);
+      return false;
+    }
     if (faltantes.length > 0) {
       setError(`Adjunta al menos un documento de: ${faltantes.map((tipo) => TIPOS_ARCHIVO_LABELS[tipo] ?? tipo).join(", ")}.`);
       return false;
@@ -315,10 +331,13 @@ export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, st
         toast.success("Requisitos de facturación actualizados.");
       } else {
         const resultado = admin
-          ? await facturacionService.solicitarFactura(cuotaEfectivaId, datosRequisitos, archivos)
+          ? await facturacionService.solicitarFactura(cuotaEfectivaId, datosRequisitos, archivos, conDocumentos ? documentosDeFilas(filasDoc) : undefined)
           : await pagosService.solicitarFactura(cuotaEfectivaId, archivos, datosRequisitos);
         const doc = resultado.documento;
-        if (admin) {
+        if (admin && resultado.soloRegistrada) {
+          toast.success("Solicitud registrada: la factura de la cuota queda con una línea por concepto.");
+          toast.info("Queda pendiente de envio al SIE (la integracion de auspicios aun no esta habilitada).");
+        } else if (admin) {
           toast.success(
             doc
               ? `Solicitud registrada. Comprobante ${doc.serie}-${doc.numero} emitido.`
@@ -364,8 +383,8 @@ export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, st
             </p>
 
             {esAdminSolicitud && cuotas.length > 0 && (
-              <div className="space-y-1.5 rounded-lg border border-border p-3">
-                <p className="text-xs font-semibold text-foreground">Cuota de origen</p>
+              <div className="space-y-2 rounded-lg border border-border p-4">
+                <p className="text-sm font-semibold text-foreground">Cuota de origen</p>
                 <Select
                   value={String(cuotaOrigen.numero)}
                   onValueChange={(valor) => {
@@ -374,7 +393,7 @@ export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, st
                     if (cuota) setCuotaOrigen({ id: cuota.id, numero: cuota.numero });
                   }}
                 >
-                  <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="h-9 w-full text-sm"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {cuotas.map((cuota) => (
                       <SelectItem key={cuota.id} value={String(cuota.numero)}>
@@ -383,10 +402,21 @@ export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, st
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-[11px] text-muted-foreground">
                   La solicitud se registra una sola vez para todas las cuotas; esta cuota identifica el origen de los requisitos y documentos.
                 </p>
               </div>
+            )}
+
+            {conDocumentos && cuotasDocumentos.find((c) => c.id === cuotaOrigen.id) && (
+              <DocumentosCuotaEditor
+                key={cuotaOrigen.id}
+                cuota={cuotasDocumentos.find((c) => c.id === cuotaOrigen.id) as CuotaDocumentos}
+                moneda={moneda}
+                filas={filasDoc}
+                onFilas={(filas) => { setError(null); setFilasDoc(filas); }}
+                onError={setErrorDoc}
+              />
             )}
 
             <div className="space-y-2 rounded-lg border border-border p-3">
@@ -592,7 +622,7 @@ export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, st
                 <span>Configurar fecha</span>
               </Button>
             )}
-            <Button className="w-full sm:flex-1" disabled={enviando || faltantes.length > 0 || sinRequisitoDeclarado} onClick={() => { void enviar(); }}>
+            <Button className="w-full sm:flex-1" disabled={enviando || faltantes.length > 0 || sinRequisitoDeclarado || (conDocumentos && Boolean(errorDoc))} onClick={() => { void enviar(); }}>
               {enviando ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileText className="mr-1.5 h-4 w-4" />}
               <span>{enviando ? (esCompletar ? "Guardando..." : "Enviando solicitud...") : (esCompletar ? "Guardar requisitos" : esAdminSolicitud ? "Solicitar factura" : "Enviar solicitud de factura")}</span>
             </Button>

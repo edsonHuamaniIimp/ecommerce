@@ -7,13 +7,15 @@ import type { StandEventPublisher } from "@/domain/ports/stand-events";
 import type { IConfiguracionRepository } from "@/domain/ports/configuracion-repository";
 import type { IEventoRepository } from "@/domain/ports/evento-repository";
 import type { ContratoApplicationService } from "@/application/contratos/contrato-service";
-import { ADMIN_USER_ID, API_ERROR_CODES, ESTADOS_EMPRESA, ESTADOS_PAGO_SOLICITUD, ESTADOS_SOLICITUD, ESTADOS_STAND, ESTADOS_STAND_LEGACY, IDIOMA_DEFAULT, MAX_CUOTAS_PERSONALIZADAS, MAX_RESERVA_ADMIN_STANDS, MODOS_PAGO, MONEDAS, PERMISSIONS, ROLES_REVISION_ASOCIADO, TIPOS_COMPROBANTE, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, TIPOS_SOLICITUD, type TipoDescuento, type TipoDescuentoGlobal } from "@/lib/shared/constants";
+import { ADMIN_USER_ID, API_ERROR_CODES, ESTADOS_EMPRESA, ESTADOS_PAGO_SOLICITUD, ESTADOS_SOLICITUD, ESTADOS_STAND, ESTADOS_STAND_LEGACY, IDIOMA_DEFAULT, MAX_AUSPICIOS_SOLICITUD, MAX_CUOTAS_PERSONALIZADAS, MAX_RESERVA_ADMIN_STANDS, MODOS_PAGO, MONEDAS, PERMISSIONS, ROLES_REVISION_ASOCIADO, TIPOS_COMPROBANTE, TIPOS_CONTRATO, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, TIPOS_SOLICITUD, type TipoDescuento, type TipoDescuentoGlobal } from "@/lib/shared/constants";
 import { areasRevisionLocal } from "@/lib/shared/utils/revision-areas";
 import { isSgcEnabled } from "@/lib/server/sgc-config";
 import { esEmpresaDuenaPreReserva } from "@/lib/shared/utils/estado-stand";
 import type { EmpresaViewer } from "@/lib/shared/utils/estado-stand";
 import { aplicarDescuentoMonto, aplicarDescuentoNeto, calcularImportes, descuentoMontoValido, descuentoPorcentajeValido, redondear2 } from "@/lib/shared/utils/importes";
-import { convertirNeto, esMonedaContrato, tipoCambioValido, type MonedaContrato } from "@/lib/shared/utils/moneda";
+import { convertirImporteEntreMonedas, convertirNeto, esMonedaContrato, tipoCambioValido, type MonedaContrato } from "@/lib/shared/utils/moneda";
+import { esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
+import type { SolicitudAuspicioInput } from "@/domain/models/solicitud-auspicio";
 import { configCuotasValida, cuotasCoincidenConfig, fechasCuotasEstructuralmenteValidas, modalidadDeCuotas, porcentajesValidos, planCuotasConFechas } from "@/lib/shared/utils/cuotas";
 import { esStandComercialReservable, resolverPrecioStand } from "@/lib/shared/utils/precio-stand";
 import { validarEmpresaReservaAdministrativa } from "@/lib/shared/utils/reserva-admin-readiness";
@@ -25,6 +27,17 @@ import { permiteCorreosSolicitud } from "@/lib/shared/utils/correos-solicitud";
 import { resolverIdiomaDestinatario } from "@/application/idioma/resolver-idioma";
 import { ALERTA_CLAVES } from "@/lib/shared/alert-templates";
 import { DomainError } from "@/lib/server/router";
+
+/** Auspicio elegido del catalogo de KBServicios, con el importe pactado (neto, en `moneda`). */
+export interface AuspicioAdminInput {
+  tipoEvento: number;
+  codigoEvento: number;
+  codAuspicio: number;
+  nombre: string;
+  tipo: string;
+  importe: number;
+  moneda: MonedaContrato;
+}
 
 const BLOQUEADOS: string[] = [ESTADOS_STAND.EN_EVALUACION, ESTADOS_STAND.RESERVADO, ESTADOS_STAND_LEGACY.RESERVADO, ESTADOS_STAND_LEGACY.EN_EVALUACION];
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "ext_analistaprogramador3@iimp.org.pe";
@@ -148,6 +161,10 @@ export class ReservaApplicationService {
     eventoId: string;
     empresaRuc: string;
     standIds: string[];
+    /** Tipo de solicitud; por defecto `reserva_empresa`. Con auspicios: `reserva_empresa_auspicio`. */
+    tipo?: string;
+    /** Auspicios del catalogo externo; solo con `reserva_empresa_auspicio`. */
+    auspicios?: AuspicioAdminInput[];
     moneda?: string;
     /** Comprobante elegido para la solicitud; si falta se usa el de la empresa. */
     tipoComprobante?: string;
@@ -176,6 +193,17 @@ export class ReservaApplicationService {
       );
     }
 
+    const tipoSolicitud = input.tipo ?? TIPOS_SOLICITUD.RESERVA_EMPRESA;
+    const conAuspicios = esSolicitudConAuspicios(tipoSolicitud);
+    const auspicios = input.auspicios ?? [];
+    await this.validarAuspiciosAdministrativos({
+      conAuspicios,
+      auspicios,
+      standIds: input.standIds,
+      hayDescuentosPorStand: (input.descuentosPorStand ?? []).length > 0,
+      eventoId: input.eventoId,
+    });
+
     const empresa = await this.empresaRepo.findByRuc(input.empresaRuc.trim());
     if (!empresa) {
       throw new DomainError("Empresa no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
@@ -188,7 +216,13 @@ export class ReservaApplicationService {
     if (input.tipoContrato !== undefined && !esTipoContrato(input.tipoContrato)) {
       throw new DomainError("La plantilla de contrato no es valida.", API_ERROR_CODES.VALIDATION, 400);
     }
-    const tipoContratoElegido = resolverTipoContrato(input.tipoContrato, TIPOS_SOLICITUD.RESERVA_EMPRESA);
+    /* El tipo con auspicios tiene su propio contrato (derivado del tipo, no elegible); el resto conserva el flujo previo. */
+    if (!conAuspicios && input.tipoContrato === TIPOS_CONTRATO.OPERADOR_AUSPICIOS) {
+      throw new DomainError("La plantilla de contrato no es valida.", API_ERROR_CODES.VALIDATION, 400);
+    }
+    const tipoContratoElegido = conAuspicios
+      ? TIPOS_CONTRATO.OPERADOR_AUSPICIOS
+      : resolverTipoContrato(input.tipoContrato, TIPOS_SOLICITUD.RESERVA_EMPRESA);
     const descuentoPorcentaje = input.descuentoPorcentaje ?? 0;
     const descuentoMonto = input.descuentoMonto ?? 0;
     const descuentosPorStand = input.descuentosPorStand ?? [];
@@ -223,6 +257,18 @@ export class ReservaApplicationService {
         API_ERROR_CODES.VALIDATION,
         400,
       );
+    }
+    /* Stands y auspicios: el documento de la empresa impone el comprobante (RUC -> factura; ID extranjero -> boleta). */
+    if (conAuspicios) {
+      const obligado = empresa.tipoDocumento === TIPOS_DOCUMENTO_EMPRESA.RUC ? TIPOS_COMPROBANTE.FACTURA
+        : empresa.tipoDocumento === TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO ? TIPOS_COMPROBANTE.BOLETA : null;
+      if (obligado && tipoComprobante !== obligado) {
+        throw new DomainError(
+          obligado === TIPOS_COMPROBANTE.FACTURA ? "Una empresa con RUC se factura con factura." : "Una empresa extranjera se factura con boleta.",
+          API_ERROR_CODES.VALIDATION,
+          400,
+        );
+      }
     }
     const readiness = validarEmpresaReservaAdministrativa(empresa, tipoComprobante, input.moneda ?? "");
     if (!readiness.ok) {
@@ -272,8 +318,9 @@ export class ReservaApplicationService {
       descuentoPorcentaje,
       descuentoMonto,
       descuentosPorStand,
-      tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA,
+      tipo: tipoSolicitud,
       tipoContrato: tipoContratoElegido,
+      auspicios,
       omitirRevisiones: true,
       requerirStandComercial: true,
       permitirPreReservaAjena: true,
@@ -286,8 +333,8 @@ export class ReservaApplicationService {
 
     /*
      * La reserva administrativa no pasa por revision del Asociado: se genera el
-     * contrato de inmediato y se habilita la firma. El paso a Pendiente Pago
-     * ocurre recien cuando el cliente firma el contrato.
+     * contrato de inmediato (con la plantilla propia de su tipo) y se habilita la
+     * firma. El paso a Pendiente Pago ocurre recien cuando el cliente firma.
      */
     await this.contratoService.generar({
       solicitudId: result.solicitudId,
@@ -325,7 +372,55 @@ export class ReservaApplicationService {
     };
   }
 
+  /**
+   * Reserva administrativa de stands y/o auspicios (tipo `reserva_empresa_auspicio`).
+   * Los auspicios se consumen del catalogo externo; aqui solo se guarda su referencia.
+   */
+  async crearAdministrativaConAuspicios(
+    input: Omit<Parameters<ReservaApplicationService["crearAdministrativa"]>[0], "tipo">,
+  ): ReturnType<ReservaApplicationService["crearAdministrativa"]> {
+    return this.crearAdministrativa({ ...input, tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO });
+  }
+
+  /** Reglas de la solicitud con auspicios: solo en su tipo, sin duplicados, importes validos y evento coherente. */
+  private async validarAuspiciosAdministrativos(params: {
+    conAuspicios: boolean;
+    auspicios: AuspicioAdminInput[];
+    standIds: string[];
+    hayDescuentosPorStand: boolean;
+    eventoId: string;
+  }): Promise<void> {
+    const { conAuspicios, auspicios, standIds, hayDescuentosPorStand, eventoId } = params;
+    const invalido = (message: string) => new DomainError(message, API_ERROR_CODES.VALIDATION, 400);
+    if (!conAuspicios && auspicios.length > 0) {
+      throw invalido("Los auspicios solo se registran en una solicitud de stands y auspicios.");
+    }
+    if (conAuspicios && standIds.length === 0 && auspicios.length === 0) {
+      throw invalido("Selecciona al menos un stand o un auspicio.");
+    }
+    if (auspicios.length > MAX_AUSPICIOS_SOLICITUD) {
+      throw invalido(`Maximo ${MAX_AUSPICIOS_SOLICITUD} auspicios por solicitud.`);
+    }
+    if (new Set(auspicios.map((a) => a.codAuspicio)).size !== auspicios.length) {
+      throw invalido("Hay auspicios repetidos en la solicitud.");
+    }
+    if (auspicios.some((a) => !esMonedaContrato(a.moneda) || !Number.isFinite(a.importe) || a.importe <= 0)) {
+      throw invalido("Cada auspicio debe tener un importe mayor a cero y una moneda valida.");
+    }
+    if (standIds.length === 0 && hayDescuentosPorStand) {
+      throw invalido("No hay stands a los que aplicar descuentos por stand.");
+    }
+    if (auspicios.length > 0 && this.eventoRepo) {
+      const evento = await this.eventoRepo.findById(eventoId).catch(() => null);
+      if (evento && auspicios.some((a) => a.tipoEvento !== evento.tipoEvento || a.codigoEvento !== evento.codigoEvento)) {
+        throw invalido("Hay auspicios que no pertenecen al evento de la solicitud.");
+      }
+    }
+  }
+
   async crear(request: {
+    /** Auspicios (solo solicitud administrativa con auspicios); su neto se suma al plan de cuotas. */
+    auspicios?: AuspicioAdminInput[];
     standIds: string[];
     documentos?: string[];
     /** Cronograma elegido en el wizard: snapshot para el contrato final. */
@@ -473,6 +568,37 @@ export class ReservaApplicationService {
       tipoCambio = tcEvento;
     }
 
+    /* Auspicios: se convierten a la moneda de la solicitud antes de mutar nada. */
+    const auspiciosSolicitados = request.auspicios ?? [];
+    let auspiciosPersistir: SolicitudAuspicioInput[] = [];
+    if (auspiciosSolicitados.length > 0) {
+      let tcConversion: number | null = moneda === MONEDAS.PEN ? tipoCambio : null;
+      if (tcConversion === null && auspiciosSolicitados.some((a) => a.moneda !== moneda)) {
+        const evento = eventoComun && this.eventoRepo
+          ? await this.eventoRepo.findById(eventoComun).catch(() => null)
+          : null;
+        tcConversion = tipoCambioValido(evento?.tipoCambio) ? evento.tipoCambio : null;
+        if (tcConversion === null) {
+          return {
+            ok: false,
+            message: "El evento no tiene un tipo de cambio configurado para convertir los auspicios.",
+            conflicted: standCodes,
+          };
+        }
+      }
+      auspiciosPersistir = auspiciosSolicitados.map((a) => ({
+        tipoEvento: a.tipoEvento,
+        codigoEvento: a.codigoEvento,
+        codAuspicio: a.codAuspicio,
+        nombre: a.nombre,
+        tipo: a.tipo,
+        importe: a.importe,
+        moneda: a.moneda,
+        importeContrato: convertirImporteEntreMonedas(a.importe, a.moneda, moneda, tcConversion),
+      }));
+    }
+    const netoAuspicios = redondear2(auspiciosPersistir.reduce((total, a) => total + a.importeContrato, 0));
+
     // Fase 2: aplicar los cambios solo si todo paso la validacion.
     if (request.holdId) {
       const holdValido = request.userSub
@@ -499,7 +625,7 @@ export class ReservaApplicationService {
       createdStandIds.push(dbId);
     }
 
-    if (eventoComun && this.standEvents) {
+    if (eventoComun && this.standEvents && createdStandIds.length > 0) {
       await this.standEvents.standReservado({
         eventoId: eventoComun,
         standIds: createdStandIds,
@@ -534,6 +660,7 @@ export class ReservaApplicationService {
           request.tipo,
           request.tipoContrato ?? null,
         );
+        if (auspiciosPersistir.length > 0) await this.solicitudesRepo.guardarAuspicios(solicitudId, auspiciosPersistir);
         if (!request.omitirRevisiones) {
           for (const area of areasRevisionLocal([], { sgcEnabled: isSgcEnabled() })) {
             await this.solicitudesRepo.crearRevisionInicial(solicitudId, area);
@@ -543,7 +670,7 @@ export class ReservaApplicationService {
         /* Snapshot del cronograma elegido: el contrato se genera al final. */
         if (request.cuotas && request.cuotas.length > 0) {
           const netoUsd = validos.reduce((total, stand) => total + stand.precio, 0);
-          const netoLista = convertirNeto(netoUsd, moneda, tipoCambio);
+          const netoLista = redondear2(convertirNeto(netoUsd, moneda, tipoCambio) + netoAuspicios);
           const descuentoPorcentaje = request.descuentoPorcentaje ?? 0;
           const descuentoMontoSolicitado = request.descuentoMonto ?? 0;
           if (descuentoPorcentaje > 0 && descuentoMontoSolicitado > 0) {
@@ -620,7 +747,8 @@ export class ReservaApplicationService {
                 neto: netoStand,
               };
             });
-            neto = redondear2(descuentosDetalle.reduce((total, item) => total + item.neto, 0));
+            /* El descuento por stand no alcanza a los auspicios: entran a precio pactado. */
+            neto = redondear2(descuentosDetalle.reduce((total, item) => total + item.neto, 0) + netoAuspicios);
             descuentoTipoSnapshot = TIPOS_DESCUENTO.POR_STAND;
             descuentoValorSnapshot = 0;
           } else {
@@ -745,6 +873,10 @@ export class ReservaApplicationService {
       }
     }
 
-    return { ok: true, message: `${standCodes.length} stand(s) reservados`, solicitudId };
+    const detalleMensaje = [
+      standCodes.length > 0 ? `${standCodes.length} stand(s) reservados` : null,
+      auspiciosPersistir.length > 0 ? `${auspiciosPersistir.length} auspicio(s) registrados` : null,
+    ].filter(Boolean).join(" y ");
+    return { ok: true, message: detalleMensaje || "Solicitud creada", solicitudId };
   }
 }

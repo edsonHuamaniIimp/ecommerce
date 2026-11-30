@@ -1,8 +1,9 @@
 ﻿import type { ISolicitudesRepository, SolicitudesListParams, SolicitudesPaginatedResult } from "@/domain/ports/solicitudes-repository";
+import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
 import type { SolicitudRow, RevisionEntity } from "@/domain/models/entities";
 import { createHash } from "node:crypto";
 import type { StorageAdapter } from "@/lib/server/storage";
-import { REVISION_AREAS, RESULTADOS_APROBACION, ROLES, ROLES_REVISION_ASOCIADO, PERMISSIONS, API_ERROR_CODES, REVISION_AREA_NEXT_ROLE, SGC_TRIGGER_REVISION_AREA, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ALERTA_TIPOS, ANEXOS_REQUERIDOS, ESTADOS_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD, MONEDAS, SGC_INTENTO_ORIGENES, SGC_LIFECYCLE_STATUSES, SGC_SYNC_ON_READ_TTL_MS, CONTRATO_FIRMADO_EXTENSIONES, ORIGENES_DOCUMENTO, extensionesPermitidasAnexo, type TipoDocumentoSolicitud } from "@/lib/shared/constants";
+import { REVISION_AREAS, RESULTADOS_APROBACION, ROLES, ROLES_REVISION_ASOCIADO, PERMISSIONS, API_ERROR_CODES, REVISION_AREA_NEXT_ROLE, SGC_TRIGGER_REVISION_AREA, TIPOS_DOCUMENTO_SOLICITUD, ALERTA_TIPOS, ANEXOS_REQUERIDOS, ESTADOS_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD, MONEDAS, SGC_INTENTO_ORIGENES, SGC_LIFECYCLE_STATUSES, SGC_SYNC_ON_READ_TTL_MS, CONTRATO_FIRMADO_EXTENSIONES, ORIGENES_DOCUMENTO, extensionesPermitidasAnexo, type TipoDocumentoSolicitud } from "@/lib/shared/constants";
 import { getAppUrl } from "@/lib/server/app-url";
 import { DomainError } from "@/lib/server/router";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
@@ -284,7 +285,7 @@ export class SolicitudesApplicationService {
         409,
       );
     }
-    const esReservaEmpresa = detalleActual?.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA;
+    const esReservaEmpresa = esSolicitudAdministrativa(detalleActual?.tipo);
     const firmaSubidaAsociado = detalleActual
       ? contratoFirmadoSubidoPorAsociado(detalleActual)
       : false;
@@ -899,7 +900,7 @@ export class SolicitudesApplicationService {
         );
       }
       if (!detalle) throw new DomainError("Solicitud no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
-      if (detalle.tipo !== TIPOS_SOLICITUD.RESERVA_EMPRESA) {
+      if (!esSolicitudAdministrativa(detalle.tipo)) {
         throw new DomainError(
           "La carga del contrato firmado por el Asociado solo aplica a reservas administrativas",
           API_ERROR_CODES.CONFLICT,
@@ -951,7 +952,7 @@ export class SolicitudesApplicationService {
         throw new DomainError("La correccion del Asociado solo admite el contrato", API_ERROR_CODES.VALIDATION, 400);
       }
       if (!detalle) throw new DomainError("Solicitud no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
-      if (detalle.tipo !== TIPOS_SOLICITUD.RESERVA_EMPRESA) {
+      if (!esSolicitudAdministrativa(detalle.tipo)) {
         throw new DomainError(
           "La correccion del Asociado solo aplica a reservas administrativas",
           API_ERROR_CODES.CONFLICT,
@@ -997,7 +998,7 @@ export class SolicitudesApplicationService {
         );
       }
       if (!detalle) throw new DomainError("Solicitud no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
-      if (detalle.tipo !== TIPOS_SOLICITUD.RESERVA_EMPRESA) {
+      if (!esSolicitudAdministrativa(detalle.tipo)) {
         throw new DomainError(
           "La carga de anexos del Asociado solo aplica a reservas administrativas",
           API_ERROR_CODES.CONFLICT,
@@ -1170,7 +1171,7 @@ export class SolicitudesApplicationService {
     if (tipoValido === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO) {
       const detalle = await this.repo.detalle(params.solicitudId);
       if (
-        detalle?.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA &&
+        detalle && esSolicitudAdministrativa(detalle.tipo) &&
         (detalle.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE ||
           detalle.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE_PAGO)
       ) {

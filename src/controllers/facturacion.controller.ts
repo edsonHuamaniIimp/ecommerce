@@ -1,11 +1,13 @@
+import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
 import { NextResponse } from "next/server";
+import type { z } from "zod";
 import { success, error } from "@/lib/server/api-response";
-import { API_ERROR_CODES, TIPOS_SOLICITUD, VISTAS_FACTURACION, type VistaFacturacion } from "@/lib/shared/constants";
+import { API_ERROR_CODES, VISTAS_FACTURACION, type VistaFacturacion } from "@/lib/shared/constants";
 import { getSession } from "@/lib/server/auth";
 import { services } from "@/lib/server/services";
 import { facturacionRepo } from "@/infrastructure/persistence/facturacion-repository";
 import { FacturacionEstadisticasApplicationService } from "@/application/facturacion/facturacion-estadisticas";
-import { adjuntarComprobanteFiscalSchema, enviarRecordatoriosSchema } from "@/validators/facturacion.validator";
+import { adjuntarComprobanteFiscalSchema, documentosCuotaSchema, enviarRecordatoriosSchema } from "@/validators/facturacion.validator";
 import type { RequisitosFacturacionInput } from "@/application/facturacion-iimp/solicitar-factura-service";
 import type { ReservaIimpArchivoInput } from "@/domain/ports/reserva-iimp-client";
 import type { AdjuntarComprobanteFiscalRequestDTO, EnviarRecordatoriosRequestDTO } from "@/types/dto/facturacion";
@@ -40,7 +42,7 @@ export const facturacionController = {
     const resultado = await service.listar({ page, perPage, eventoId, estado, search, tipo, requerimiento, vista });
     /* Solicitudes internas: adjunta la solicitud de factura programada vigente (si existe). */
     const programadas = await services.facturacionProgramada.vigentes(
-      resultado.data.filter((r) => r.tipoSolicitud === TIPOS_SOLICITUD.RESERVA_EMPRESA).map((r) => r.solicitudId),
+      resultado.data.filter((r) => esSolicitudAdministrativa(r.tipoSolicitud)).map((r) => r.solicitudId),
     );
     const data = resultado.data.map((r) => {
       const p = programadas.find((x) => x.solicitudId === r.solicitudId);
@@ -100,14 +102,22 @@ export const facturacionController = {
     const session = await getSession();
     if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
     service.autorizarSolicitudFactura(session.permissions);
-    const { cuotaId, archivos, requisitos } = (await request.json()) as {
+    const { cuotaId, archivos, requisitos, documentos } = (await request.json()) as {
       cuotaId: string;
       archivos?: unknown;
       requisitos?: RequisitosFacturacionInput | null;
+      /** Stands y auspicios: lineas de la factura de la cuota, una por concepto (suman el monto de la cuota). */
+      documentos?: unknown;
     };
     if (!cuotaId) return error(API_ERROR_CODES.VALIDATION, "cuotaId requerido", 400);
     const lista = Array.isArray(archivos) ? (archivos as ReservaIimpArchivoInput[]) : [];
-    return success(await services.solicitarFactura.solicitarComoStaff(cuotaId, lista, requisitos ?? null, { registradoPor: session.email }));
+    let docs: z.infer<typeof documentosCuotaSchema> | null = null;
+    if (documentos !== undefined && documentos !== null) {
+      const parsed = documentosCuotaSchema.safeParse(documentos);
+      if (!parsed.success) return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
+      docs = parsed.data;
+    }
+    return success(await services.solicitarFactura.solicitarComoStaff(cuotaId, lista, requisitos ?? null, { registradoPor: session.email }, docs));
   },
 
   /** Programa la solicitud de factura (solicitudes internas): se guarda como tarea y la ejecuta el cron. */
@@ -181,6 +191,16 @@ export const facturacionController = {
     if (!facturacionId || !monto) return error(API_ERROR_CODES.VALIDATION, "facturacionId y monto requeridos", 400);
     await service.agregarCuota(facturacionId, monto, fechaVencimiento ?? null, session.email);
     return success({ ok: true });
+  },
+
+  /** Factura de una cuota: lo ya solicitado y el reparto por defecto por concepto (GET ?cuotaId=). */
+  async divisionesCuota(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    service.autorizarGestion(session.permissions);
+    const cuotaId = new URL(request.url).searchParams.get("cuotaId");
+    if (!cuotaId) return error(API_ERROR_CODES.VALIDATION, "cuotaId requerido", 400);
+    return success(await service.facturaCuota(cuotaId));
   },
 
   async pagarCuota(request: Request): Promise<NextResponse> {

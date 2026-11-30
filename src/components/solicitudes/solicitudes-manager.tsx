@@ -1,5 +1,6 @@
 "use client";
 
+import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
 import Image from "next/image";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -46,11 +47,11 @@ function estaRechazada(row: SolicitudRow) { return row.estadoSolicitud === ESTAD
 function puedeRevisar(row: SolicitudRow) {
   /* La reserva administrativa conserva el acceso a revisión/subsanación aunque
    * su estado de pago sea pendiente_pago. */
-  return row.estadoSolicitud !== ESTADOS_SOLICITUD.PENDIENTE_PAGO || row.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA;
+  return row.estadoSolicitud !== ESTADOS_SOLICITUD.PENDIENTE_PAGO || esSolicitudAdministrativa(row.tipo);
 }
 /** Edicion del plan: solo reservas administrativas, sin cobranza y sin contrato firmado. */
 function puedeEditarPlan(row: SolicitudRow) {
-  return row.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA &&
+  return esSolicitudAdministrativa(row.tipo) &&
     !row.tieneFacturacion &&
     row.estadoSolicitud !== ESTADOS_SOLICITUD.PENDIENTE_PAGO &&
     row.estadoSolicitud !== ESTADOS_SOLICITUD.PAGADO &&
@@ -874,7 +875,7 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
                   </TableHeader>
                   <TableBody>
                     {rows.map((row) => {
-                      const esPabellonInternacional = row.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA;
+                      const esPabellonInternacional = esSolicitudAdministrativa(row.tipo);
                       const estatusPendientePagoDuplicado =
                         row.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE_PAGO &&
                         row.estadoPago === ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO;
@@ -973,7 +974,7 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
                                   {row.estadoPago === ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO && (
                                     <Badge
                                       className={`text-[10px] pointer-events-none ${BADGE_STYLES.INDIGO}`}
-                                      title={row.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA ? "Pabellón Internacional" : undefined}
+                                      title={esSolicitudAdministrativa(row.tipo) ? (row.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA ? "Pabellón Internacional" : "Stands y auspicios") : undefined}
                                     >
                                       <Clock className="mr-0.5 h-2.5 w-2.5" />
                                       {ESTADOS_PAGO_SOLICITUD_LABELS[ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO]}
@@ -1039,7 +1040,7 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
                                   <TooltipContent side="top"><span>Revisar</span></TooltipContent>
                                 </Tooltip>
                               )}
-                              {row.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA &&
+                              {esSolicitudAdministrativa(row.tipo) &&
                                 (row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.OBSERVED ||
                                   row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED) && (
                                 <Tooltip>
@@ -1351,7 +1352,7 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
           {/* Footer */}
           {hasViewPerm &&
             detailRow &&
-            (!estaPendientePago(detailRow) || detailRow.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA) &&
+            (!estaPendientePago(detailRow) || esSolicitudAdministrativa(detailRow.tipo)) &&
             (!detailRow.ddEstado?.requiereDeclaracionVigencia ||
               userPermissions.includes(PERMISSIONS.ADMIN_FULL)) && (
             <div className="shrink-0 border-t border-border px-5 py-3 flex justify-end">

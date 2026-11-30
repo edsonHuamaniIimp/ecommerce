@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_RESERVA_ADMIN_STANDS, MONEDAS, TIPOS_COMPROBANTE, TIPOS_CONTRATO_VALORES, TIPOS_DESCUENTO, DESCUENTO_PORCENTAJE_MAX, DESCUENTO_PORCENTAJE_MIN } from "@/lib/shared/constants";
+import { AUSPICIO_IMPORTE_MAX, MAX_AUSPICIOS_SOLICITUD, MAX_RESERVA_ADMIN_STANDS, MONEDAS, TIPOS_COMPROBANTE, TIPOS_CONTRATO_VALORES, TIPOS_DESCUENTO, DESCUENTO_PORCENTAJE_MAX, DESCUENTO_PORCENTAJE_MIN } from "@/lib/shared/constants";
 
 export const reservaRequestSchema = z.object({
   standIds: z.array(z.string()).min(1),
@@ -48,3 +48,27 @@ export const reservaAdminSchema = z.object({
 });
 
 export type ReservaAdminInput = z.infer<typeof reservaAdminSchema>;
+
+/** Auspicio elegido del catalogo de KBServicios, con el importe neto pactado. */
+export const auspicioSolicitudSchema = z.object({
+  tipoEvento: z.number().int().positive(),
+  codigoEvento: z.number().int().positive(),
+  codAuspicio: z.number().int().positive(),
+  nombre: z.string().trim().min(1).max(200),
+  tipo: z.string().trim().max(100).default(""),
+  importe: z.number().positive().max(AUSPICIO_IMPORTE_MAX),
+  moneda: z.enum([MONEDAS.USD, MONEDAS.PEN]),
+});
+
+/** Reserva administrativa de stands y/o auspicios (`reserva_empresa_auspicio`). */
+export const reservaAdminAuspicioSchema = reservaAdminSchema
+  .extend({
+    standIds: z.array(z.string()).max(MAX_RESERVA_ADMIN_STANDS).default([]),
+    auspicios: z.array(auspicioSolicitudSchema).max(MAX_AUSPICIOS_SOLICITUD).default([]),
+  })
+  .refine((v) => v.standIds.length > 0 || v.auspicios.length > 0, {
+    message: "Selecciona al menos un stand o un auspicio.",
+    path: ["standIds"],
+  });
+
+export type ReservaAdminAuspicioInput = z.infer<typeof reservaAdminAuspicioSchema>;

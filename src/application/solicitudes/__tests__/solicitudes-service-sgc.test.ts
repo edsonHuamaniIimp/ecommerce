@@ -82,6 +82,8 @@ function repoMock(area: string, estado: string): ISolicitudesRepository {
     findSolicitudIdPorContrato: vi.fn(),
     listarIdsPorEmpresa: vi.fn().mockResolvedValue([]),
     actualizarRequisitosFacturacion: vi.fn(),
+    guardarAuspicios: vi.fn(),
+    listarAuspicios: vi.fn(),
   };
 }
 

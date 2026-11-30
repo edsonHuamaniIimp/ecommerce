@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PlanoDinamico } from "@/components/plano/plano-dinamico";
 import { MacroMapaView } from "@/components/plano/macro-mapa-view";
+import { MapaBloqueoGate } from "@/components/plano/mapa-bloqueo-gate";
 import { ModalInformativoEvento } from "@/components/plano/modal-informativo-evento";
 import { MapaSkeleton } from "@/components/shared/mapa-skeleton";
 import { Card, CardContent, Button } from "@nrivera-iimp/ui-kit-iimp";
@@ -187,8 +188,10 @@ function MapaDinamicoPageContent() {
 
 export default function MapaDinamicoPage() {
   return (
-    <Suspense fallback={null}>
-      <MapaDinamicoPageContent />
-    </Suspense>
+    <MapaBloqueoGate>
+      <Suspense fallback={null}>
+        <MapaDinamicoPageContent />
+      </Suspense>
+    </MapaBloqueoGate>
   );
 }

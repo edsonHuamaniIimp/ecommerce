@@ -26,7 +26,7 @@ import type { PlanoItem } from "@/lib/shared/planos/registry";
 import type { StorageAdapter } from "@/lib/server/storage";
 import { DomainError } from "@/lib/server/router";
 import { API_ERROR_CODES, CUOTA_MONTO_MINIMO, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD, IDIOMAS, MAX_CUOTAS_PAGO, MAX_CUOTAS_PERSONALIZADAS, MODOS_PAGO, ORIGENES_DOCUMENTO, PERMISSIONS, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_PERSONA, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_CONTRATO, TIPOS_DOCUMENTO_SOLICITUD, type Idioma, type TipoContrato, type TipoDescuentoGlobal } from "@/lib/shared/constants";
-import { resolverTipoContrato } from "@/lib/shared/utils/tipo-contrato";
+import { esContratoOperador, resolverTipoContrato } from "@/lib/shared/utils/tipo-contrato";
 import { ALERTA_CLAVES } from "@/lib/shared/alert-templates";
 import { resolverIdiomaDestinatario } from "@/application/idioma/resolver-idioma";
 import { aplicarDescuentoMonto, aplicarDescuentoNeto, calcularImportes, descuentoMontoValido, descuentoPorcentajeValido, redondear2 } from "@/lib/shared/utils/importes";
@@ -84,12 +84,32 @@ interface TablaEconomicaFila {
   final: string;
 }
 
+/** Neto, IGV y total (en centavos) de un componente del contrato (auspicio o exhibicion). */
+interface ComponenteEconomico {
+  netoCents: number;
+  igvCents: number;
+  totalCents: number;
+}
+
 interface TablaEconomicaData {
   filas: TablaEconomicaFila[];
   total_precio: string;
   total_descuento: string;
   total_neto: string;
   total_final: string;
+  /** Desglose por componente: lo consume el Anexo 3 del contrato de stands y auspicios. */
+  componentes: { auspicio: ComponenteEconomico; exhibicion: ComponenteEconomico };
+}
+
+/** Reparte un importe (centavos) segun los porcentajes del plan; la ultima cuota absorbe el redondeo. */
+function repartirPorPorcentajes(totalCents: number, porcentajes: number[]): number[] {
+  let acumulado = 0;
+  return porcentajes.map((porcentaje, indice) => {
+    const esUltima = indice === porcentajes.length - 1;
+    const cuota = esUltima ? totalCents - acumulado : Math.round((totalCents * porcentaje) / 100);
+    acumulado += cuota;
+    return cuota;
+  });
 }
 
 /** Plantillas DOCX etiquetadas por idioma (F3: contrato en el idioma del cliente). */
@@ -104,10 +124,17 @@ export const PLANTILLAS_CONTRATO_RESERVA_EMPRESA: Record<Idioma, string[]> = {
   [IDIOMAS.EN]: ["plantillas", "contrato-p38-operador-tags.docx"],
 };
 
+/** Plantilla del contrato de Auspicio-Exhibicion (Word oficial etiquetado: anexos 1 a 3 se rellenan con los datos de la solicitud). */
+export const PLANTILLAS_CONTRATO_AUSPICIOS: Record<Idioma, string[]> = {
+  [IDIOMAS.ES]: ["plantillas", "contrato-p38-operador-auspicios-tags.docx"],
+  [IDIOMAS.EN]: ["plantillas", "contrato-p38-operador-auspicios-tags.docx"],
+};
+
 /** Plantilla DOCX por tipo de contrato (`solicitud.tipo_contrato`). */
 export const PLANTILLAS_POR_TIPO_CONTRATO: Record<TipoContrato, Record<Idioma, string[]>> = {
   [TIPOS_CONTRATO.ESTANDAR]: PLANTILLAS_CONTRATO,
   [TIPOS_CONTRATO.OPERADOR_INTERNACIONAL]: PLANTILLAS_CONTRATO_RESERVA_EMPRESA,
+  [TIPOS_CONTRATO.OPERADOR_AUSPICIOS]: PLANTILLAS_CONTRATO_AUSPICIOS,
 };
 
 /**
@@ -344,7 +371,12 @@ export class ContratoApplicationService {
     if (moneda === MONEDAS_CONTRATO.PEN && !tipoCambioValido(tipoCambio)) {
       throw new DomainError("La solicitud no tiene un tipo de cambio valido para soles.", API_ERROR_CODES.CONFLICT, 409);
     }
-    const netoLista = convertirNeto(detalle.precio ?? 0, moneda, tipoCambio);
+    /* Auspicios (ya convertidos a la moneda de la solicitud al crearla) suman al neto de lista. */
+    const auspiciosContrato = detalle.auspicios ?? [];
+    const netoLista = redondear2(
+      convertirNeto(detalle.precio ?? 0, moneda, tipoCambio) +
+        auspiciosContrato.reduce((suma, a) => suma + a.importeContrato, 0),
+    );
     const planPersistido = detalle.planCuotas;
     let descuentoTipo = input.descuentoTipo ?? planPersistido?.descuentoTipo ?? TIPOS_DESCUENTO.PORCENTAJE;
     let descuentoValor = input.descuentoValor ?? planPersistido?.descuentoValor ?? planPersistido?.descuentoPorcentaje ?? 0;
@@ -358,6 +390,9 @@ export class ContratoApplicationService {
       }
       if (input.descuentoTipo !== undefined || input.descuentoValor !== undefined) {
         throw new DomainError("No se puede combinar descuento global con descuento por stand.", API_ERROR_CODES.VALIDATION, 400);
+      }
+      if (auspiciosContrato.length > 0) {
+        throw new DomainError("Las solicitudes con auspicios solo admiten descuento global.", API_ERROR_CODES.VALIDATION, 400);
       }
       const stands = detalle.standsDetalle ?? [];
       if (stands.length === 0 || stands.length !== input.descuentosPorStand.length) {
@@ -443,9 +478,10 @@ export class ContratoApplicationService {
       : planPersistido;
     /* Plantilla persistida en la solicitud: toda (re)generacion la respeta. */
     const tipoContrato = resolverTipoContrato(detalle.tipoContrato, detalle.tipo);
-    const tablaEconomica = tipoContrato === TIPOS_CONTRATO.OPERADOR_INTERNACIONAL
+    const tablaEconomica = esContratoOperador(tipoContrato)
       ? this.construirTablaEconomica({
           stands: detalle.standsDetalle,
+          auspicios: auspiciosContrato,
           plan: planParaTabla,
           moneda,
           tipoCambio,
@@ -491,6 +527,7 @@ export class ContratoApplicationService {
       contrato: input.contrato ?? contratoSnapshot,
       pais: detalle.pais ?? null,
       tablaEconomica,
+      auspicios: auspiciosContrato,
       esFirma: input.esFirma === true,
       firmaExhibidorBase64: input.firmaExhibidorBase64,
       sellosFirmantes: input.sellosFirmantes,
@@ -740,6 +777,8 @@ export class ContratoApplicationService {
   /** Detalle economico por stand para el Anexo 1 de Pabellones Internacionales. */
   private construirTablaEconomica(params: {
     stands: Array<{ standCode: string; tipoStand?: string | null; precio?: number }> | undefined;
+    /** Auspicios: filas del Anexo con su importe ya expresado en la moneda del contrato. */
+    auspicios?: Array<{ codAuspicio: number; nombre: string; importeContrato: number }>;
     plan?: PlanCuotasSolicitud | null;
     moneda: MonedaContrato;
     tipoCambio: number;
@@ -753,11 +792,18 @@ export class ContratoApplicationService {
     const stands = params.stands ?? [];
     const aCentavos = (valor: number) => Math.round((valor + Number.EPSILON) * 100);
     const monto = (valor: number) => numberUtils.numero(redondear2(valor), { decimales: 2 });
-    const filasBase = stands.map((stand) => ({
-      standCode: stand.standCode,
-      tipo: labelTipoStand(stand.tipoStand) ?? "Stand",
-      precioCents: aCentavos(convertirNeto(stand.precio ?? 0, params.moneda, params.tipoCambio)),
-    }));
+    const filasBase = [
+      ...stands.map((stand) => ({
+        standCode: stand.standCode,
+        tipo: labelTipoStand(stand.tipoStand) ?? "Stand",
+        precioCents: aCentavos(convertirNeto(stand.precio ?? 0, params.moneda, params.tipoCambio)),
+      })),
+      ...(params.auspicios ?? []).map((auspicio) => ({
+        standCode: auspicio.nombre,
+        tipo: "Auspicio",
+        precioCents: aCentavos(auspicio.importeContrato),
+      })),
+    ];
     const totalPrecioCents = filasBase.reduce((total, fila) => total + fila.precioCents, 0);
     const totalDescuentoCents = Math.max(0, aCentavos(redondear2(params.netoLista - params.neto)));
     const detallePorStand = new Map(
@@ -816,12 +862,23 @@ export class ContratoApplicationService {
         final: monto(final / 100),
       };
     });
+    const componente = (esAuspicio: boolean): ComponenteEconomico => {
+      let netoCents = 0;
+      let igvCents = 0;
+      filasBase.forEach((fila, index) => {
+        if ((fila.tipo === "Auspicio") !== esAuspicio) return;
+        netoCents += netos[index] ?? 0;
+        igvCents += igvPorFila[index] ?? 0;
+      });
+      return { netoCents, igvCents, totalCents: netoCents + igvCents };
+    };
     return {
       filas,
       total_precio: monto(params.netoLista),
       total_descuento: monto(totalDescuentoCents / 100),
       total_neto: monto(params.neto),
       total_final: monto(params.total),
+      componentes: { auspicio: componente(true), exhibicion: componente(false) },
     };
   }
 
@@ -896,6 +953,8 @@ export class ContratoApplicationService {
     pais?: string | null;
     /** Detalle economico por stand (Anexo 1 de Pabellones Internacionales). */
     tablaEconomica?: TablaEconomicaData;
+    /** Auspicios del contrato de stands y auspicios (Anexo 1). */
+    auspicios?: Array<{ nombre: string; tipo: string; importeContrato: number }>;
     /** true = el documento se genera para la firma, no como contrato previo. */
     esFirma?: boolean;
     firmaExhibidorBase64?: string;
@@ -909,7 +968,7 @@ export class ContratoApplicationService {
   }): Promise<ContratoGenerado> {
     const { idioma, empresa, modulos, gruposPabellon, importes, plan, firmaExhibidorBase64, base } = params;
     const tipoContrato = params.tipoContrato ?? TIPOS_CONTRATO.ESTANDAR;
-    const esContratoOperador = tipoContrato === TIPOS_CONTRATO.OPERADOR_INTERNACIONAL;
+    const formatoOperador = esContratoOperador(tipoContrato);
     const esCompleto = params.modalidad === MODOS_PAGO.COMPLETO;
     const esMitad = params.modalidad === MODOS_PAGO.CUOTAS;
     const esTresCuotas = params.modalidad === MODOS_PAGO.TRES_CUOTAS;
@@ -948,7 +1007,7 @@ export class ContratoApplicationService {
         const { svg, encontrado } = construirSvgRecorte(grupo.items, grupo.objetivos, {
           etiquetas: grupo.etiquetas,
           codigos: grupo.codigos,
-          ...(esContratoOperador ? { anchoSalida: ANCHO_SALIDA_OPERADOR } : {}),
+          ...(formatoOperador ? { anchoSalida: ANCHO_SALIDA_OPERADOR } : {}),
         });
         if (!encontrado) continue;
         const png = await sharp(Buffer.from(svg)).png().toBuffer();
@@ -984,7 +1043,7 @@ export class ContratoApplicationService {
         const jpg = await renderizarMacroConSecciones(
           macro,
           planosHijoIds,
-          esContratoOperador ? { anchoSalida: ANCHO_SALIDA_OPERADOR } : undefined,
+          formatoOperador ? { anchoSalida: ANCHO_SALIDA_OPERADOR } : undefined,
         );
         if (!jpg) continue;
         const meta = await sharp(jpg).metadata();
@@ -1122,7 +1181,38 @@ export class ContratoApplicationService {
     })();
     const metrajeTexto = numberUtils.numero(metrajeTotal, { decimales: Number.isInteger(metrajeTotal) ? 0 : 2 });
     const paisOperador = nombrePais(params.pais) || params.pais || "-";
+
+    /* Anexo 1 y 3 del contrato de stands y auspicios: importes y cuotas por componente. */
+    const auspiciosAnexo = params.auspicios ?? [];
+    const componentes = params.tablaEconomica?.componentes;
+    const cuotasPorComponente = (totalCents: number) =>
+      repartirPorPorcentajes(totalCents, plan.map((c) => c.porcentaje)).map((cents, indice) => ({
+        numero: plan[indice]?.numero,
+        porcentaje: plan[indice]?.porcentaje,
+        monto: monto(cents / 100),
+        fecha: fechaCorta(plan[indice]?.fechaVencimiento ?? null),
+        simbolo: simboloMoneda(params.moneda),
+      }));
+    const montoCents = (cents: number | undefined) => monto((cents ?? 0) / 100);
     const data = {
+      tiene_auspicios: auspiciosAnexo.length > 0,
+      tiene_stands: modulos.length > 0,
+      categoria_auspicio: auspiciosAnexo.map((a) => a.nombre).join(", ") || "-",
+      auspicios: auspiciosAnexo.map((a) => ({
+        nombre_auspicio: a.nombre,
+        tipo_auspicio: a.tipo,
+        importe_auspicio: monto(a.importeContrato),
+        simbolo_moneda: simboloMoneda(params.moneda),
+      })),
+      aus_neto: montoCents(componentes?.auspicio.netoCents),
+      aus_igv: montoCents(componentes?.auspicio.igvCents),
+      aus_total: montoCents(componentes?.auspicio.totalCents),
+      exh_neto: montoCents(componentes?.exhibicion.netoCents),
+      exh_igv: montoCents(componentes?.exhibicion.igvCents),
+      exh_total: montoCents(componentes?.exhibicion.totalCents),
+      cuotas_auspicio: cuotasPorComponente(componentes?.auspicio.totalCents ?? 0),
+      cuotas_exhibicion: cuotasPorComponente(componentes?.exhibicion.totalCents ?? 0),
+      correo_participante: empresa?.emailContacto?.trim() || empresa?.emailFacturacion?.trim() || "-",
       razon_social: razonSocial,
       ruc,
       domicilio_fiscal: domicilioFiscal,
@@ -1204,7 +1294,7 @@ export class ContratoApplicationService {
         if (["firma_exhibidor", "firma_representante", "firma_iimp", "firma_1", "firma_2"].includes(tagName)) {
           return [150, 55];
         }
-        if (tagName === "imagen_plano" && esContratoOperador) {
+        if (tagName === "imagen_plano" && formatoOperador) {
           const plan = valor as { ancho?: unknown; alto?: unknown } | null;
           const ancho = Number(plan?.ancho ?? 0);
           const alto = Number(plan?.alto ?? 0);

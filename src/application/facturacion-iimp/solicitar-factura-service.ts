@@ -1,6 +1,9 @@
+import { esSolicitudAdministrativa, esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
 import {
   API_ERROR_CODES,
   CUOTAS_PORCENTAJE_TOTAL,
+  ESTADOS_CUOTA,
+  ESTADOS_DOCUMENTO_CUOTA,
   FACTURACION_IIMP,
   IIMP_CARGO_REPRESENTANTE,
   MAX_ARCHIVOS_IIMP_POR_LLAMADA,
@@ -23,11 +26,12 @@ import type { IEmpresaRepository } from "@/domain/ports/empresa-repository";
 import type { IPersonaClient } from "@/domain/ports/persona-client";
 import type { IConsultaDocumentoClient } from "@/domain/ports/consulta-documento-client";
 import type { DatosFacturacionSolicitud } from "@/domain/models/entities";
+import { validarFacturaCuota, type DivisionFacturaCuota } from "@/lib/shared/utils/division-factura-cuota";
 import type { IFacturacionIntentoRepository } from "@/domain/ports/facturacion-intento-repository";
 import type { IReservaIimpClient, ReservaIimpArchivoInput, ReservaIimpCuotaInput, ReservaIimpDocumento, ReservaIimpInput } from "@/domain/ports/reserva-iimp-client";
 import { validarArchivoIImp, normalizarLinkArchivoIImp } from "./validar-archivo-iimp";
 import { numeroSolicitudIImp } from "./numero-solicitud";
-import { extensionReserva } from "./extension-reserva-iimp";
+import { extensionAuspicios, extensionReserva } from "./extension-reserva-iimp";
 import { normalizarDocumentoEmpresa, resolverTipoDocumentoEmpresa, validarDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 import { normalizarDocumentoPersona, normalizarTipoDocumentoPersona, validarDocumentoPersona } from "@/lib/shared/utils/documento-persona";
 import { codigoUbigeoDePais } from "@/lib/shared/utils/pais";
@@ -41,9 +45,18 @@ export interface ResultadoSolicitudFactura {
   contrato: string;
   cuentaCorriente: number;
   documento: ReservaIimpDocumento | null;
-  /** Payload exacto enviado al IIMP (validacion/transparencia en la respuesta interna). */
-  payloadEnviado: ReservaIimpInput;
+  /** Payload exacto enviado al IIMP (validacion/transparencia en la respuesta interna). Null si no se envio al SIE. */
+  payloadEnviado: ReservaIimpInput | null;
+  /** Stands y auspicios: la solicitud quedo registrada en la web y aun no se envio al SIE. */
+  soloRegistrada?: boolean;
+  /** Stands y auspicios: numero de solicitud de factura de la cuota (siempre 1: la cuota se factura una sola vez). */
+  lote?: number;
+  /** Stands y auspicios: lo que queda de la cuota por pedir (siempre 0: la factura cubre la cuota completa). */
+  saldoCuota?: number;
 }
+
+/** Variable de entorno que habilita el envio al SIE de las solicitudes con auspicios (contrato pendiente con el SIE). */
+const SIE_AUSPICIOS_HABILITADO = "SIE_AUSPICIOS_HABILITADO";
 
 /**
  * Declaracion del cliente sobre los requisitos de facturacion de su empresa
@@ -137,10 +150,10 @@ export class SolicitarFacturaApplicationService {
     private readonly intentos: IFacturacionIntentoRepository | null = null,
   ) {}
 
-  async solicitar(cuotaId: string, ident: ClienteIdent, archivos: ReservaIimpArchivoInput[] = [], requisitos: RequisitosFacturacionInput | null = null, origen: OrigenSolicitudFactura | null = null): Promise<ResultadoSolicitudFactura> {
+  async solicitar(cuotaId: string, ident: ClienteIdent, archivos: ReservaIimpArchivoInput[] = [], requisitos: RequisitosFacturacionInput | null = null, origen: OrigenSolicitudFactura | null = null, documentos: DivisionFacturaCuota[] | null = null): Promise<ResultadoSolicitudFactura> {
     const captura: CapturaSolicitud = { solicitudId: null, payload: null, requisitos: null, archivos: [], respondio: false };
     try {
-      return await this.ejecutarSolicitud(cuotaId, ident, archivos, requisitos, origen, captura);
+      return await this.ejecutarSolicitud(cuotaId, ident, archivos, requisitos, origen, captura, documentos);
     } catch (e) {
       /* Solo si el envio llego a armarse: se guarda lo declarado para reenviarlo sin pedirlo de nuevo. */
       await this.registrarFallo(cuotaId, ident, origen, captura, e);
@@ -211,7 +224,10 @@ export class SolicitarFacturaApplicationService {
     if (datos.tipoEvento === null || datos.codigoEvento === null) {
       throw new DomainError("La solicitud no tiene un evento valido", API_ERROR_CODES.VALIDATION, 400);
     }
-    if (datos.stands.length === 0) throw new DomainError("La solicitud no tiene stands", API_ERROR_CODES.VALIDATION, 400);
+    const conAuspicios = esSolicitudConAuspicios(datos.tipoSolicitud);
+    if (datos.stands.length === 0 && !(conAuspicios && (datos.auspicios ?? []).length > 0)) {
+      throw new DomainError(conAuspicios ? "La solicitud no tiene stands ni auspicios" : "La solicitud no tiene stands", API_ERROR_CODES.VALIDATION, 400);
+    }
 
     const cuotas = this.cuotasDeReserva(datos);
     /* Texto libre de la factura: en la cuota desde la que se solicito (igual que en el envio). */
@@ -222,19 +238,48 @@ export class SolicitarFacturaApplicationService {
       if (cuotas[indice]) cuotas[indice] = { ...cuotas[indice], textoLibre: requisitos.descripcionFactura };
     }
     const numeroSolicitud = numeroSolicitudIImp(solicitudId);
-    const extension = extensionReserva({
-      moneda: datos.moneda,
-      tipoCambio: datos.tipoCambio,
-      plan: datos.planCuotas,
-      cuotas,
-      stands: datos.standsPrecio ?? [],
-      interna: false,
-      requisitos: null,
-      origen: null,
-      ahora: new Date(),
-      lecturaSie: true,
-      tipoCambioEvento: datos.tipoCambioEvento ?? null,
-    });
+    let extension: Partial<ReservaIimpInput>;
+    if (conAuspicios) {
+      /* Stands y auspicios: lo que se enviaria hoy (auspicios y factura por concepto de las cuotas ya solicitadas). */
+      const divisionesPorCuota = new Map<number, Array<{ concepto: string; monto: number; descripcion: string | null }>>();
+      const facturacionId = await this.facturacion.findFacturacionIdPorSolicitud(solicitudId);
+      const facturacion = facturacionId ? await this.facturacion.detalle(facturacionId) : null;
+      for (const c of facturacion?.cuotas ?? []) {
+        const filas = (await this.facturacion.divisionesDeCuota(c.id)).map((d) => ({ concepto: String(d.concepto), monto: d.monto, descripcion: d.descripcion }));
+        if (filas.length > 0) divisionesPorCuota.set(c.numero, filas);
+      }
+      /* Sin `Origen` ni `Requisitos`: la lectura es solo del estado actual (y su version debe ser estable entre consultas). */
+      const { origen: _origen, requisitos: _requisitos, ...resto } = extensionAuspicios({
+        moneda: datos.moneda,
+        tipoCambio: datos.tipoCambio,
+        plan: datos.planCuotas,
+        cuotas,
+        cantidadStands: datos.stands.length,
+        stands: datos.standsPrecio ?? [],
+        auspicios: (datos.auspicios ?? []).map((a) => ({ codAuspicio: a.codAuspicio, nombre: a.nombre, tipo: a.tipo, importeContrato: a.importeContrato })),
+        divisionesPorCuota,
+        requisitos: null,
+        origen: null,
+        ahora: new Date(),
+        lecturaSie: true,
+        tipoCambioEvento: datos.tipoCambioEvento ?? null,
+      });
+      extension = resto;
+    } else {
+      extension = extensionReserva({
+        moneda: datos.moneda,
+        tipoCambio: datos.tipoCambio,
+        plan: datos.planCuotas,
+        cuotas,
+        stands: datos.standsPrecio ?? [],
+        interna: false,
+        requisitos: null,
+        origen: null,
+        ahora: new Date(),
+        lecturaSie: true,
+        tipoCambioEvento: datos.tipoCambioEvento ?? null,
+      });
+    }
     const correoCliente = await this.resolverCorreoFacturacion(empresa, datos.email);
     const payload = await this.armarPayload(snapshot, empresa, correoCliente, {
       ...extension,
@@ -274,7 +319,7 @@ export class SolicitarFacturaApplicationService {
     }
   }
 
-  private async ejecutarSolicitud(cuotaId: string, ident: ClienteIdent, archivos: ReservaIimpArchivoInput[], requisitos: RequisitosFacturacionInput | null, origen: OrigenSolicitudFactura | null, captura: CapturaSolicitud): Promise<ResultadoSolicitudFactura> {
+  private async ejecutarSolicitud(cuotaId: string, ident: ClienteIdent, archivos: ReservaIimpArchivoInput[], requisitos: RequisitosFacturacionInput | null, origen: OrigenSolicitudFactura | null, captura: CapturaSolicitud, documentos: DivisionFacturaCuota[] | null = null): Promise<ResultadoSolicitudFactura> {
     const propio = await this.facturacion.esPropietarioDeCuota(cuotaId, ident);
     if (!propio) throw new DomainError("Sin acceso a esta cuota", API_ERROR_CODES.FORBIDDEN, 403);
     const fact = await this.facturacion.facturacionDeCuota(cuotaId);
@@ -294,7 +339,23 @@ export class SolicitarFacturaApplicationService {
 
     const datos = await this.solicitudes.datosReservaIImp(fact.solicitudId);
     if (!datos) throw new DomainError("Solicitud no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
-    if (datos.iimpContrato) {
+    const conAuspicios = esSolicitudConAuspicios(fact.tipoSolicitud);
+    /* Stands y auspicios: la cuota se factura una sola vez, en un documento con una linea por concepto. */
+    let documentosNuevos: DivisionFacturaCuota[] = [];
+    if (conAuspicios) {
+      if (cuotaOrigen.estado === ESTADOS_CUOTA.PAGADO || cuotaOrigen.comprobanteFiscal) {
+        throw new DomainError("La cuota ya esta pagada o facturada.", API_ERROR_CODES.CONFLICT, 409);
+      }
+      documentosNuevos = documentos ?? [];
+      const existentes = await this.facturacion.divisionesDeCuota(cuotaId);
+      if (existentes.length > 0) throw new DomainError("La factura de esta cuota ya fue solicitada.", API_ERROR_CODES.CONFLICT, 409);
+      const errorDocumentos = validarFacturaCuota(cuotaOrigen.monto, documentosNuevos);
+      if (errorDocumentos) throw new DomainError(errorDocumentos, API_ERROR_CODES.VALIDATION, 400);
+      /* Sin contrato del SIE para auspicios (o con la reserva ya registrada) la solicitud queda en la web. */
+      if (process.env[SIE_AUSPICIOS_HABILITADO] !== "true" || datos.iimpContrato) {
+        return this.registrarSoloEnWeb(cuotaId, cuotaOrigen.numero, fact.solicitudId, datos, documentosNuevos, archivos, requisitos, origen);
+      }
+    } else if (datos.iimpContrato) {
       throw new DomainError(`La reserva ya fue registrada en el IIMP (contrato ${datos.iimpContrato})`, API_ERROR_CODES.CONFLICT, 409);
     }
 
@@ -311,7 +372,10 @@ export class SolicitarFacturaApplicationService {
     if (datos.tipoEvento === null || datos.codigoEvento === null) {
       throw new DomainError("La solicitud no tiene un evento valido", API_ERROR_CODES.VALIDATION, 400);
     }
-    if (datos.stands.length === 0) throw new DomainError("La solicitud no tiene stands", API_ERROR_CODES.VALIDATION, 400);
+    /* Stands y auspicios: puede no tener stands (solo auspicios), pero algo debe tener. */
+    if (datos.stands.length === 0 && !(conAuspicios && (datos.auspicios ?? []).length > 0)) {
+      throw new DomainError(conAuspicios ? "La solicitud no tiene stands ni auspicios" : "La solicitud no tiene stands", API_ERROR_CODES.VALIDATION, 400);
+    }
     if (datos.stands.length > MAX_STANDS_IIMP) throw new DomainError(`El IIMP permite reservar hasta ${MAX_STANDS_IIMP} stands por operacion`, API_ERROR_CODES.VALIDATION, 400);
 
     const cuotas = this.cuotasDeReserva(datos);
@@ -341,31 +405,55 @@ export class SolicitarFacturaApplicationService {
 
     const numeroSolicitud = numeroSolicitudIImp(fact.solicitudId);
     const cuotaOrigenNumero = fact.cuotas.find((c) => c.id === cuotaId)?.numero ?? null;
-    const extension = this.enviarCamposExtendidos
+    const requisitosSie = requisitosDeclarados
+      ? {
+          oc: requisitosDeclarados.oc === true,
+          hes: requisitosDeclarados.hes === true,
+          plataforma: requisitosDeclarados.plataforma === true,
+          plataformaNombre: requisitosDeclarados.plataformaNombre ?? null,
+          plataformaUrl: requisitosDeclarados.plataformaUrl ?? null,
+          valorizacion: requisitosDeclarados.valorizacion === true,
+          otros: requisitosDeclarados.otros ?? null,
+          ninguna: requisitosDeclarados.ninguna === true,
+          cuotaOrigen: cuotaOrigenNumero,
+        }
+      : null;
+    /* Stands y auspicios: envio propio (siempre extendido) con auspicios y documentos por cuota. */
+    let extensionConAuspicios: Partial<ReservaIimpInput> | null = null;
+    if (conAuspicios) {
+      const divisionesPorCuota = new Map<number, Array<{ concepto: string; monto: number; descripcion: string | null }>>();
+      for (const c of fact.cuotas) {
+        const filas = (await this.facturacion.divisionesDeCuota(c.id)).map((f) => ({ concepto: String(f.concepto), monto: f.monto, descripcion: f.descripcion }));
+        const nuevos = c.id === cuotaId ? documentosNuevos.map((d) => ({ concepto: String(d.concepto), monto: Number(d.monto), descripcion: d.descripcion ?? null })) : [];
+        if (filas.length + nuevos.length > 0) divisionesPorCuota.set(c.numero, [...filas, ...nuevos]);
+      }
+      extensionConAuspicios = extensionAuspicios({
+        moneda: datos.moneda,
+        tipoCambio: datos.tipoCambio,
+        plan: datos.planCuotas,
+        cuotas,
+        cantidadStands: datos.stands.length,
+        stands: datos.standsPrecio ?? [],
+        auspicios: (datos.auspicios ?? []).map((a) => ({ codAuspicio: a.codAuspicio, nombre: a.nombre, tipo: a.tipo, importeContrato: a.importeContrato })),
+        divisionesPorCuota,
+        requisitos: requisitosSie,
+        origen: origen ? { registradoPor: origen.registradoPor, programadaPara: origen.programadaPara ?? null } : null,
+        ahora: new Date(),
+      });
+    }
+    const extension = extensionConAuspicios ?? (this.enviarCamposExtendidos
       ? extensionReserva({
           moneda: datos.moneda,
           tipoCambio: datos.tipoCambio,
           plan: datos.planCuotas,
           cuotas,
           stands: datos.standsPrecio ?? [],
-          interna: fact.tipoSolicitud === TIPOS_SOLICITUD.RESERVA_EMPRESA,
-          requisitos: requisitosDeclarados
-            ? {
-                oc: requisitosDeclarados.oc === true,
-                hes: requisitosDeclarados.hes === true,
-                plataforma: requisitosDeclarados.plataforma === true,
-                plataformaNombre: requisitosDeclarados.plataformaNombre ?? null,
-                plataformaUrl: requisitosDeclarados.plataformaUrl ?? null,
-                valorizacion: requisitosDeclarados.valorizacion === true,
-                otros: requisitosDeclarados.otros ?? null,
-                ninguna: requisitosDeclarados.ninguna === true,
-                cuotaOrigen: cuotaOrigenNumero,
-              }
-            : null,
-          origen: origen ? { tipoSolicitud: TIPOS_SOLICITUD.RESERVA_EMPRESA, registradoPor: origen.registradoPor, programadaPara: origen.programadaPara ?? null } : null,
+          interna: esSolicitudAdministrativa(fact.tipoSolicitud),
+          requisitos: requisitosSie,
+          origen: origen ? { tipoSolicitud: fact.tipoSolicitud ?? TIPOS_SOLICITUD.RESERVA_EMPRESA, registradoPor: origen.registradoPor, programadaPara: origen.programadaPara ?? null } : null,
           ahora: new Date(),
         })
-      : {};
+      : {});
     const correoCliente = await this.resolverCorreoFacturacion(empresa, datos.email);
     const input = await this.armarPayload(snapshot, empresa, correoCliente, {
       ...extension,
@@ -384,6 +472,9 @@ export class SolicitarFacturaApplicationService {
     captura.archivos = archivosNormalizados;
     const respuesta = await this.reserva.reservar(input);
     captura.respondio = true;
+    if (conAuspicios && documentosNuevos.length > 0) {
+      await this.facturacion.agregarDocumentosCuota(cuotaId, documentosNuevos, ESTADOS_DOCUMENTO_CUOTA.ENVIADO, origen?.registradoPor ?? "sistema");
+    }
 
     await this.solicitudes.guardarReservaIImp(fact.solicitudId, {
       contrato: respuesta.contrato,
@@ -405,6 +496,45 @@ export class SolicitarFacturaApplicationService {
       cuentaCorriente: respuesta.cuentaCorriente,
       documento,
       payloadEnviado: input,
+    };
+  }
+
+  /**
+   * Stands y auspicios sin envio al SIE: registra la factura de la cuota (una linea por concepto) y guarda lo declarado
+   * (requisitos y archivos) para enviarlo cuando el SIE lo reciba.
+   */
+  private async registrarSoloEnWeb(
+    cuotaId: string,
+    cuotaNumero: number,
+    solicitudId: string,
+    datos: NonNullable<Awaited<ReturnType<ISolicitudesRepository["datosReservaIImp"]>>>,
+    lineas: DivisionFacturaCuota[],
+    archivos: ReservaIimpArchivoInput[],
+    requisitos: RequisitosFacturacionInput | null,
+    origen: OrigenSolicitudFactura | null,
+  ): Promise<ResultadoSolicitudFactura> {
+    const por = origen?.registradoPor ?? "sistema";
+    const lote = await this.facturacion.agregarDocumentosCuota(cuotaId, lineas, ESTADOS_DOCUMENTO_CUOTA.PENDIENTE_SIE, por);
+    const declarados = requisitos ? this.normalizarRequisitos(requisitos) : null;
+    if (declarados) {
+      const previo = (datos.requisitosFacturacion ?? {}) as { historial?: unknown[] };
+      await this.solicitudes.actualizarRequisitosFacturacion(solicitudId, {
+        ...declarados,
+        cuota: cuotaNumero,
+        lote,
+        /* Lo declarado en cada solicitud (incluidos los archivos) se conserva hasta poder enviarlo al SIE. */
+        historial: [...(Array.isArray(previo.historial) ? previo.historial : []), { lote, cuota: cuotaNumero, archivos, requisitos: declarados, at: new Date().toISOString() }],
+      });
+    }
+    return {
+      numeroSolicitud: numeroSolicitudIImp(solicitudId),
+      contrato: datos.iimpContrato ?? "",
+      cuentaCorriente: Number(datos.iimpCuentaCorriente ?? 0),
+      documento: null,
+      payloadEnviado: null,
+      soloRegistrada: true,
+      lote,
+      saldoCuota: 0,
     };
   }
 
@@ -474,6 +604,7 @@ export class SolicitarFacturaApplicationService {
     archivos: ReservaIimpArchivoInput[] = [],
     requisitos: RequisitosFacturacionInput | null = null,
     origen: OrigenSolicitudFactura | null = null,
+    documentos: DivisionFacturaCuota[] | null = null,
   ): Promise<ResultadoSolicitudFactura> {
     const fact = await this.facturacion.facturacionDeCuota(cuotaId);
     if (!fact) throw new DomainError("Cuota no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
@@ -481,7 +612,7 @@ export class SolicitarFacturaApplicationService {
     if (!datos?.email) {
       throw new DomainError("La solicitud no tiene correo de cliente", API_ERROR_CODES.VALIDATION, 400);
     }
-    return this.solicitar(cuotaId, { email: datos.email }, archivos, requisitos, origen);
+    return this.solicitar(cuotaId, { email: datos.email }, archivos, requisitos, origen, documentos);
   }
 
   /**

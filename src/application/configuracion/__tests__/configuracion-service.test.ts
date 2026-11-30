@@ -70,7 +70,54 @@ describe("ConfiguracionApplicationService", () => {
       mantenimientoInicio: null,
       mantenimientoFin: null,
       mantenimientoPermiteCerrar: false,
+      bloqueoReservaActivo: false,
+      bloqueoReservaInicio: null,
+      bloqueoReservaFin: null,
       updatedBy: "admin@iimp.org.pe",
+    });
+  });
+
+  it("exige inicio y fin cuando el bloqueo de reserva esta activo y valida el orden", async () => {
+    const service = new ConfiguracionApplicationService(fakeRepo().repo);
+    await expect(
+      service.actualizarPortal({ bloqueoReservaActivo: true }, null),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      service.actualizarPortal(
+        {
+          bloqueoReservaActivo: true,
+          bloqueoReservaInicio: "2026-11-30T15:00:00.000Z",
+          bloqueoReservaFin: "2026-11-30T14:00:00.000Z",
+        },
+        null,
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  describe("asegurarReservaAbierta", () => {
+    const ahora = Date.now();
+    const bloqueada = {
+      bloqueoReservaActivo: true,
+      bloqueoReservaInicio: new Date(ahora - 60_000),
+      bloqueoReservaFin: new Date(ahora + 60_000),
+    } as PortalConfigEntity;
+
+    it("rechaza con 503 a un cliente durante la ventana", async () => {
+      const service = new ConfiguracionApplicationService(fakeRepo(bloqueada).repo);
+      await expect(service.asegurarReservaAbierta([])).rejects.toMatchObject({ status: 503 });
+    });
+
+    it("deja pasar al administrador durante la ventana", async () => {
+      const service = new ConfiguracionApplicationService(fakeRepo(bloqueada).repo);
+      await expect(service.asegurarReservaAbierta([PERMISSIONS.ADMIN_FULL])).resolves.toBeUndefined();
+    });
+
+    it("no bloquea fuera de la ventana ni con el bloqueo inactivo", async () => {
+      const vencida = { ...bloqueada, bloqueoReservaFin: new Date(ahora - 1_000) } as PortalConfigEntity;
+      const inactiva = { ...bloqueada, bloqueoReservaActivo: false } as PortalConfigEntity;
+      await expect(new ConfiguracionApplicationService(fakeRepo(vencida).repo).asegurarReservaAbierta([])).resolves.toBeUndefined();
+      await expect(new ConfiguracionApplicationService(fakeRepo(inactiva).repo).asegurarReservaAbierta([])).resolves.toBeUndefined();
+      await expect(new ConfiguracionApplicationService(fakeRepo(null).repo).asegurarReservaAbierta([])).resolves.toBeUndefined();
     });
   });
 

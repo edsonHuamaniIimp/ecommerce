@@ -2,7 +2,7 @@
 import { services } from "@/lib/server/services";
 import { success, error } from "@/lib/server/api-response";
 import { API_ERROR_CODES, ESTADOS_SOLICITUD, PERMISSIONS } from "@/lib/shared/constants";
-import { reservaAdminSchema, reservaRequestSchema } from "@/validators/reserva.validator";
+import { reservaAdminAuspicioSchema, reservaAdminSchema, reservaRequestSchema } from "@/validators/reserva.validator";
 import { getSession } from "@/lib/server/auth";
 import { requestMetadata } from "@/lib/server/request-metadata";
 
@@ -15,6 +15,7 @@ export const reservaController = {
       return error(API_ERROR_CODES.VALIDATION, "Selecciona al menos un stand", 400);
     }
     if (!session.eventoId) return error(API_ERROR_CODES.VALIDATION, "Evento no seleccionado", 400);
+    await services.configuracion.asegurarReservaAbierta(session.permissions);
     const hold = await services.reservas.crearHold(body.standIds, session.eventoId, session.sub, session.email);
     return success(hold);
   },
@@ -30,6 +31,7 @@ export const reservaController = {
 
   async crear(request: Request): Promise<NextResponse> {
     const session = await getSession();
+    await services.configuracion.asegurarReservaAbierta(session?.permissions ?? []);
     const raw = await request.json();
     const body = reservaRequestSchema.parse(raw);
     const result = await services.reservas.crear({
@@ -86,6 +88,42 @@ export const reservaController = {
     });
     if (!result.ok || !result.solicitudId) {
       return error(API_ERROR_CODES.CONFLICT, result.message || "No se pudo crear la reserva", 409);
+    }
+    return success({
+      ok: true,
+      message: result.message,
+      solicitudId: result.solicitudId,
+      estado: result.estado ?? ESTADOS_SOLICITUD.PENDIENTE,
+    }, { status: 201 });
+  },
+
+  /** Reserva interna de stands y/o auspicios (`reserva_empresa_auspicio`). */
+  async crearAdminAuspicio(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    const autorizado =
+      session.permissions.includes(PERMISSIONS.ADMIN_FULL) ||
+      session.permissions.includes(PERMISSIONS.RESERVAS_EMPRESA);
+    if (!autorizado) {
+      return error(API_ERROR_CODES.FORBIDDEN, "Sin permiso para reservar a nombre de empresas", 403);
+    }
+
+    const body = reservaAdminAuspicioSchema.parse(await request.json());
+    const result = await services.reservas.crearAdministrativaConAuspicios({
+      eventoId: body.eventoId,
+      empresaRuc: body.empresaRuc,
+      standIds: body.standIds,
+      auspicios: body.auspicios,
+      moneda: body.moneda,
+      tipoComprobante: body.tipoComprobante,
+      descuentoPorcentaje: body.descuentoPorcentaje,
+      descuentoMonto: body.descuentoMonto,
+      descuentosPorStand: body.descuentosPorStand,
+      cuotas: body.cuotas,
+      actorEmail: session.email,
+    });
+    if (!result.ok || !result.solicitudId) {
+      return error(API_ERROR_CODES.CONFLICT, result.message || "No se pudo crear la solicitud", 409);
     }
     return success({
       ok: true,

@@ -19,6 +19,9 @@ export const PORTAL_CONFIG_VACIO: PortalConfigDTO = {
   mantenimientoInicio: null,
   mantenimientoFin: null,
   mantenimientoPermiteCerrar: false,
+  bloqueoReservaActivo: false,
+  bloqueoReservaInicio: null,
+  bloqueoReservaFin: null,
 };
 
 /* Cache en memoria del modulo: header, footer y tarjetas comparten una sola peticion. */

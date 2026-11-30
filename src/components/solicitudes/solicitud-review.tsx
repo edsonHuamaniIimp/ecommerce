@@ -1,5 +1,6 @@
 "use client";
 
+import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription, Button, Badge, Textarea, Label, Dialog, DialogContent, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DialogFooter, DialogHeader, DialogTitle } from "@nrivera-iimp/ui-kit-iimp";
 import { AlertCircle, CheckCircle2, XCircle, Clock, UserCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, Pencil, Eye, Download, ExternalLink, Loader2, RefreshCw } from "lucide-react";
@@ -12,7 +13,6 @@ import {
   BADGE_STYLES,
   PERMISSIONS,
   TIPOS_DOCUMENTO_SOLICITUD,
-  TIPOS_SOLICITUD,
   CATEGORIAS_DOCUMENTO,
   SGC_LIFECYCLE_STATUSES,
   SGC_SUBSANACION_MODOS,
@@ -139,7 +139,7 @@ export function SolicitudReview({
   const ddBloqueado = !ddCargando && (!ddEstado || !ddEstado.aptoParaContratar);
   const ddPendienteDeclaracion = ddEstado?.requiereDeclaracionVigencia === true;
   const isAdmin = userPermissions.includes(PERMISSIONS.ADMIN_FULL);
-  const esReservaEmpresa = row.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA;
+  const esReservaEmpresa = esSolicitudAdministrativa(row.tipo);
   const firmaSubidaAsociado = esReservaEmpresa && contratoFirmadoSubidoPorAsociado(row);
   /* La reserva administrativa no pasa por Debida Diligencia: el admin ya valido la empresa. */
   const ddAccionesBloqueadas = !esReservaEmpresa && (ddCargando || (ddBloqueado && !isAdmin));

@@ -1,5 +1,6 @@
 "use client";
 
+import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -82,7 +83,7 @@ export default function SubsanarSgcPage() {
     );
   }
 
-  if (row.tipo !== TIPOS_SOLICITUD.RESERVA_EMPRESA) {
+  if (!esSolicitudAdministrativa(row.tipo)) {
     return (
       <main className="flex min-h-[50vh] flex-col items-center justify-center gap-3">
         <p className="text-sm text-muted-foreground">Esta ruta solo aplica a reservas de pabellón internacional.</p>

@@ -877,6 +877,49 @@ describe("SolicitarFacturaApplicationService.consultarVigente (API de lectura pa
     expect(r.Contactos).toMatchObject({ Pagos: expect.objectContaining({ Email: "eduardo@portwest.com" }) });
   });
 
+  it("stands y auspicios: devuelve auspicios, detalle de stands y la factura por concepto de la cuota ya solicitada", async () => {
+    const m = mocks();
+    const servicioLectura = conLectura(m);
+    const planAus = {
+      ...planUsd,
+      netoLista: 18000,
+      netoDescontado: 18000,
+      igv: 3240,
+      total: 21240,
+      cuotas: [
+        { numero: 1, porcentaje: 50, monto: 10620, fechaVencimiento: "2026-12-25T00:00:00.000Z" },
+        { numero: 2, porcentaje: 50, monto: 10620, fechaVencimiento: "2027-06-15T00:00:00.000Z" },
+      ],
+    };
+    vi.mocked(m.solicitudes.datosReservaIImp).mockResolvedValue({
+      ...datosUsd,
+      tipoSolicitud: "reserva_empresa_auspicio",
+      standsPrecio: [{ codigo: "184", standCode: "184", precioUsd: 5000 }, { codigo: "185", standCode: "185", precioUsd: 5000 }],
+      auspicios: [{ codAuspicio: 1, nombre: "Oro", tipo: "Oro", importe: 8000, moneda: "USD", importeContrato: 8000 }],
+      planCuotas: planAus,
+    } as unknown as typeof datosBase);
+    const fac = m.facturacion as unknown as Record<string, unknown>;
+    fac.findFacturacionIdPorSolicitud = vi.fn(async () => "f1");
+    fac.detalle = vi.fn(async () => ({ id: "f1", cuotas: [{ id: "c1", numero: 1 }, { id: "c2", numero: 2 }] }));
+    fac.divisionesDeCuota = vi.fn(async (cuotaId: string) => cuotaId === "c1"
+      ? [{ id: "d1", numero: 1, concepto: "exhibicion", monto: 5900, descripcion: "Texto", estado: "pendiente_sie", lote: 1 }, { id: "d2", numero: 2, concepto: "auspicio", monto: 4720, descripcion: null, estado: "pendiente_sie", lote: 1 }]
+      : []);
+
+    const a = await servicioLectura.consultarVigente({ contrato: "0000000045" });
+    const b = await servicioLectura.consultarVigente({ contrato: "0000000045" });
+    expect(a).toMatchObject({ TipoEnvio: "STANDS_Y_AUSPICIOS", TipoCambio: "3.4960" });
+    expect(a.Auspicios).toEqual([expect.objectContaining({ Codigo: 1, BaseImponible: "8000.00", Monto: "9440.00" })]);
+    expect(a.StandsDetalle).toHaveLength(2);
+    const cuotas = a.Cuotas as Array<Record<string, unknown>>;
+    expect(cuotas[0]?.Conceptos).toEqual([
+      expect.objectContaining({ Item: 1, Concepto: "EXHIBICION", Monto: "5900.00" }),
+      expect.objectContaining({ Item: 2, Concepto: "AUSPICIO", Monto: "4720.00" }),
+    ]);
+    expect(cuotas[1]?.Conceptos).toBeUndefined();
+    expect(a).not.toHaveProperty("Origen");
+    expect(b.Version).toBe(a.Version);
+  });
+
   it("en USD el TipoCambio es el real del evento, nunca 1", async () => {
     const m = mocks();
     const r = await conLectura(m).consultarVigente({ contrato: "0000000045" });

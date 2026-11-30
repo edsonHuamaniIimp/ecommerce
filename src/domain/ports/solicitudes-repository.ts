@@ -1,4 +1,5 @@
 import type { SolicitudRow, RevisionEntity, RevisionHistorialEntity, ReevaluacionEntity, PlanCuotasSolicitud, DatosFacturacionSolicitud } from "../models/entities";
+import type { SolicitudAuspicioEntity, SolicitudAuspicioInput } from "../models/solicitud-auspicio";
 import type { AlertaClave, AlertaDatos } from "@/lib/shared/alert-templates";
 import type { SolicitudesFiltroTipo } from "@/lib/shared/constants";
 
@@ -75,6 +76,10 @@ export interface ISolicitudesRepository {
       tipo?: string | null,
       tipoContrato?: string | null,
     ): Promise<string>;
+  /** Pivote solicitud-auspicio: guarda las referencias y snapshots de los auspicios de la solicitud. */
+  guardarAuspicios(solicitudId: string, auspicios: SolicitudAuspicioInput[]): Promise<void>;
+  /** Auspicios activos de la solicitud. */
+  listarAuspicios(solicitudId: string): Promise<SolicitudAuspicioEntity[]>;
   touchAuditoria(solicitudId: string, actor: string | null, ip: string | null): Promise<void>;
   crearAlertaReserva(data: { userId: string; tipo: string; clave: AlertaClave; datos: AlertaDatos; url?: string; solicitudId?: string }): Promise<void>;
   crearReevaluacion(solicitudId: string, estado: string, motivo: string | null, documentos: unknown, createdBy: string): Promise<ReevaluacionEntity>;
@@ -151,6 +156,10 @@ export interface ISolicitudesRepository {
     /** Tipo de cambio actual del evento (soles por dolar); solo lo usa la consulta de solo lectura del SIE. */
     tipoCambioEvento?: number | null;
     stands: string[];
+    /** Tipo de solicitud (null = regular). */
+    tipoSolicitud?: string | null;
+    /** Stands y auspicios: auspicios activos de la solicitud. */
+    auspicios?: SolicitudAuspicioEntity[];
     /** Codigo enviado al IIMP, codigo comercial y precio de lista (USD) de cada stand. */
     standsPrecio?: Array<{ codigo: string; standCode: string; precioUsd: number }>;
     planCuotas: PlanCuotasSolicitud | null;

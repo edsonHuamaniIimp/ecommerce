@@ -33,6 +33,8 @@ function mockRepo(): IFacturacionRepository {
     facturacionDeCuota: vi.fn(),
     listarCandidatosRecordatorio: vi.fn(),
     registrarNotificacionRecordatorio: vi.fn(),
+    divisionesDeCuota: vi.fn(),
+    agregarDocumentosCuota: vi.fn(),
   };
 }
 

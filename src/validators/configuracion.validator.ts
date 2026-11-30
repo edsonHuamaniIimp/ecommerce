@@ -49,6 +49,10 @@ export const actualizarPortalConfigSchema = z.object({
   mantenimientoInicio: z.union([z.literal(""), z.string().datetime()]).nullable().optional(),
   mantenimientoFin: z.union([z.literal(""), z.string().datetime()]).nullable().optional(),
   mantenimientoPermiteCerrar: z.boolean().optional().default(false),
+  /** Bloqueo de la vista de solicitar/reservar stands (/mapa) y su ventana. */
+  bloqueoReservaActivo: z.boolean().optional().default(false),
+  bloqueoReservaInicio: z.union([z.literal(""), z.string().datetime()]).nullable().optional(),
+  bloqueoReservaFin: z.union([z.literal(""), z.string().datetime()]).nullable().optional(),
 });
 
 export type ActualizarPortalConfigInput = z.infer<typeof actualizarPortalConfigSchema>;
