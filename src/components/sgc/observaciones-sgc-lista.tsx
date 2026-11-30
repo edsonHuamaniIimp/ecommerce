@@ -1,4 +1,4 @@
-import { repararTextoSgc, titulosPiezasObservacionSgc } from "@/lib/shared/utils/sgc";
+import { mensajeVisibleObservacionSgc, titulosPiezasObservacionSgc, tituloVisibleObservacionSgc } from "@/lib/shared/utils/sgc";
 import type { SgcObservacionLike } from "@/lib/shared/utils/solicitud-documentos";
 
 interface Props {
@@ -13,6 +13,7 @@ interface Props {
 /**
  * Observaciones abiertas del area legal (SGC). En un grupo v11 («Se solicita documentos») lista
  * cada archivo que se pide en lugar del texto generico «Falta adjuntar: Se solicita documentos.».
+ * Un titulo que es nombre de archivo («1792432546914_b2vsyy.pdf») se muestra como el requisito.
  */
 export function ObservacionesSgcLista({ observaciones, className, tituloClassName, vineta }: Props) {
   return (
@@ -22,7 +23,7 @@ export function ObservacionesSgcLista({ observaciones, className, tituloClassNam
         return (
           <li key={o.observationId ?? `obs-sgc-${i}`}>
             {vineta ? `${vineta} ` : ""}
-            <span className={tituloClassName}>{repararTextoSgc(o.title ?? o.nombre ?? "Documento")}</span>
+            <span className={tituloClassName}>{tituloVisibleObservacionSgc(o)}</span>
             {o.versionNumber ? ` (v${o.versionNumber})` : ""}
             {piezas.length > 0 ? (
               <>
@@ -34,7 +35,7 @@ export function ObservacionesSgcLista({ observaciones, className, tituloClassNam
                 </ul>
               </>
             ) : (
-              <>: {repararTextoSgc(o.message ?? "")}</>
+              <>: {mensajeVisibleObservacionSgc(o)}</>
             )}
           </li>
         );

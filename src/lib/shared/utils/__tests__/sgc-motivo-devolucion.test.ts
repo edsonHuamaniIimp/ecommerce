@@ -3,6 +3,9 @@ import {
   comentarioDevolucionSgc,
   documentosAvisoDevolucionSgc,
   esMensajeAutomaticoSgc,
+  esNombreArchivoSgc,
+  mensajeVisibleObservacionSgc,
+  tituloVisibleObservacionSgc,
   motivoDevolucionVigente,
   recortarTextoSgc,
   titulosPiezasObservacionSgc,
@@ -83,5 +86,34 @@ describe("documentosAvisoDevolucionSgc", () => {
         { status: "open", title: "Sin mensaje", message: "  " },
       ]),
     ).toEqual(["Vigencia de Poder", "DNI del apoderado"]);
+  });
+});
+
+describe("titulos de observacion con nombre de archivo (D2)", () => {
+  it("reconoce hashes y nombres de contrato, no titulos legibles", () => {
+    expect(esNombreArchivoSgc("1792432546914_b2vsyy.pdf")).toBe(true);
+    expect(esNombreArchivoSgc("contrato-E-32E-33E-34E-29-1792436522589.pdf")).toBe(true);
+    expect(esNombreArchivoSgc("Contrato de separación de stand v1")).toBe(false);
+    expect(esNombreArchivoSgc("Vigencia de Poder (o equivalente, en caso de empresa extranjera)")).toBe(false);
+  });
+  it("contrato con titulo hash se muestra como contrato y el mensaje no repite el archivo", () => {
+    const o = { category: "contract", title: "1792432546914_b2vsyy.pdf", message: "Corrige el contrato «1792432546914_b2vsyy.pdf» y vuelve a enviarlo." };
+    expect(tituloVisibleObservacionSgc(o)).toBe("Contrato de separación de stand");
+    expect(mensajeVisibleObservacionSgc(o)).toBe("Corrige el contrato y vuelve a enviarlo.");
+  });
+  it("anexo con titulo hash y requisito local muestra el requisito", () => {
+    const o = { category: "annex", requisito: "dni-representante", title: "1792438739402_885vb6.pdf", message: "Corrige el adjunto «1792438739402_885vb6.pdf» y vuelve a enviarlo." };
+    expect(tituloVisibleObservacionSgc(o)).toBe("DNI o Pasaporte del Representante Legal");
+    expect(mensajeVisibleObservacionSgc(o)).toBe("Corrige el adjunto «DNI o Pasaporte del Representante Legal» y vuelve a enviarlo.");
+  });
+  it("anexo con titulo hash sin requisito usa un titulo generico; un titulo legible no cambia", () => {
+    expect(tituloVisibleObservacionSgc({ category: "annex", title: "1792436111601_6an7x0.pdf", nombre: "1792436111601_6an7x0.pdf" })).toBe("Documento observado");
+    expect(tituloVisibleObservacionSgc({ category: "annex", title: "Ficha RUC actualizada" })).toBe("Ficha RUC actualizada");
+    expect(tituloVisibleObservacionSgc({})).toBe("Documento");
+  });
+  it("el aviso no nombra el archivo hash", () => {
+    expect(documentosAvisoDevolucionSgc([{ status: "open", category: "contract", title: "contrato-266265-1792422537196.pdf", message: "Corrige el contrato" }])).toEqual([
+      "Contrato de separación de stand",
+    ]);
   });
 });

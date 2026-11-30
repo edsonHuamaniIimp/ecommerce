@@ -1,12 +1,16 @@
 import {
   ANEXOS_REQUERIDOS,
+  SGC_DOCUMENT_CATEGORIES,
+  SGC_EXTENSIONES_TITULO_ARCHIVO,
   SGC_IDEMPOTENCY_PREFIX,
   SGC_LIFECYCLE_STATUSES,
   SGC_MIME_TYPES,
   SGC_MIME_TYPE_DEFAULT,
   SGC_OBSERVACION_ESTADOS,
   SGC_RECONCILIAR_TERMINALES_CADA_MS,
+  SGC_TITULOS_VISIBLES,
   SGC_WEBHOOK_TOLERANCE_SECONDS,
+  TIPOS_DOCUMENTO_SOLICITUD,
 } from "@/lib/shared/constants";
 import type { SgcObservacionDocumento } from "@/domain/models/sgc";
 
@@ -418,12 +422,66 @@ export function titulosPiezasObservacionSgc(o: ObservacionConPiezas): string[] {
   return (o.expectedDocumentTitles ?? []).map((t) => repararTextoSgc(t.trim())).filter((t) => t.length > 0);
 }
 
+const PATRON_EXTENSION_ARCHIVO = SGC_EXTENSIONES_TITULO_ARCHIVO.join("|");
+const TITULO_ARCHIVO_RE = new RegExp(`^[^\\s«»"]+\\.(?:${PATRON_EXTENSION_ARCHIVO})$`, "i");
+const ARCHIVO_ENTRE_COMILLAS_RE = new RegExp(`\\s?«[^\\s«»"]+\\.(?:${PATRON_EXTENSION_ARCHIVO})»`, "gi");
+
+/** True si el texto es un nombre de archivo («1792432546914_b2vsyy.pdf») y no un titulo legible. */
+export function esNombreArchivoSgc(texto: string | null | undefined): boolean {
+  return TITULO_ARCHIVO_RE.test((texto ?? "").trim());
+}
+
+interface ObservacionTitulable {
+  title?: string | null;
+  nombre?: string | null;
+  requisito?: string | null;
+  categoria?: string | null;
+  category?: string | null;
+}
+
+function esObservacionDeContrato(o: ObservacionTitulable): boolean {
+  const categoria = o.categoria ?? o.category;
+  return (
+    categoria === SGC_DOCUMENT_CATEGORIES.CONTRACT ||
+    categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO ||
+    categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO
+  );
+}
+
+/**
+ * Titulo de una observacion para el cliente. El SGC a veces titula con el nombre fisico del
+ * archivo (hash o `contrato-…-<timestamp>.pdf`): en ese caso se muestra el requisito local
+ * (Vigencia, DNI, Ficha RUC) o el contrato. Solo presentacion; los vinculos usan `title` crudo.
+ */
+export function tituloVisibleObservacionSgc(o: ObservacionTitulable): string {
+  const titulo = repararTextoSgc((o.title ?? "").trim());
+  if (titulo && !esNombreArchivoSgc(titulo)) return titulo;
+  const requisito = ANEXOS_REQUERIDOS.find((a) => a.key === o.requisito)?.label;
+  if (requisito) return requisito;
+  if (esObservacionDeContrato(o)) return SGC_TITULOS_VISIBLES.CONTRATO;
+  const nombre = repararTextoSgc((o.nombre ?? "").trim());
+  if (nombre && !esNombreArchivoSgc(nombre)) return nombre;
+  return titulo || nombre ? SGC_TITULOS_VISIBLES.DOCUMENTO : "Documento";
+}
+
+/**
+ * Mensaje de una observacion para el cliente: quita los nombres fisicos de archivo
+ * («Corrige el adjunto «1792438739402_885vb6.pdf»…») y, si se conoce, nombra el requisito.
+ */
+export function mensajeVisibleObservacionSgc(o: ObservacionTitulable & { message?: string | null }): string {
+  const mensaje = repararTextoSgc(o.message ?? "");
+  const titulo = tituloVisibleObservacionSgc(o);
+  const nombrable =
+    titulo !== SGC_TITULOS_VISIBLES.DOCUMENTO && titulo !== SGC_TITULOS_VISIBLES.CONTRATO && titulo !== "Documento";
+  return mensaje.replace(ARCHIVO_ENTRE_COMILLAS_RE, nombrable ? ` «${titulo}»` : "");
+}
+
 /**
  * Documentos que se nombran en el aviso de devolucion al cliente: solo observaciones abiertas y,
  * en un grupo, cada archivo que se pide (no el titulo generico «Se solicita documentos»).
  */
 export function documentosAvisoDevolucionSgc(
-  observaciones: ReadonlyArray<ObservacionConPiezas & { status?: string | null; title?: string | null; message?: string | null }>,
+  observaciones: ReadonlyArray<ObservacionConPiezas & ObservacionTitulable & { status?: string | null; message?: string | null }>,
 ): string[] {
   const salida: string[] = [];
   for (const o of observaciones) {
@@ -433,7 +491,9 @@ export function documentosAvisoDevolucionSgc(
       salida.push(...piezas);
       continue;
     }
-    const titulo = repararTextoSgc(o.title?.trim() || (o.message ?? "").slice(0, 120));
+    const titulo = o.title?.trim()
+      ? tituloVisibleObservacionSgc(o)
+      : repararTextoSgc((o.message ?? "").slice(0, 120));
     if (titulo.length > 0) salida.push(titulo);
   }
   return salida;

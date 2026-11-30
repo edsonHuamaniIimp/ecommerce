@@ -47,7 +47,7 @@ export const PLANTILLAS_ALERTA_EN: { [K in AlertaClave]: (datos: AlertaDatosMap[
   }),
   "documentos-observados": ({ stands, total, documentos }) => ({
     titulo: "Documents observed",
-    mensaje: `The reviewing area observed ${total} document(s) of request ${stands}.${documentos?.length ? ` Documents: ${documentos.join("; ")}.` : ""} Upload the new versions and resubmit the request for review.`,
+    mensaje: `The reviewing area observed ${total} ${total === 1 ? "document" : "documents"} of request ${stands}.${documentos?.length ? ` Documents: ${documentos.join("; ")}.` : ""} Upload the new versions and resubmit the request for review.`,
   }),
   "sgc-rechazado": ({ stands, motivo }) => ({
     titulo: "Request rejected by the legal area",

@@ -25,6 +25,8 @@ import {
   observacionesSgcSubsanadas,
   piezasObservacionSgc,
   sgcObservacionesAbiertas,
+  textoArchivosPendientesSgc,
+  textoObservacionSgc,
   tieneObservacionSgcAnexos,
   tieneObservacionSgcContrato,
 } from "../solicitud-documentos";
@@ -937,5 +939,32 @@ describe("documentoCubreObservacionSgc (B7: el original observado no es su corre
   it("sin fecha en la observacion no excluye por fecha; un documento no activo nunca cubre", () => {
     expect(documentoCubreObservacionSgc(doc({ sgcDocumentId: "sgc-vig", createdAt: "2026-11-20T10:00:00.000Z" }), { ...obs, createdAt: null })).toBe(true);
     expect(documentoCubreObservacionSgc(doc({ sgcDocumentId: "sgc-vig", estado: ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO, createdAt: "2026-11-26T10:00:00.000Z" }), obs)).toBe(false);
+  });
+});
+
+describe("textoObservacionSgc (D1: cuenta archivos, no observaciones)", () => {
+  const OBS = "2026-11-25T10:00:00.000Z";
+  const contrato = { observationId: "o-c", category: "contract", title: "Contrato", message: "Corrige el contrato", createdAt: OBS, documentId: "d-c" };
+  const grupo = (n: number) => ({
+    observationId: "o-g", category: "annex", title: "Se solicita documentos", message: "Falta adjuntar: Se solicita documentos.", createdAt: OBS,
+    pieces: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, title: `Pieza ${i + 1}` })),
+  });
+  it("un grupo de 3 piezas son 3 documentos, no «un documento»", () => {
+    expect(textoObservacionSgc({ ...devuelto, sgcObservaciones: [grupo(3)] })).toBe("El área legal pide 3 documentos. Súbelos y solicita una nueva revisión.");
+  });
+  it("un solo archivo usa singular", () => {
+    expect(textoObservacionSgc({ ...devuelto, sgcObservaciones: [grupo(1)] })).toBe("El área legal pide 1 documento. Súbelo y solicita una nueva revisión.");
+  });
+  it("contrato + grupo nombra el contrato y cuenta solo los anexos", () => {
+    expect(textoObservacionSgc({ ...devuelto, sgcObservaciones: [contrato, grupo(2)] })).toBe(
+      "El área legal observó el contrato y pide 2 documentos. Revisa el detalle y solicita una nueva revisión.",
+    );
+  });
+  it("solo contrato remite al comentario (el comentario puede pedir otro anexo)", () => {
+    expect(textoObservacionSgc({ ...devuelto, sgcObservaciones: [contrato] })).toContain("Revisa el comentario");
+  });
+  it("«Te piden» respeta el plural", () => {
+    expect(textoArchivosPendientesSgc(1, 0)).toBe("Te piden 1 archivo; llevas 0.");
+    expect(textoArchivosPendientesSgc(3, 1)).toBe("Te piden 3 archivos; llevas 1.");
   });
 });

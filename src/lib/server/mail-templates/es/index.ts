@@ -643,7 +643,7 @@ export const plantillasEs: PlantillasEmail = {
     html: envoltura(
       "Documentos observados",
       `
-        <p>El area revisor observo documentos de tu solicitud para el stand <strong>${esc(standCodes)}</strong>.</p>
+        <p>El área revisora observó documentos de tu solicitud para el stand <strong>${esc(standCodes)}</strong>.</p>
         <p style="font-size:13px;color:#475569"><strong>Documentos observados:</strong></p>
         <ul style="font-size:13px;color:#475569;padding-left:18px">
           ${documentos.map((d) => `<li style="margin-bottom:6px">${esc(d)}</li>`).join("")}

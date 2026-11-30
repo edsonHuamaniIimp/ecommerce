@@ -13,7 +13,7 @@ import { useSearchParams } from "next/navigation";
 import { solicitudesService } from "@/lib/client/api/services/solicitudes-service";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { stringUtils } from "@/lib/shared/utils/string";
-import { repararTextoSgc } from "@/lib/shared/utils/sgc";
+import { mensajeVisibleObservacionSgc, tituloVisibleObservacionSgc } from "@/lib/shared/utils/sgc";
 import { ComentarioAreaLegalSgc } from "@/components/sgc/comentario-area-legal-sgc";
 import { ObservacionesSgcLista } from "@/components/sgc/observaciones-sgc-lista";
 import { useAlertaNavigate } from "@/hooks/use-alerta-navigate";
@@ -29,7 +29,7 @@ import { RecortePlano, type RecortePlanoHandle } from "@/components/plano/recort
 import { RESULTADOS_APROBACION, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_SOLICITUD, ESTADOS_REEVALUACION, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, MAESTRA_TABLAS, BADGE_STYLES, SGC_LIFECYCLE_STATUSES, SGC_OBSERVACION_ESTADOS, NIUBIZ_HABILITADO, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, VISTAS_BANDEJA, PERMISSIONS } from "@/lib/shared/constants";
 import { areasRevisionLocal, legalDelegadaAlSgc } from "@/lib/shared/utils/revision-areas";
 import { formatearPrecioSolicitud } from "@/lib/shared/utils/moneda";
-import { anexosBloqueantesFaltantes, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, devolucionSgcSinDetalle, enVentanaContratoReserva, enVentanaLegalSgc, enVentanaDocumentosSgc, enVentanaSubsanacionSgc, esperandoContratoCorregidoSgc, esObservacionSgcAnexo, esObservacionSgcContrato, estadoCorreccionSgc, observacionContratoSgcPendiente, observacionesSgcSubsanadas, requiereDocsReevaluacion, sgcObservacionesAbiertas, tieneObservacionSgcAnexos } from "@/lib/shared/utils/solicitud-documentos";
+import { anexosBloqueantesFaltantes, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, devolucionSgcSinDetalle, enVentanaContratoReserva, enVentanaLegalSgc, enVentanaDocumentosSgc, enVentanaSubsanacionSgc, esperandoContratoCorregidoSgc, esObservacionSgcAnexo, esObservacionSgcContrato, estadoCorreccionSgc, observacionContratoSgcPendiente, observacionesSgcSubsanadas, requiereDocsReevaluacion, sgcObservacionesAbiertas, textoArchivosPendientesSgc, textoObservacionSgc, tieneObservacionSgcAnexos, tieneObservacionSgcContrato } from "@/lib/shared/utils/solicitud-documentos";
 import { casosManualSolicitud } from "@/lib/shared/utils/manual-casos";
 import { ManualCasosBoton } from "@/components/manual/manual-casos-dialog";
 import { sgcAprobado } from "@/lib/shared/utils/sgc-estado";
@@ -83,6 +83,15 @@ function puedeEliminarDocumentoActual(row: SolicitudRow, doc: SolicitudRow["docs
 
 function reenvioSgcPendiente(row: SolicitudRow): boolean {
   return sgcObservacionesAbiertas(row).length > 0 && !observacionesSgcSubsanadas(row);
+}
+
+/**
+ * El SGC solo marco el contrato y el comentario puede pedir otro anexo (casos ISC/EXCELLENCE):
+ * el cliente necesita subirlo antes de solicitar la nueva revision. El servidor envia lo subido
+ * tras la devolucion vigente (`esExtra`). Antes no habia ningun boton para hacerlo.
+ */
+function anexosLibresSgc(row: SolicitudRow): boolean {
+  return tieneObservacionSgcContrato(row) && !tieneObservacionSgcAnexos(row) && !reenvioSgcYaEnviado(row);
 }
 
 /** La correccion ya se envio y sigue pendiente la respuesta del area legal. */
@@ -194,7 +203,7 @@ function etiquetaEstadoArea(estado: string): string {
 /** Item del timeline para el paso "Legal (SGC)" segun el estado del expediente SGC. */
 function estadoSgcItem(row: SolicitudRow): { key: string; label: string; estado: string; etiqueta: string; badge: string; comentario: string | null } {
   if (sgcAprobado(row.sgcLifecycleStatus)) {
-    return { key: "sgc", label: REVISION_AREA_SGC_LABEL, estado: RESULTADOS_APROBACION.APROBADO, etiqueta: "Aprobado por el area legal", badge: BADGE_STYLES.SUCCESS, comentario: null };
+    return { key: "sgc", label: REVISION_AREA_SGC_LABEL, estado: RESULTADOS_APROBACION.APROBADO, etiqueta: "Aprobado por el área legal", badge: BADGE_STYLES.SUCCESS, comentario: null };
   }
   /* Devuelto (observado) o rechazado: el cliente debe corregir y volver a firmar. */
   if (
@@ -205,16 +214,16 @@ function estadoSgcItem(row: SolicitudRow): { key: string; label: string; estado:
       key: "sgc",
       label: REVISION_AREA_SGC_LABEL,
       estado: RESULTADOS_APROBACION.RECHAZADO,
-      etiqueta: row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED ? "Rechazado por el area legal" : "Observado por el area legal",
+      etiqueta: row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED ? "Rechazado por el área legal" : "Observado por el área legal",
       badge: BADGE_STYLES.DESTRUCTIVE,
-      comentario: row.sgcSubsanacionMotivo ?? row.sgcDevolucionMotivo ?? "El area legal observo tu solicitud. Corrige los documentos observados.",
+      comentario: row.sgcSubsanacionMotivo ?? row.sgcDevolucionMotivo ?? "El área legal observó tu solicitud. Corrige los documentos observados.",
     };
   }
   return {
     key: "sgc",
     label: REVISION_AREA_SGC_LABEL,
     estado: RESULTADOS_APROBACION.PENDIENTE,
-    etiqueta: row.sgcEstadoEnvio ? "En revision con el area legal" : "Derivado al area legal",
+    etiqueta: row.sgcEstadoEnvio ? "En revisión con el área legal" : "Derivado al área legal",
     badge: BADGE_STYLES.INFO,
     comentario: null,
   };
@@ -440,9 +449,9 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
   const handleReenviarObservacion = async (row: SolicitudRow) => {
     const devueltoSgc = enVentanaDocumentosSgc(row);
     const ok = await confirm({
-      title: devueltoSgc ? (reenvioSgcPendiente(row) ? "Falta corregir documentos" : reenvioSgcYaEnviado(row) ? "Revisión solicitada" : "Solicitar nueva revisión") : "Reenviar solicitud a revision",
+      title: devueltoSgc ? (reenvioSgcPendiente(row) ? "Falta corregir documentos" : reenvioSgcYaEnviado(row) ? "Revisión solicitada" : "Solicitar nueva revisión") : "Reenviar solicitud a revisión",
       description: devueltoSgc
-        ? "Se enviaran al area legal los documentos corregidos y, si corresponde, el contrato firmado; se solicitara una nueva revision. Continuar?"
+        ? "Se enviarán al área legal los documentos corregidos y, si corresponde, el contrato firmado, y se solicitará una nueva revisión. ¿Continuar?"
         : "Se validarán las nuevas versiones de los documentos observados y la solicitud volverá a la revisión del área Asociado. ¿Continuar?",
       confirmLabel: "Reenviar",
     });
@@ -450,7 +459,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
     setReenviandoObservacion(true);
     try {
       await solicitudesService.reenviarObservacion({ solicitudId: row.id });
-      toast.success(devueltoSgc ? "Solicitud reenviada para una nueva revision" : "Solicitud reenviada a revision");
+      toast.success(devueltoSgc ? "Solicitud reenviada para una nueva revisión" : "Solicitud reenviada a revisión");
       await openDetail(row.id);
       await load();
     } catch (e) {
@@ -688,25 +697,23 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                                 ? "El área legal rechazó tu solicitud. Revisa el motivo, corrige lo indicado y solicita una nueva revisión."
                                 : obsSgc.length > 0
                                 ? obsSgcCorregidas
-                                  ? reenvioSgcYaEnviado(row) ? "La corrección fue enviada. El área legal la está revisando." : correccionSgc.faltantes.length === 0 ? "La corrección fue registrada. Solicita una nueva revisión." : `Te piden ${correccionSgc.requeridos} archivos; llevas ${correccionSgc.cubiertos}.`
-                                  : obsSgc.length === 1
-                                    ? "El área legal observó un documento. Corrígelo y solicita una nueva revisión."
-                                    : `El área legal observó ${obsSgc.length} documentos. Corrígelos y solicita una nueva revisión.`
+                                  ? reenvioSgcYaEnviado(row) ? "La corrección fue enviada. El área legal la está revisando." : correccionSgc.faltantes.length === 0 ? "La corrección fue registrada. Solicita una nueva revisión." : textoArchivosPendientesSgc(correccionSgc.requeridos, correccionSgc.cubiertos)
+                                  : textoObservacionSgc(row)
                                 : devueltoSgcSinObs
                                   ? row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED
                                     ? "El área legal rechazó tu solicitud. Revisa el motivo y corrige lo indicado."
                                     : "El área legal devolvió tu solicitud. Revisa el motivo y corrige lo indicado."
                                 : a.tieneAnexosObservados
-                                  ? "El area revisora observo documentos. Sube las nuevas versiones y reenvia."
+                                  ? "El área revisora observó documentos. Sube las nuevas versiones y reenvía tu solicitud."
                                   : a.esperandoContratoCorregidoFirmado
-                                    ? "El contrato firmado fue observado. Espera la version corregida del administrador."
+                                    ? "El contrato firmado fue observado. Espera la versión corregida del administrador."
                                     : a.contratoCorregidoPendienteFirma
-                                      ? "El contrato corregido esta listo. Firmalo y reenvia tu solicitud."
+                                      ? "El contrato corregido está listo. Fírmalo y reenvía tu solicitud."
                                       : a.contratoAdminPendienteCorreccion
-                                        ? "El contrato fue observado. Espera la version corregida del administrador."
+                                        ? "El contrato fue observado. Espera la versión corregida del administrador."
                                         : a.pendientesReemplazo.length === 0
-                                          ? "La observacion fue subsanada. Puedes reenviar tu solicitud."
-                                          : "El area revisora observo documentos. Sube las nuevas versiones y reenvia."}
+                                          ? "La observación fue subsanada. Puedes reenviar tu solicitud."
+                                          : "El área revisora observó documentos. Sube las nuevas versiones y reenvía tu solicitud."}
                             </p>
                             {obsSgc.length > 0 && !obsSgcCorregidas && (
                               <ObservacionesSgcLista
@@ -774,7 +781,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                               <span>Subsanar observación</span>
                             </Button>
                           )}
-                            {(esAdmin || !soloLectura) && enVentanaDocumentosSgc(row) && ((tieneObservacionSgcAnexos(row) && !observacionesSgcSubsanadas(row)) || devolucionSgcSinDetalle(row)) && (
+                            {(esAdmin || !soloLectura) && enVentanaDocumentosSgc(row) && ((tieneObservacionSgcAnexos(row) && !observacionesSgcSubsanadas(row)) || devolucionSgcSinDetalle(row) || anexosLibresSgc(row)) && (
                             <Button size="sm" variant="outline" className="w-full justify-center gap-1.5 sm:w-auto"
                               title={soloLectura ? "Modo prueba: no guarda ni envía nada" : undefined}
                               onClick={() => openClienteUpload(row, "anexos")}>
@@ -934,7 +941,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                                 <span>Subsanar observación</span>
                               </Button>
                             )}
-                          {(esAdmin || !soloLectura) && enVentanaDocumentosSgc(row) && ((tieneObservacionSgcAnexos(row) && !observacionesSgcSubsanadas(row)) || devolucionSgcSinDetalle(row)) && (
+                          {(esAdmin || !soloLectura) && enVentanaDocumentosSgc(row) && ((tieneObservacionSgcAnexos(row) && !observacionesSgcSubsanadas(row)) || devolucionSgcSinDetalle(row) || anexosLibresSgc(row)) && (
                               <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs"
                                 title={soloLectura ? "Modo prueba: no guarda ni envía nada" : undefined}
                                 onClick={() => openClienteUpload(row, "anexos")}>
@@ -1501,14 +1508,16 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                               .filter((o) => o.status !== SGC_OBSERVACION_ESTADOS.RESOLVED && o.message && esObservacionSgcContrato(o))
                               .map((o, i) => (
                                 <li key={o.observationId ?? `obs-sgc-${i}`}>
-                                  • {repararTextoSgc(o.title ?? o.nombre ?? "Documento")}
-                                  {o.versionNumber ? ` (v${o.versionNumber})` : ""}: {repararTextoSgc(o.message)}
+                                  • {tituloVisibleObservacionSgc(o)}
+                                  {o.versionNumber ? ` (v${o.versionNumber})` : ""}: {mensajeVisibleObservacionSgc(o)}
                                 </li>
                               ))}
                           </ul>
                         )}
                         <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                          Firma el contrato corregido para que la administración lo reenvíe al SGC.
+                          {anexosLibresSgc(detailRow)
+                            ? "Firma el contrato corregido. Si el comentario pide otro documento, súbelo con Subir / reemplazar documentos. Luego pulsa Solicitar nueva revisión."
+                            : "Firma el contrato corregido y luego pulsa Solicitar nueva revisión."}
                         </p>
                       </div>
                     </div>
@@ -1529,6 +1538,14 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                         <PenLine className="h-3.5 w-3.5" />
                         <span>Firmar contrato</span>
                       </Button>
+                      {anexosLibresSgc(detailRow) && (
+                        <Button size="sm" variant="outline" className="w-full gap-1.5 sm:w-auto"
+                          title={soloLectura ? "Modo prueba: no guarda ni envía nada" : undefined}
+                          onClick={() => openClienteUpload(detailRow, "anexos")}>
+                          <Upload className="h-3.5 w-3.5" />
+                          <span>Subir / reemplazar documentos</span>
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </ModalSection>

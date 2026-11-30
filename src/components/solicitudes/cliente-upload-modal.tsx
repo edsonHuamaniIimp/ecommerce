@@ -11,11 +11,11 @@ import { portalEmpresaService } from "@/lib/client/api/services/portal-empresa-s
 import { uploadService } from "@/lib/client/api/services/upload-service";
 import { ANEXOS_BLOQUEANTES, ANEXOS_OTROS_EXTENSIONES, ANEXOS_REQUERIDOS, ANEXOS_UPLOAD_EXTENSIONES_TODAS, ANEXOS_UPLOAD_MAX_BYTES, ESTADOS_DOCUMENTO_SOLICITUD, FIRMA_PERFIL_EXTENSIONES, FIRMA_PERFIL_MAX_BYTES, ORIGENES_DOCUMENTO, TIPOS_DOCUMENTO_SOLICITUD, SGC_OBSERVACION_ESTADOS, extensionesPermitidasAnexo } from "@/lib/shared/constants";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
-import { repararTextoSgc } from "@/lib/shared/utils/sgc";
+import { mensajeVisibleObservacionSgc, repararTextoSgc, tituloVisibleObservacionSgc } from "@/lib/shared/utils/sgc";
 import { ComentarioAreaLegalSgc } from "@/components/sgc/comentario-area-legal-sgc";
 import { ObservacionesSgcLista } from "@/components/sgc/observaciones-sgc-lista";
 import { dateUtils } from "@/lib/shared/utils/date";
-import { devolucionSgcSinDetalle, documentoCubreObservacionSgc, esObservacionSgcContrato, estadoCorreccionSgc, observacionContratoSgcPendiente, observacionesSgcSubsanadas, piezasObservacionSgc, type SgcObservacionLike } from "@/lib/shared/utils/solicitud-documentos";
+import { devolucionSgcSinDetalle, documentoCubreObservacionSgc, enVentanaDocumentosSgc, esObservacionSgcContrato, estadoCorreccionSgc, observacionContratoSgcPendiente, observacionesSgcSubsanadas, piezasObservacionSgc, textoArchivosPendientesSgc, type SgcObservacionLike } from "@/lib/shared/utils/solicitud-documentos";
 import { FirmaContratoWorkspace } from "./firma-contrato-workspace";
 import type { SolicitudDTO } from "@/types/dto/solicitudes/solicitudes-response.dto";
 import type { EmpresaRepresentanteAdicionalDTO } from "@/types/dto/empresas";
@@ -360,6 +360,10 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
   const observacionContratoSgc = observacionesSgc.find(esObservacionSgcContrato) ?? null;
   /* El SGC devolvio sin marcar documentos: el cliente puede reemplazar cualquier anexo. */
   const sinDetalleSgc = !esContrato && devolucionSgcSinDetalle(solicitud);
+  /* Solo el contrato esta observado y el comentario puede pedir otro anexo (ISC/EXCELLENCE): se
+   * permite reemplazar cualquier anexo; el servidor envia lo subido tras la devolucion vigente. */
+  const anexosLibresSgc =
+    !esContrato && Boolean(observacionContratoSgc) && observacionesSgcAnexos.length === 0 && enVentanaDocumentosSgc(solicitud);
   const contratoSgcPendiente = observacionContratoSgcPendiente(solicitud);
   const requiereNuevoContratoSgc = contratoSgcPendiente && (
     !contratoAdmin ||
@@ -438,7 +442,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
     }
     if (existente) {
       if (!/\.pdf($|\?)/i.test(existente)) {
-        setError("El contrato vigente no tiene una version PDF para previsualizar.");
+        setError("El contrato vigente no tiene una versión PDF para previsualizar.");
         return;
       }
       setContratoPreviewUrl(existente);
@@ -585,7 +589,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
         {solicitud.revisionAsociado?.comentario && (
           <div className="mt-2 rounded-md border border-border bg-muted/40 px-2.5 py-2">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Observacion del area revisora
+              Observación del área revisora
             </p>
             <p className="mt-0.5 text-[11px] text-foreground">{solicitud.revisionAsociado.comentario}</p>
           </div>
@@ -596,7 +600,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
           <div className={`mt-2 rounded-md border px-2.5 py-2 ${observacionesSgcCorregidas ? "border-success/30 bg-success/5" : "border-destructive/30 bg-destructive/5"}`}>
             <p className={`text-[10px] font-semibold uppercase tracking-wider ${observacionesSgcCorregidas ? "text-success" : "text-destructive"}`}>
               {observacionesSgcCorregidas
-                ? correccionReenviadaSgc ? "Corrección enviada al SGC" : "Corrección registrada"
+                ? correccionReenviadaSgc ? "Corrección enviada al área legal" : "Corrección registrada"
                 : "Observación del área legal"}
             </p>
             {observacionesSgcCorregidas ? (
@@ -613,7 +617,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
                   </p>
                 ) : (
                   <p className="mt-1.5 text-[11px] text-foreground">
-                    Si el área legal te pide otro documento en su comentario, adjúntalo con <strong>Adjuntar documentos</strong> antes de firmar: se enviará junto con el contrato.
+                    Si el área legal te pide otro documento en su comentario, súbelo con <strong>Subir / reemplazar documentos</strong> (en tu solicitud) antes de pulsar <strong>Solicitar nueva revisión</strong>: se enviará junto con el contrato.
                   </p>
                 )}
               </>
@@ -645,7 +649,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
         )}
         {!esContrato && observacionContratoSgc && (
           <p className="mt-2 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-2 text-[11px] text-primary">
-            El contrato se subsana aparte con <strong>Subsanar observación</strong>. En esta ventana reemplaza solo los anexos.
+            El contrato se firma aparte, con el botón de firma de tu solicitud. En esta ventana sube o reemplaza solo los anexos.
           </p>
         )}
         {sinDetalleSgc && (
@@ -658,8 +662,8 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
           <div className={`mt-2 rounded-md border px-2.5 py-2 ${observacionesSgcAnexosCorregidas ? "border-success/30 bg-success/5" : "border-destructive/30 bg-destructive/5"}`}>
             <p className={`text-[10px] font-semibold uppercase tracking-wider ${observacionesSgcAnexosCorregidas ? "text-success" : "text-destructive"}`}>
               {observacionesSgcAnexosCorregidas
-                ? correccionReenviadaSgc ? "Corrección enviada al SGC" : "Corrección registrada"
-                : `Te piden ${correccionSgcAnexos.requeridos} archivos; llevas ${cubiertosSgcAnexos}${pendientesSgcAnexos > 0 ? ` (${pendientesSgcAnexos} listo${pendientesSgcAnexos === 1 ? "" : "s"} para enviar)` : ""}.`}
+                ? correccionReenviadaSgc ? "Corrección enviada al área legal" : "Corrección registrada"
+                : `${textoArchivosPendientesSgc(correccionSgcAnexos.requeridos, cubiertosSgcAnexos).slice(0, -1)}${pendientesSgcAnexos > 0 ? ` (${pendientesSgcAnexos} listo${pendientesSgcAnexos === 1 ? "" : "s"} para enviar)` : ""}.`}
             </p>
             {observacionesSgcAnexosCorregidas ? (
               <p className="mt-0.5 text-[11px] text-foreground">Tu corrección fue enviada. Solicita una nueva revisión para que el área legal la valide.</p>
@@ -800,8 +804,8 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
               <Label className="text-xs">{esContrato ? "Documentos requeridos (anexos del contrato)" : "Documentos requeridos"}</Label>
               <p className="mt-0.5 text-[10px] text-muted-foreground">
                 {esContrato
-                  ? "Anexos que acompanan al contrato firmado; adjunta los que fueron observados."
-                  : "Adjunta los documentos solicitados por el area revisora."}
+                  ? "Anexos que acompañan al contrato firmado; adjunta los que fueron observados."
+                  : "Adjunta los documentos solicitados por el área revisora."}
               </p>
             </div>
             <div className="space-y-1">
@@ -837,13 +841,13 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
                       )}
                       {!existente && observado && (
                         <span className="block text-[10px] text-warning">
-                          Observado{motivoPropio ? `: ${motivoPropio}` : ""} - sube una nueva version
+                          Observado{motivoPropio ? `: ${motivoPropio}` : ""}: sube una nueva versión
                         </span>
                       )}
                       {observacionSgc && (
                         observacionCorregida
-                          ? <span className="block text-[10px] text-emerald-600">Corregido - pendiente de validacion del area legal</span>
-                          : <span className="block text-[10px] text-destructive">Area legal: {repararTextoSgc(observacionSgc.message)}</span>
+                          ? <span className="block text-[10px] text-emerald-600">Corregido: pendiente de validación del área legal</span>
+                          : <span className="block text-[10px] text-destructive">Área legal: {mensajeVisibleObservacionSgc(observacionSgc)}</span>
                       )}
                     </span>
                     {pendiente ? (
@@ -861,7 +865,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
                         {existente && (
                           <a href={existente.url} target="_blank" className="text-primary hover:underline">Ver</a>
                         )}
-                        {(!existente || (observacionSgc && !observacionCorregida) || observado || sinDetalleSgc) && (
+                        {(!existente || (observacionSgc && !observacionCorregida) || observado || sinDetalleSgc || anexosLibresSgc) && (
                           <Button variant="outline" size="sm" className="h-7 shrink-0 rounded-full px-2.5 text-[11px]"
                             disabled={uploading} onClick={() => abrirSelector(a.key, observacionSgc?.observationId ?? null, observacionSgc?.title ?? null, observacionSgc?.documentId ?? null)}>
                             {observacionFaltante || !existente || observado ? "Adjuntar" : "Reemplazar"}
@@ -894,13 +898,13 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
                       className={`rounded-lg border px-3 py-2.5 text-xs ${corregida ? "border-border/70 bg-background" : "border-warning/50 bg-warning/5"}`}
                     >
                       <span className="flex flex-wrap items-center gap-1.5">
-                        {repararTextoSgc(o.title ?? o.nombre ?? "Documentos adicionales")}
+                        {o.title || o.nombre ? tituloVisibleObservacionSgc(o) : "Documentos adicionales"}
                         <Badge className="pointer-events-none border-primary/20 bg-primary/10 text-[9px] text-primary">
                           <span>Archivo nuevo</span>
                         </Badge>
                       </span>
                       <span className="mt-1 block text-[10px] text-muted-foreground">
-                        El SGC pide {estadoPiezas.length} archivo{estadoPiezas.length === 1 ? "" : "s"} para este grupo. Adjunta uno en cada fila.
+                        {estadoPiezas.length === 1 ? "El área legal pide 1 archivo." : `El área legal pide ${estadoPiezas.length} archivos. Adjunta uno en cada fila.`}
                       </span>
                       <div className="mt-2 space-y-1.5">
                         {estadoPiezas.map((pieza) => {
@@ -955,8 +959,8 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
                         })}
                       </div>
                       {corregida
-                        ? <span className="mt-1.5 block text-[10px] text-emerald-600">Corregido - pendiente de validacion del area legal</span>
-                        : <span className="mt-1.5 block text-[10px] text-destructive">Area legal: {repararTextoSgc(o.message)}</span>}
+                        ? <span className="mt-1.5 block text-[10px] text-emerald-600">Corregido: pendiente de validación del área legal</span>
+                        : <span className="mt-1.5 block text-[10px] text-destructive">Área legal: {mensajeVisibleObservacionSgc(o)}</span>}
                     </div>
                   );
                 }
@@ -996,14 +1000,16 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
                       : <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
                     <span className="flex-1">
                       <span className="flex flex-wrap items-center gap-1.5">
-                        {repararTextoSgc(o.title ?? o.nombre ?? "Documento adicional")}
+                        {o.title || o.nombre ? tituloVisibleObservacionSgc(o) : "Documento adicional"}
                         <Badge className={`pointer-events-none text-[9px] ${requiereVersionExistente ? "border-warning/30 bg-warning/10 text-warning" : "border-primary/20 bg-primary/10 text-primary"}`}>
                           <span>{requiereVersionExistente ? "Versión corregida" : "Archivo nuevo"}</span>
                         </Badge>
                       </span>
-                      <span className="mt-1 block text-[10px] text-muted-foreground">
-                        El SGC pide {totalEsperados} archivo{totalEsperados === 1 ? "" : "s"} para este grupo.
-                      </span>
+                      {totalEsperados > 1 && (
+                        <span className="mt-1 block text-[10px] text-muted-foreground">
+                          El área legal pide {totalEsperados} archivos.
+                        </span>
+                      )}
                       <span className="mt-1 block space-y-0.5">
                         {piezasVisibles.map((pieza) => (
                           <span key={pieza.key} className="flex items-center gap-1.5 text-[10px]">
@@ -1018,8 +1024,8 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
                         ))}
                       </span>
                       {corregida
-                        ? <span className="block text-[10px] text-emerald-600">Corregido - pendiente de validacion del area legal</span>
-                        : <span className="block text-[10px] text-destructive">Area legal: {repararTextoSgc(o.message)}</span>}
+                        ? <span className="block text-[10px] text-emerald-600">Corregido: pendiente de validación del área legal</span>
+                        : <span className="block text-[10px] text-destructive">Área legal: {mensajeVisibleObservacionSgc(o)}</span>}
                     </span>
                     {pendiente ? (
                       <span className="flex shrink-0 items-center gap-2">
@@ -1068,7 +1074,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
             </div>
             {faltanObs.length > 0 && (
               <p className="rounded-md border border-warning/30 bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning">
-                Faltan reemplazar {faltanObs.length} anexo(s) observado(s) antes de enviar.
+                Falta reemplazar {faltanObs.length} {faltanObs.length === 1 ? "anexo observado" : "anexos observados"} antes de enviar.
               </p>
             )}
           </div>
@@ -1092,7 +1098,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
                   </div>
                   {firmadoAnterior && doc.id === firmadoActivo?.id && (
                     <Badge className="pointer-events-none shrink-0 text-[9px] bg-muted text-muted-foreground border-border">
-                      <span>Version anterior</span>
+                      <span>Versión anterior</span>
                     </Badge>
                   )}
                   {!modoPrueba && !soloFirmaDigital && puedeEliminarDoc(doc) && (
@@ -1131,7 +1137,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
                 size="sm"
                 className="w-full rounded-full text-xs font-semibold sm:w-auto"
                 disabled={uploading || sending || abriendoFirma || !puedeAbrirFirma || contratoEnRegeneracion}
-                title={contratoEnRegeneracion ? "Estamos preparando el contrato corregido. Vuelve a abrir esta ventana en unos segundos." : !puedeAbrirFirma ? contratoSgcPendiente ? "Se preparará la nueva versión del contrato para firmar." : "No hay una version PDF del contrato para firmar." : firmantesSinFirma.length > 0 ? `Faltan ${firmantesSinFirma.length} firma(s); puedes capturarlas en la vista de firma.` : undefined}
+                title={contratoEnRegeneracion ? "Estamos preparando el contrato corregido. Vuelve a abrir esta ventana en unos segundos." : !puedeAbrirFirma ? contratoSgcPendiente ? "Se preparará la nueva versión del contrato para firmar." : "No hay una versión PDF del contrato para firmar." : firmantesSinFirma.length > 0 ? `Faltan ${firmantesSinFirma.length} firma(s); puedes capturarlas en la vista de firma.` : undefined}
                 onClick={() => { void abrirFirmaWorkspace(); }}
               >
                 {contratoEnRegeneracion || abriendoFirma ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <PenLine className="mr-1 h-3 w-3" />}
@@ -1163,7 +1169,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
               title={faltanObs.length > 0
                 ? "Reemplaza todos los anexos observados antes de enviar"
                 : piezasSinArchivo
-                  ? "Adjunta un archivo por cada pieza solicitada por el SGC"
+                  ? "Adjunta un archivo por cada documento que pide el área legal"
                   : undefined}
               onClick={handleEnviar}>
               {sending ? "Enviando..." : "Enviar documentos"}

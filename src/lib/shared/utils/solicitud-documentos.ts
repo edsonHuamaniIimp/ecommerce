@@ -313,6 +313,31 @@ export function estadoCorreccionSgc(s: SolicitudDocumentosGate): EstadoCorreccio
   return { requeridos, cubiertos, faltantes };
 }
 
+/** «Te piden 1 archivo; llevas 0.» con el plural correcto (antes «1 archivos»). */
+export function textoArchivosPendientesSgc(requeridos: number, cubiertos: number): string {
+  return `Te piden ${requeridos} ${requeridos === 1 ? "archivo" : "archivos"}; llevas ${cubiertos}.`;
+}
+
+/**
+ * Accion requerida ante observaciones abiertas del SGC. Cuenta los archivos que se piden
+ * (piezas de un grupo, `expectedDocuments`) y no las observaciones: un grupo «Se solicita
+ * documentos» con 3 piezas son 3 documentos, no «un documento».
+ */
+export function textoObservacionSgc(s: SolicitudDocumentosGate): string {
+  const abiertas = sgcObservacionesAbiertas(s);
+  const contrato = abiertas.some(esObservacionSgcContrato);
+  const archivos = estadoCorreccionSgc({ ...s, sgcObservaciones: abiertas.filter(esObservacionSgcAnexo) }).requeridos;
+  const documentos = archivos === 1 ? "1 documento" : `${archivos} documentos`;
+  if (contrato && archivos > 0) {
+    return `El área legal observó el contrato y pide ${documentos}. Revisa el detalle y solicita una nueva revisión.`;
+  }
+  if (contrato) return "El área legal observó el contrato. Revisa el comentario, corrige lo indicado y solicita una nueva revisión.";
+  if (archivos > 0) {
+    return `El área legal pide ${documentos}. ${archivos === 1 ? "Súbelo" : "Súbelos"} y solicita una nueva revisión.`;
+  }
+  return "El área legal observó tu solicitud. Revisa el detalle y solicita una nueva revisión.";
+}
+
 /**
  * True si cada observacion vigente del SGC ya tiene una correccion del cliente
  * posterior a la observacion (una por observacion).

@@ -42,7 +42,7 @@ export const PLANTILLAS_ALERTA_ES: { [K in AlertaClave]: (datos: AlertaDatosMap[
   }),
   "documentos-observados": ({ stands, total, documentos }) => ({
     titulo: "Documentos observados",
-    mensaje: `El area revisora observo ${total} documento(s) de la solicitud ${stands}.${documentos?.length ? ` Documentos: ${documentos.join("; ")}.` : ""} Reemplaza las nuevas versiones y reenvia la solicitud a revision.`,
+    mensaje: `El área revisora observó ${total} ${total === 1 ? "documento" : "documentos"} de la solicitud ${stands}.${documentos?.length ? ` Documentos: ${documentos.join("; ")}.` : ""} Sube las nuevas versiones y vuelve a solicitar la revisión.`,
   }),
   "sgc-rechazado": ({ stands, motivo }) => ({
     titulo: "Solicitud rechazada por el área legal",

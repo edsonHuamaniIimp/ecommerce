@@ -3906,6 +3906,18 @@ export const SGC_TITULOS_DOCUMENTO = {
   CONTRATO_FIRMADO: "Contrato de separación de stand (firmado)",
 } as const;
 
+/**
+ * Titulos que ve el cliente cuando el SGC titula una observacion con el nombre fisico del
+ * archivo («1792432546914_b2vsyy.pdf»). Solo presentacion: el matching usa el titulo crudo.
+ */
+export const SGC_TITULOS_VISIBLES = {
+  CONTRATO: "Contrato de separación de stand",
+  DOCUMENTO: "Documento observado",
+} as const;
+
+/** Extensiones con las que se reconoce un titulo del SGC que en realidad es un nombre de archivo. */
+export const SGC_EXTENSIONES_TITULO_ARCHIVO = ["pdf", "doc", "docx", "xls", "xlsx", "jpg", "jpeg", "png", "webp", "gif", "zip", "rar"] as const;
+
 /** Tipos de documento adjunto de una solicitud (clasifica contrato vs anexo). */
 export const TIPOS_DOCUMENTO_SOLICITUD = {
   CONTRATO: "contrato",

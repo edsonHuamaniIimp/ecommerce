@@ -37,6 +37,29 @@ B1–B6 corregidos (commit `306cd736`). B8 se corrigió de paso: el aviso solo n
 
 Siguen visibles en esta corrida: D1 (S30 dice «observó un documento» y pide 8), D8 (un rechazo se lee como «observó» con badge «Observado»), D4 (cinco botones) y los textos sin tildes del aviso («El area revisora observo… reenvia»).
 
+## Cuarta corrida en QA (29-nov, `32499bb6`): 38 escenarios con siembra fiel a prod
+
+La siembra ahora registra los documentos enviados al SGC (`sgc_documento`) y deja los anexos originales sin `sgc_document_id`, como en prod (S01 y S02 lo conservan a propósito). Los 46 webhooks respondieron 200; 42 capturas (38 escritorio + 4 móvil) sin errores.
+
+| Corrección | Resultado en QA |
+|---|---|
+| N1 «Aprobado» con Legal revisando | S24 y S37 muestran **«En revisión legal»**. S31 y S35 (aprobados por el SGC) siguen «Aprobado» |
+| D8 rechazo | S21, S22 y S36: tarjeta «El área legal rechazó tu solicitud…» y aviso «Solicitud rechazada por el área legal» con el motivo |
+| B7 original como corrección | S01/S02: «Archivo 1 Pendiente» y «Subir versión corregida» activo |
+| N2/N3 (retroceso, `workflow.started`) y evento atrasado | Van al GET; en QA el contrato es ficticio (404): sin cambios y error en el inbox. En prod el GET responde |
+| Botones | Con la siembra real ya no aparece «Adjuntar documentos» (como en prod): 3 acciones en vez de 4–5 |
+
+**Correcciones al veredicto anterior:** B9, parte de D4 y el B7 visto eran artefactos de la siembra; B10 era un artefacto de encadenar rondas sin firma (ver bitácora §12).
+
+**Deuda de UI que sigue (real):** D1 (conteo «observó un documento» con 2–8 pedidos), D2 (contrato con nombre de archivo del SGC), D3 (textos repetidos), D5 («El SGC pide 1 archivo para este grupo» en observaciones individuales, avisos sin tildes), insignia «Observado» en un rechazo, D9 (`en_evaluacion`), D10 y, en el modal, el check verde de «Documentos requeridos» en un documento observado.
+
+### Correcciones tras la cuarta corrida (D1, D2, D5 y S38; pendientes de verificar en QA)
+
+- **S38 (bloqueante, vista al revisar D5):** con solo el contrato observado y un comentario que pide otro anexo (ISC/EXCELLENCE), el modal decía «adjúntalo con *Adjuntar documentos*», pero ese botón no aparece en esa etapa y el modal de contrato no muestra anexos: el cliente no podía subir la vigencia. Ahora la tarjeta y *Ver detalle* muestran **Subir / reemplazar documentos** y en ese modal cada anexo tiene **Reemplazar**. El servidor ya enviaba lo subido tras la devolución vigente (`esExtra`).
+- **D1:** la acción requerida cuenta archivos pedidos (piezas del grupo, `expectedDocuments`), no observaciones: «El área legal pide 3 documentos», «observó el contrato y pide 2 documentos». «Te piden 1 archivo» en singular.
+- **D2:** un título del SGC que es nombre de archivo (`1792432546914_b2vsyy.pdf`, `contrato-…-<timestamp>.pdf`) se muestra como el requisito local o «Contrato de separación de stand», y el mensaje deja de repetir el archivo. Solo presentación: los vínculos siguen usando el título crudo.
+- **D5:** sin «SGC» ni «para este grupo» ante el cliente (la línea de conteo solo aparece si se piden 2 o más archivos), tildes en tarjeta, modal, aviso y correo; «para que la administración lo reenvíe al SGC» era falso (el cliente pulsa *Solicitar nueva revisión*).
+
 ## Tercera corrida en QA (29-nov, noche, `cbc1c2f9`): 38 escenarios
 
 **Base de prod (solo lectura):** los 11 expedientes observados reales de hoy (EXCELLENCE, EMEMSA, SEPROCAL, UTECO, AMERICORP, FORUS, JM, TECHBRAND, ISC, CHEMTRADE, SHANOC) con su GET del SGC, y los 95 webhooks de devolución o rechazo recibidos. Patrones nuevos desde el 25-nov: retroceso administrativo (4), devolución a etapa interna (6), `restart-forward` (1) y el mensaje de grupo actual «Falta completar los adjuntos de «X».» (15 de 15 grupos actuales).

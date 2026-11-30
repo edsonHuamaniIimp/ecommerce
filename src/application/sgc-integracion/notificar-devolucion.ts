@@ -22,7 +22,7 @@ export async function notificarDevolucionSgc(
   try {
     const detalle = await solicitudes.detalle(solicitudId);
     if (!detalle) return;
-    const justificacion = repararTextoSgc(motivo?.trim()) || "El SGC devolvio el tramite; revisa los documentos observados.";
+    const justificacion = repararTextoSgc(motivo?.trim()) || "El área legal devolvió el trámite; revisa los documentos observados.";
     const lista = documentos.length > 0 ? documentos : ["Documentos de la solicitud"];
 
     if (detalle.userId) {
