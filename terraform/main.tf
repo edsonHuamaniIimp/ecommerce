@@ -400,3 +400,19 @@ module "cron_facturacion" {
 
   common_tags = local.common_tags
 }
+
+# Reconciliacion periodica con el SGC (respaldo de los webhooks): EventBridge Scheduler llama a
+# /api/cron/sgc-reconciliar/programado. Reemplaza el cron de GitHub Actions (corria cada 7-9 h).
+# Aditivo: no toca la app, la BD ni el cron de facturas.
+module "cron_sgc_reconciliar" {
+  source = "./modules/cron_sgc_reconciliar"
+
+  environment         = var.environment
+  app_domain          = var.app_domain
+  enabled             = var.cron_sgc_reconciliar_enabled
+  cron_secret         = var.cron_secret
+  schedule_expression = var.cron_sgc_reconciliar_schedule
+  alarm_topic_arn     = module.observability.sns_topic_arn
+
+  common_tags = local.common_tags
+}

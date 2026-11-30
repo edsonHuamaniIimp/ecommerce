@@ -920,3 +920,15 @@ variable "cron_facturacion_schedule" {
   type        = string
   default     = "rate(1 minute)"
 }
+
+variable "cron_sgc_reconciliar_enabled" {
+  description = "Crear el cron de EventBridge Scheduler que reconcilia los expedientes con el SGC (requiere cron_secret)"
+  type        = bool
+  default     = true
+}
+
+variable "cron_sgc_reconciliar_schedule" {
+  description = "Frecuencia de la reconciliacion con el SGC (EventBridge Scheduler)"
+  type        = string
+  default     = "rate(10 minutes)"
+}

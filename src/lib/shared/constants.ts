@@ -40,6 +40,7 @@ export const PUBLIC_API_ROUTES = [
   "/api/integracion/sgc/webhook",
   "/api/integracion/factura",
   "/api/cron/sgc-reconciliar",
+  "/api/cron/sgc-reconciliar/programado",
   "/api/cron/facturacion-programada",
   "/api/cron/dd-cierre-automatico",
 ] as const;
