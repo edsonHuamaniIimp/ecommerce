@@ -51,6 +51,24 @@ describe("extensionAuspicios", () => {
     }
   });
 
+  it("cada auspicio lleva precio de lista, descuento y neto (como StandsDetalle); sin descuento lista = neto", () => {
+    const r = extensionAuspicios(base());
+    expect(r.auspicios?.map((a) => [a.precioLista, a.descuentoPorcentaje, a.descuentoMonto, a.precioNeto, a.baseImponible])).toEqual([
+      ["25000.00", "0.00", "0.00", "25000.00", "25000.00"],
+      ["15000.00", "0.00", "0.00", "15000.00", "15000.00"],
+    ]);
+    /* Descuento global 10 %: el auspicio entra con el descuento prorrateado; lista - descuento = neto = base. */
+    const conDescuento: PlanCuotasSolicitud = { ...plan, tipoCambio: 3.5, netoDescontado: 90000, descuentoMonto: 10000, igv: 16200, total: 106200, cuotas: plan.cuotas.map((c) => ({ ...c, monto: 53100 })) };
+    const g = extensionAuspicios(base({ plan: conDescuento })).auspicios ?? [];
+    expect(g.map((a) => [a.precioLista, a.descuentoPorcentaje, a.descuentoMonto, a.precioNeto])).toEqual([
+      ["25000.00", "10.00", "2500.00", "22500.00"],
+      ["15000.00", "10.00", "1500.00", "13500.00"],
+    ]);
+    /* Descuento por stand: los auspicios entran a su precio pactado (sin descuento). */
+    const porStand = extensionAuspicios(base({ plan: { ...conDescuento, descuentoTipo: TIPOS_DESCUENTO.POR_STAND } })).auspicios ?? [];
+    expect(porStand.every((a) => a.descuentoMonto === "0.00" && a.precioLista === a.precioNeto)).toBe(true);
+  });
+
   it("solo auspicios: tipo AUSPICIOS", () => {
     expect(extensionAuspicios(base({ cantidadStands: 0 })).tipoEnvio).toBe(TIPOS_ENVIO_SIE.AUSPICIOS);
   });

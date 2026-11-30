@@ -25,6 +25,11 @@ export interface ReservaIimpAuspicio {
   codigo: number;
   nombre: string;
   tipo: string;
+  /** Precio de lista del auspicio, descuento aplicado y neto (como `StandsDetalle`); `baseImponible` = `precioNeto`. */
+  precioLista: string;
+  descuentoPorcentaje: string;
+  descuentoMonto: string;
+  precioNeto: string;
   baseImponible: string;
   igv: string;
   monto: string;

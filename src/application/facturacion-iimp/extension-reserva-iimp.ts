@@ -363,7 +363,21 @@ export function extensionAuspicios(ctx: ContextoExtensionAuspicios): Partial<Res
   const auspicios = ctx.auspicios.map((a, i) => {
     const b = basesAuspicios[i] ?? 0;
     const igvC = Math.round((b * TASA_IGV) / 100);
-    return { codigo: a.codAuspicio, nombre: a.nombre, tipo: a.tipo, baseImponible: decimal(b), igv: decimal(igvC), monto: decimal(b + igvC) };
+    /* Lista, descuento y neto del auspicio (igual que cada stand en `StandsDetalle`): el neto es la base del auspicio. */
+    const listaC = aCentavos(a.importeContrato);
+    const descC = listaC - b;
+    return {
+      codigo: a.codAuspicio,
+      nombre: a.nombre,
+      tipo: a.tipo,
+      precioLista: decimal(listaC),
+      descuentoPorcentaje: porcentajeTexto(listaC > 0 ? (descC / listaC) * 100 : 0),
+      descuentoMonto: decimal(descC),
+      precioNeto: decimal(b),
+      baseImponible: decimal(b),
+      igv: decimal(igvC),
+      monto: decimal(b + igvC),
+    };
   });
 
   const tipoDescuento = baseC < netoListaC - 1

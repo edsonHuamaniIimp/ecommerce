@@ -107,6 +107,9 @@ Importes: **string decimal con punto y 2 decimales**, en la moneda del contrato 
 | `Codigo` | `11` | Código del auspicio en KBServicios (`listauspicio.codigo`). |
 | `Nombre` | `"Auspicio Oro"` | Nombre del catálogo. |
 | `Tipo` | `"Oro"` | Tipo/categoría del catálogo. |
+| `PrecioLista` | `"25000.00"` | Precio de lista (neto pactado antes del descuento), como `StandsDetalle[].PrecioLista`. |
+| `DescuentoPorcentaje`, `DescuentoMonto` | `"10.00"`, `"2500.00"` | Descuento aplicado al auspicio (el global prorrateado; `0.00` si no hay o si el descuento es por stand). |
+| `PrecioNeto` | `"22500.00"` | `PrecioLista − DescuentoMonto`. Igual a `BaseImponible`. |
 | `BaseImponible` | `"25000.00"` | Neto pactado **ya con el descuento global prorrateado** (ver §4.2). |
 | `Igv` | `"4500.00"` | 18 % de la base. |
 | `Monto` | `"29500.00"` | Base + IGV. |
@@ -215,8 +218,8 @@ que cada concepto tiene en el contrato); de la cuota 2 **aún no se pidió nada*
   "TipoEnvio": "STANDS_Y_AUSPICIOS",
   "Stands": ["83", "84"],
   "Auspicios": [
-    { "Codigo": 11, "Nombre": "Auspicio Oro",  "Tipo": "Oro",    "BaseImponible": "25000.00", "Igv": "4500.00", "Monto": "29500.00" },
-    { "Codigo": 12, "Nombre": "Cena de gala",  "Tipo": "Evento", "BaseImponible": "15000.00", "Igv": "2700.00", "Monto": "17700.00" }
+    { "Codigo": 5, "Nombre": "EFECTIVO - ORO",  "Tipo": "EFECTIVO", "PrecioLista": "25000.00", "DescuentoPorcentaje": "0.00", "DescuentoMonto": "0.00", "PrecioNeto": "25000.00", "BaseImponible": "25000.00", "Igv": "4500.00", "Monto": "29500.00" },
+    { "Codigo": 2, "Nombre": "EFECTIVO - COBRE", "Tipo": "EFECTIVO", "PrecioLista": "15000.00", "DescuentoPorcentaje": "0.00", "DescuentoMonto": "0.00", "PrecioNeto": "15000.00", "BaseImponible": "15000.00", "Igv": "2700.00", "Monto": "17700.00" }
   ],
   "Comercial": {
     "TipoDescuento": "NINGUNO",
