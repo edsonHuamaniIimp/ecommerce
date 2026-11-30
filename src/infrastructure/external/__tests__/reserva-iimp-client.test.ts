@@ -219,6 +219,47 @@ describe("ReservaIimpClient (API de reserva del IIMP)", () => {
     });
   });
 
+  it("stands y auspicios: envia los correos en copia como CorreosCopia (solo si hay)", () => {
+    const cliente = new ReservaIimpClient();
+    expect(cliente.armarCuerpo({ ...INPUT, correosCopia: ["sandy@iimp.org.pe", "mabel@iimp.org.pe"] }).CorreosCopia).toEqual(["sandy@iimp.org.pe", "mabel@iimp.org.pe"]);
+    expect(cliente.armarCuerpo({ ...INPUT, correosCopia: [] })).not.toHaveProperty("CorreosCopia");
+    expect(cliente.armarCuerpo(INPUT)).not.toHaveProperty("CorreosCopia");
+  });
+
+  it("stands y auspicios: POST /stands/documentos con las lineas de la cuota y devuelve el estado de la cuota", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(resp(true, 200, { token: "t1", expiraEnSegundos: 1800 }))
+      .mockResolvedValueOnce(resp(true, 201, { Cuotas: [{ Cuota: 2, Fecha: "2027-02-10", Estado: "PROGRAMADA" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const r = await new ReservaIimpClient().registrarDocumentosCuota({
+      numeroSolicitud: "CTRS-1",
+      cuota: 2,
+      conceptos: [{ item: 1, concepto: "EXHIBICION", baseImponible: "30000.00", igv: "5400.00", monto: "35400.00" }],
+      textoLibre: "Auspicios PERUMIN 38",
+      correosCopia: ["sandy@iimp.org.pe"],
+    });
+
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe("https://api.test/api/stands/documentos");
+    expect(JSON.parse(String((fetchMock.mock.calls[1]?.[1] as RequestInit).body))).toEqual({
+      NumeroSolicitud: "CTRS-1",
+      Cuota: 2,
+      Conceptos: [{ Item: 1, Concepto: "EXHIBICION", BaseImponible: "30000.00", Igv: "5400.00", Monto: "35400.00" }],
+      TextoLibre: "Auspicios PERUMIN 38",
+      CorreosCopia: ["sandy@iimp.org.pe"],
+      Archivos: [],
+    });
+    expect(r).toEqual({ cuota: 2, estado: "PROGRAMADA", fecha: "2027-02-10" });
+  });
+
+  it("stands y auspicios: una cuota ya solicitada en el SIE responde 409", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(resp(true, 200, { token: "t1", expiraEnSegundos: 1800 }))
+      .mockResolvedValueOnce(resp(false, 409, { mensaje: "La cuota ya fue solicitada" })));
+    await expect(new ReservaIimpClient().registrarDocumentosCuota({ numeroSolicitud: "CTRS-1", cuota: 2, conceptos: [] })).rejects.toMatchObject({ status: 409 });
+  });
+
   it("agrega archivos a la cuenta corriente y devuelve la lista completa", async () => {
     const lista = {
       Archivos: [

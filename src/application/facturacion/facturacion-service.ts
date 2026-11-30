@@ -14,6 +14,13 @@ import { resolverIdiomaDestinatario } from "@/application/idioma/resolver-idioma
 import { permiteCorreosSolicitud } from "@/lib/shared/utils/correos-solicitud";
 import { numeroSolicitudIImp } from "@/application/facturacion-iimp/numero-solicitud";
 
+/** Variable de entorno con los correos que van por defecto en copia (separados por coma) en la factura de auspicios. */
+const ENV_CORREOS_COPIA_AUSPICIOS = "FACTURACION_AUSPICIOS_CC";
+
+function correosCopiaPorDefecto(): string[] {
+  return [...new Set((process.env[ENV_CORREOS_COPIA_AUSPICIOS] ?? "").split(",").map((c) => c.trim().toLowerCase()).filter((c) => /^S+@S+.S+$/.test(c)))];
+}
+
 /** Tipos validos del comprobante fiscal (ver TIPOS_COMPROBANTE). */
 const TIPOS_COMPROBANTE_FISCAL: string[] = [TIPOS_COMPROBANTE.FACTURA, TIPOS_COMPROBANTE.BOLETA];
 
@@ -250,7 +257,7 @@ export class FacturacionApplicationService {
         );
       }
     }
-    return { cuotaMonto: cuota.monto, solicitada, sugerida };
+    return { cuotaMonto: cuota.monto, solicitada, sugerida, copiaPorDefecto: correosCopiaPorDefecto() };
   }
 
   async pagarCuota(cuotaId: string, createdBy: string, comprobante: string | null): Promise<void> {

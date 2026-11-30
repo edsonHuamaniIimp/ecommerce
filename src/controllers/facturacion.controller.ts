@@ -7,7 +7,7 @@ import { getSession } from "@/lib/server/auth";
 import { services } from "@/lib/server/services";
 import { facturacionRepo } from "@/infrastructure/persistence/facturacion-repository";
 import { FacturacionEstadisticasApplicationService } from "@/application/facturacion/facturacion-estadisticas";
-import { adjuntarComprobanteFiscalSchema, documentosCuotaSchema, enviarRecordatoriosSchema } from "@/validators/facturacion.validator";
+import { adjuntarComprobanteFiscalSchema, correosCopiaSchema, documentosCuotaSchema, enviarRecordatoriosSchema } from "@/validators/facturacion.validator";
 import type { RequisitosFacturacionInput } from "@/application/facturacion-iimp/solicitar-factura-service";
 import type { ReservaIimpArchivoInput } from "@/domain/ports/reserva-iimp-client";
 import type { AdjuntarComprobanteFiscalRequestDTO, EnviarRecordatoriosRequestDTO } from "@/types/dto/facturacion";
@@ -102,12 +102,14 @@ export const facturacionController = {
     const session = await getSession();
     if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
     service.autorizarSolicitudFactura(session.permissions);
-    const { cuotaId, archivos, requisitos, documentos } = (await request.json()) as {
+    const { cuotaId, archivos, requisitos, documentos, correosCopia } = (await request.json()) as {
       cuotaId: string;
       archivos?: unknown;
       requisitos?: RequisitosFacturacionInput | null;
       /** Stands y auspicios: lineas de la factura de la cuota, una por concepto (suman el monto de la cuota). */
       documentos?: unknown;
+      /** Stands y auspicios: correos adicionales en copia (CC) del correo de la factura al cliente. */
+      correosCopia?: unknown;
     };
     if (!cuotaId) return error(API_ERROR_CODES.VALIDATION, "cuotaId requerido", 400);
     const lista = Array.isArray(archivos) ? (archivos as ReservaIimpArchivoInput[]) : [];
@@ -117,7 +119,13 @@ export const facturacionController = {
       if (!parsed.success) return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
       docs = parsed.data;
     }
-    return success(await services.solicitarFactura.solicitarComoStaff(cuotaId, lista, requisitos ?? null, { registradoPor: session.email }, docs));
+    let copias: string[] = [];
+    if (correosCopia !== undefined && correosCopia !== null) {
+      const parsed = correosCopiaSchema.safeParse(correosCopia);
+      if (!parsed.success) return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
+      copias = parsed.data;
+    }
+    return success(await services.solicitarFactura.solicitarComoStaff(cuotaId, lista, requisitos ?? null, { registradoPor: session.email }, docs, copias));
   },
 
   /** Programa la solicitud de factura (solicitudes internas): se guarda como tarea y la ejecuta el cron. */

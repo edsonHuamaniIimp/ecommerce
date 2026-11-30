@@ -15,7 +15,10 @@ import type {
   ReservaIimpArchivoInput,
   ReservaIimpCuentaInput,
   ReservaIimpDocumento,
+  ReservaIimpDocumentosCuotaInput,
+  ReservaIimpDocumentosCuotaResponse,
   ReservaIimpInput,
+  ReservaIimpRequisitos,
   ReservaIimpResponse,
 } from "@/domain/ports/reserva-iimp-client";
 
@@ -54,6 +57,33 @@ function cuerpoArchivo(a: ReservaIimpArchivoInput): Record<string, unknown> {
     ...(a.cuota ? { Cuota: a.cuota } : {}),
     Link: a.link,
     ...(a.nombre ? { Nombre: a.nombre } : {}),
+  };
+}
+
+function cuerpoRequisitos(r: ReservaIimpRequisitos): Record<string, unknown> {
+  return {
+    Oc: r.oc,
+    Hes: r.hes,
+    Plataforma: r.plataforma,
+    PlataformaNombre: r.plataformaNombre,
+    PlataformaUrl: r.plataformaUrl,
+    Valorizacion: r.valorizacion,
+    Otros: r.otros,
+    Ninguna: r.ninguna,
+    CuotaOrigen: r.cuotaOrigen,
+  };
+}
+
+/** Cuerpo JSON (PascalCase) de `POST /stands/documentos`: factura (una linea por concepto) de una cuota siguiente. */
+export function cuerpoDocumentosCuota(input: ReservaIimpDocumentosCuotaInput): Record<string, unknown> {
+  return {
+    NumeroSolicitud: input.numeroSolicitud,
+    Cuota: input.cuota,
+    Conceptos: input.conceptos.map((d) => ({ Item: d.item, Concepto: d.concepto, BaseImponible: d.baseImponible, Igv: d.igv, Monto: d.monto })),
+    ...(input.textoLibre ? { TextoLibre: input.textoLibre } : {}),
+    ...(input.requisitos ? { Requisitos: cuerpoRequisitos(input.requisitos) } : {}),
+    ...(input.correosCopia && input.correosCopia.length > 0 ? { CorreosCopia: input.correosCopia } : {}),
+    Archivos: (input.archivos ?? []).map(cuerpoArchivo),
   };
 }
 
@@ -186,21 +216,7 @@ function cuerpo(input: ReservaIimpInput): Record<string, unknown> {
           }
         : {}),
     })),
-    ...(input.requisitos
-      ? {
-          Requisitos: {
-            Oc: input.requisitos.oc,
-            Hes: input.requisitos.hes,
-            Plataforma: input.requisitos.plataforma,
-            PlataformaNombre: input.requisitos.plataformaNombre,
-            PlataformaUrl: input.requisitos.plataformaUrl,
-            Valorizacion: input.requisitos.valorizacion,
-            Otros: input.requisitos.otros,
-            Ninguna: input.requisitos.ninguna,
-            CuotaOrigen: input.requisitos.cuotaOrigen,
-          },
-        }
-      : {}),
+    ...(input.requisitos ? { Requisitos: cuerpoRequisitos(input.requisitos) } : {}),
     ...(input.origen
       ? {
           Origen: {
@@ -212,6 +228,7 @@ function cuerpo(input: ReservaIimpInput): Record<string, unknown> {
           },
         }
       : {}),
+    ...(input.correosCopia && input.correosCopia.length > 0 ? { CorreosCopia: input.correosCopia } : {}),
     ...(input.archivos && input.archivos.length > 0 ? { Archivos: input.archivos.map(cuerpoArchivo) } : {}),
   };
 }
@@ -273,6 +290,29 @@ export class ReservaIimpClient implements IReservaIimpClient {
       lanzarError(res, cuerpoError, "RESERVA");
     } catch (e) {
       /* El mensaje al usuario no cambia; el cuerpo del SIE queda en el detalle para la bitacora. */
+      if (e instanceof DomainError) throw new DomainError(e.message, e.code, e.status, { httpStatus: res.status, cuerpo: cuerpoError });
+      throw e;
+    }
+  }
+
+  async registrarDocumentosCuota(input: ReservaIimpDocumentosCuotaInput): Promise<ReservaIimpDocumentosCuotaResponse> {
+    const token = await obtenerTokenIimp();
+    const res = await fetchIimp(`${getIimpApiUrl()}/stands/documentos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(cuerpoDocumentosCuota(input)),
+    });
+    if (res.ok) {
+      const raw = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      /* La respuesta trae la cuota registrada (a veces dentro de `Cuotas`). */
+      const lista = Array.isArray(raw.Cuotas) ? (raw.Cuotas as Record<string, unknown>[]) : [];
+      const cuota = lista.find((c) => Number(c.Cuota) === input.cuota) ?? (raw.Cuota !== undefined ? raw : lista[0] ?? raw);
+      return { cuota: Number(cuota.Cuota ?? input.cuota), estado: texto(cuota.Estado), fecha: texto(cuota.Fecha) };
+    }
+    const cuerpoError = (await res.json().catch(() => null)) as { mensaje?: string; identificador?: string } | null;
+    try {
+      lanzarError(res, cuerpoError, "RESERVA");
+    } catch (e) {
       if (e instanceof DomainError) throw new DomainError(e.message, e.code, e.status, { httpStatus: res.status, cuerpo: cuerpoError });
       throw e;
     }

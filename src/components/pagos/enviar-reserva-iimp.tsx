@@ -11,6 +11,7 @@ import { useConfirm } from "@/hooks/use-confirm";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { MAX_DESCRIPCION_FACTURA, TIPOS_ARCHIVO_IIMP, type TipoArchivoIImp } from "@/lib/shared/constants";
 import { TIPOS_ARCHIVO_LABELS } from "./form-archivo-iimp";
+import { CorreosCopiaInput } from "@/components/facturacion/correos-copia-input";
 import { DocumentosCuotaEditor, documentosDeFilas, type CuotaDocumentos, type FilaDocumento } from "@/components/facturacion/documentos-cuota-editor";
 
 interface Props {
@@ -192,6 +193,8 @@ export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, st
   /** Stands y auspicios: documentos que se piden ahora sobre la cuota de origen y su validacion. */
   const [filasDoc, setFilasDoc] = useState<FilaDocumento[]>([]);
   const [errorDoc, setErrorDoc] = useState<string | null>("Cargando…");
+  /* Stands y auspicios: correos adicionales en copia (CC) del correo de la factura al cliente. */
+  const [correosCopia, setCorreosCopia] = useState<string[]>([]);
 
   const marcar = (campo: keyof RequisitosFacturacionDTO, valor: boolean) => {
     setError(null);
@@ -225,6 +228,7 @@ export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, st
       setFechaLocal("");
       setFilasDoc([]);
       setErrorDoc("Cargando…");
+      setCorreosCopia([]);
     }
     onOpenChange(v);
   };
@@ -331,7 +335,7 @@ export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, st
         toast.success("Requisitos de facturación actualizados.");
       } else {
         const resultado = admin
-          ? await facturacionService.solicitarFactura(cuotaEfectivaId, datosRequisitos, archivos, conDocumentos ? documentosDeFilas(filasDoc) : undefined)
+          ? await facturacionService.solicitarFactura(cuotaEfectivaId, datosRequisitos, archivos, conDocumentos ? documentosDeFilas(filasDoc) : undefined, conDocumentos ? correosCopia : [])
           : await pagosService.solicitarFactura(cuotaEfectivaId, archivos, datosRequisitos);
         const doc = resultado.documento;
         if (admin && resultado.soloRegistrada) {
@@ -416,8 +420,11 @@ export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, st
                 filas={filasDoc}
                 onFilas={(filas) => { setError(null); setFilasDoc(filas); }}
                 onError={setErrorDoc}
+                onCopiaPorDefecto={(correos) => setCorreosCopia((previos) => (previos.length > 0 ? previos : correos))}
               />
             )}
+
+            {conDocumentos && <CorreosCopiaInput correos={correosCopia} onChange={setCorreosCopia} />}
 
             <div className="space-y-2 rounded-lg border border-border p-3">
               <label className="flex items-start gap-2 text-xs">

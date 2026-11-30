@@ -26,12 +26,12 @@ import type { IEmpresaRepository } from "@/domain/ports/empresa-repository";
 import type { IPersonaClient } from "@/domain/ports/persona-client";
 import type { IConsultaDocumentoClient } from "@/domain/ports/consulta-documento-client";
 import type { DatosFacturacionSolicitud } from "@/domain/models/entities";
-import { validarFacturaCuota, type DivisionFacturaCuota } from "@/lib/shared/utils/division-factura-cuota";
+import { repartirCuotaPorConcepto, validarFacturaCuota, type DivisionFacturaCuota } from "@/lib/shared/utils/division-factura-cuota";
 import type { IFacturacionIntentoRepository } from "@/domain/ports/facturacion-intento-repository";
 import type { IReservaIimpClient, ReservaIimpArchivoInput, ReservaIimpCuotaInput, ReservaIimpDocumento, ReservaIimpInput } from "@/domain/ports/reserva-iimp-client";
 import { validarArchivoIImp, normalizarLinkArchivoIImp } from "./validar-archivo-iimp";
 import { numeroSolicitudIImp } from "./numero-solicitud";
-import { extensionAuspicios, extensionReserva } from "./extension-reserva-iimp";
+import { extensionAuspicios, extensionReserva, pesosConceptosAuspicios } from "./extension-reserva-iimp";
 import { normalizarDocumentoEmpresa, resolverTipoDocumentoEmpresa, validarDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 import { normalizarDocumentoPersona, normalizarTipoDocumentoPersona, validarDocumentoPersona } from "@/lib/shared/utils/documento-persona";
 import { codigoUbigeoDePais } from "@/lib/shared/utils/pais";
@@ -150,10 +150,10 @@ export class SolicitarFacturaApplicationService {
     private readonly intentos: IFacturacionIntentoRepository | null = null,
   ) {}
 
-  async solicitar(cuotaId: string, ident: ClienteIdent, archivos: ReservaIimpArchivoInput[] = [], requisitos: RequisitosFacturacionInput | null = null, origen: OrigenSolicitudFactura | null = null, documentos: DivisionFacturaCuota[] | null = null): Promise<ResultadoSolicitudFactura> {
+  async solicitar(cuotaId: string, ident: ClienteIdent, archivos: ReservaIimpArchivoInput[] = [], requisitos: RequisitosFacturacionInput | null = null, origen: OrigenSolicitudFactura | null = null, documentos: DivisionFacturaCuota[] | null = null, correosCopia: string[] = []): Promise<ResultadoSolicitudFactura> {
     const captura: CapturaSolicitud = { solicitudId: null, payload: null, requisitos: null, archivos: [], respondio: false };
     try {
-      return await this.ejecutarSolicitud(cuotaId, ident, archivos, requisitos, origen, captura, documentos);
+      return await this.ejecutarSolicitud(cuotaId, ident, archivos, requisitos, origen, captura, documentos, correosCopia);
     } catch (e) {
       /* Solo si el envio llego a armarse: se guarda lo declarado para reenviarlo sin pedirlo de nuevo. */
       await this.registrarFallo(cuotaId, ident, origen, captura, e);
@@ -319,7 +319,7 @@ export class SolicitarFacturaApplicationService {
     }
   }
 
-  private async ejecutarSolicitud(cuotaId: string, ident: ClienteIdent, archivos: ReservaIimpArchivoInput[], requisitos: RequisitosFacturacionInput | null, origen: OrigenSolicitudFactura | null, captura: CapturaSolicitud, documentos: DivisionFacturaCuota[] | null = null): Promise<ResultadoSolicitudFactura> {
+  private async ejecutarSolicitud(cuotaId: string, ident: ClienteIdent, archivos: ReservaIimpArchivoInput[], requisitos: RequisitosFacturacionInput | null, origen: OrigenSolicitudFactura | null, captura: CapturaSolicitud, documentos: DivisionFacturaCuota[] | null = null, correosCopia: string[] = []): Promise<ResultadoSolicitudFactura> {
     const propio = await this.facturacion.esPropietarioDeCuota(cuotaId, ident);
     if (!propio) throw new DomainError("Sin acceso a esta cuota", API_ERROR_CODES.FORBIDDEN, 403);
     const fact = await this.facturacion.facturacionDeCuota(cuotaId);
@@ -346,14 +346,32 @@ export class SolicitarFacturaApplicationService {
       if (cuotaOrigen.estado === ESTADOS_CUOTA.PAGADO || cuotaOrigen.comprobanteFiscal) {
         throw new DomainError("La cuota ya esta pagada o facturada.", API_ERROR_CODES.CONFLICT, 409);
       }
-      documentosNuevos = documentos ?? [];
+      /* Un solo texto libre por factura: el "Descripcion de mi factura" del modal, que se guarda en la primera linea. */
+      const textoFactura = requisitos?.descripcionFactura?.trim() ?? "";
+      documentosNuevos = (documentos ?? []).map((d, indice) => (indice === 0 && textoFactura && !d.descripcion?.trim() ? { ...d, descripcion: textoFactura } : d));
       const existentes = await this.facturacion.divisionesDeCuota(cuotaId);
       if (existentes.length > 0) throw new DomainError("La factura de esta cuota ya fue solicitada.", API_ERROR_CODES.CONFLICT, 409);
       const errorDocumentos = validarFacturaCuota(cuotaOrigen.monto, documentosNuevos);
       if (errorDocumentos) throw new DomainError(errorDocumentos, API_ERROR_CODES.VALIDATION, 400);
-      /* Sin contrato del SIE para auspicios (o con la reserva ya registrada) la solicitud queda en la web. */
-      if (process.env[SIE_AUSPICIOS_HABILITADO] !== "true" || datos.iimpContrato) {
-        return this.registrarSoloEnWeb(cuotaId, cuotaOrigen.numero, fact.solicitudId, datos, documentosNuevos, archivos, requisitos, origen);
+      /* El SIE rechaza (400) un reparto que no sea proporcional al peso de cada concepto en el contrato. */
+      const esperado = repartirCuotaPorConcepto(
+        cuotaOrigen.monto,
+        pesosConceptosAuspicios({ plan: datos.planCuotas, auspicios: datos.auspicios ?? [], cantidadStands: datos.stands.length }),
+      );
+      const distinto = esperado.length > 0 && (
+        esperado.length !== documentosNuevos.length ||
+        esperado.some((e) => Math.abs((documentosNuevos.find((d) => d.concepto === e.concepto)?.monto ?? Number.NaN) - e.monto) > 0.011)
+      );
+      if (distinto) {
+        throw new DomainError(
+          `La factura de la cuota debe repartirse segun el peso de cada concepto en el contrato (${esperado.map((e) => `${e.concepto} ${e.monto.toFixed(2)}`).join(", ")}).`,
+          API_ERROR_CODES.VALIDATION,
+          400,
+        );
+      }
+      /* Con el envio al SIE apagado la solicitud queda registrada en la web (pendiente de envio). */
+      if (process.env[SIE_AUSPICIOS_HABILITADO] !== "true") {
+        return this.registrarSoloEnWeb(cuotaId, cuotaOrigen.numero, fact.solicitudId, datos, documentosNuevos, archivos, requisitos, origen, correosCopia);
       }
     } else if (datos.iimpContrato) {
       throw new DomainError(`La reserva ya fue registrada en el IIMP (contrato ${datos.iimpContrato})`, API_ERROR_CODES.CONFLICT, 409);
@@ -464,12 +482,42 @@ export class SolicitarFacturaApplicationService {
       stands: datos.stands,
       cuotas: extension.cuotas ?? cuotas,
       ...(archivosNormalizados.length > 0 ? { archivos: archivosNormalizados } : {}),
+      ...(conAuspicios && correosCopia.length > 0 ? { correosCopia } : {}),
     });
 
     captura.solicitudId = fact.solicitudId;
     captura.payload = input;
     captura.requisitos = requisitosDeclarados;
     captura.archivos = archivosNormalizados;
+    /* Stands y auspicios con el contrato ya registrado: la factura de esta cuota va por `POST /stands/documentos`. */
+    if (conAuspicios && datos.iimpContrato) {
+      const cuotaDocumento = input.cuotas[cuotaOrigen.numero - 1];
+      if (!cuotaDocumento?.conceptos?.length) {
+        throw new DomainError("No se pudo armar la factura de la cuota (sin conceptos)", API_ERROR_CODES.VALIDATION, 400);
+      }
+      await this.reserva.registrarDocumentosCuota({
+        numeroSolicitud,
+        cuota: cuotaOrigen.numero,
+        conceptos: cuotaDocumento.conceptos,
+        textoLibre: cuotaDocumento.textoLibre ?? null,
+        requisitos: requisitosSie,
+        archivos: archivosNormalizados,
+        correosCopia,
+      });
+      captura.respondio = true;
+      const por = origen?.registradoPor ?? "sistema";
+      const lote = await this.facturacion.agregarDocumentosCuota(cuotaId, documentosNuevos, ESTADOS_DOCUMENTO_CUOTA.ENVIADO, por);
+      await this.guardarDeclaracion(fact.solicitudId, datos, cuotaOrigen.numero, lote, archivosNormalizados, requisitos, correosCopia);
+      return {
+        numeroSolicitud,
+        contrato: datos.iimpContrato,
+        cuentaCorriente: Number(datos.iimpCuentaCorriente ?? 0),
+        documento: null,
+        payloadEnviado: input,
+        lote,
+        saldoCuota: 0,
+      };
+    }
     const respuesta = await this.reserva.reservar(input);
     captura.respondio = true;
     if (conAuspicios && documentosNuevos.length > 0) {
@@ -499,6 +547,31 @@ export class SolicitarFacturaApplicationService {
     };
   }
 
+  /** Guarda lo declarado en la solicitud (requisitos, archivos y correos en copia) en el historial de la cuota. */
+  private async guardarDeclaracion(
+    solicitudId: string,
+    datos: NonNullable<Awaited<ReturnType<ISolicitudesRepository["datosReservaIImp"]>>>,
+    cuotaNumero: number,
+    lote: number,
+    archivos: ReservaIimpArchivoInput[],
+    requisitos: RequisitosFacturacionInput | null,
+    correosCopia: string[],
+  ): Promise<void> {
+    const declarados = requisitos ? this.normalizarRequisitos(requisitos) : null;
+    if (!declarados) return;
+    const previo = (datos.requisitosFacturacion ?? {}) as { historial?: unknown[] };
+    await this.solicitudes.actualizarRequisitosFacturacion(solicitudId, {
+      ...declarados,
+      cuota: cuotaNumero,
+      lote,
+      /* Lo declarado en cada solicitud (incluidos los archivos) se conserva. */
+      historial: [
+        ...(Array.isArray(previo.historial) ? previo.historial : []),
+        { lote, cuota: cuotaNumero, archivos, requisitos: declarados, ...(correosCopia.length > 0 ? { correosCopia } : {}), at: new Date().toISOString() },
+      ],
+    });
+  }
+
   /**
    * Stands y auspicios sin envio al SIE: registra la factura de la cuota (una linea por concepto) y guarda lo declarado
    * (requisitos y archivos) para enviarlo cuando el SIE lo reciba.
@@ -512,20 +585,11 @@ export class SolicitarFacturaApplicationService {
     archivos: ReservaIimpArchivoInput[],
     requisitos: RequisitosFacturacionInput | null,
     origen: OrigenSolicitudFactura | null,
+    correosCopia: string[] = [],
   ): Promise<ResultadoSolicitudFactura> {
     const por = origen?.registradoPor ?? "sistema";
     const lote = await this.facturacion.agregarDocumentosCuota(cuotaId, lineas, ESTADOS_DOCUMENTO_CUOTA.PENDIENTE_SIE, por);
-    const declarados = requisitos ? this.normalizarRequisitos(requisitos) : null;
-    if (declarados) {
-      const previo = (datos.requisitosFacturacion ?? {}) as { historial?: unknown[] };
-      await this.solicitudes.actualizarRequisitosFacturacion(solicitudId, {
-        ...declarados,
-        cuota: cuotaNumero,
-        lote,
-        /* Lo declarado en cada solicitud (incluidos los archivos) se conserva hasta poder enviarlo al SIE. */
-        historial: [...(Array.isArray(previo.historial) ? previo.historial : []), { lote, cuota: cuotaNumero, archivos, requisitos: declarados, at: new Date().toISOString() }],
-      });
-    }
+    await this.guardarDeclaracion(solicitudId, datos, cuotaNumero, lote, archivos, requisitos, correosCopia);
     return {
       numeroSolicitud: numeroSolicitudIImp(solicitudId),
       contrato: datos.iimpContrato ?? "",
@@ -605,6 +669,7 @@ export class SolicitarFacturaApplicationService {
     requisitos: RequisitosFacturacionInput | null = null,
     origen: OrigenSolicitudFactura | null = null,
     documentos: DivisionFacturaCuota[] | null = null,
+    correosCopia: string[] = [],
   ): Promise<ResultadoSolicitudFactura> {
     const fact = await this.facturacion.facturacionDeCuota(cuotaId);
     if (!fact) throw new DomainError("Cuota no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
@@ -612,7 +677,7 @@ export class SolicitarFacturaApplicationService {
     if (!datos?.email) {
       throw new DomainError("La solicitud no tiene correo de cliente", API_ERROR_CODES.VALIDATION, 400);
     }
-    return this.solicitar(cuotaId, { email: datos.email }, archivos, requisitos, origen, documentos);
+    return this.solicitar(cuotaId, { email: datos.email }, archivos, requisitos, origen, documentos, correosCopia);
   }
 
   /**

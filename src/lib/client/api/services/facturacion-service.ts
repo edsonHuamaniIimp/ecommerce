@@ -27,11 +27,12 @@ export const facturacionService = {
   },
 
   /** Facturacion registra la solicitud de factura en nombre del cliente. */
-  solicitarFactura(cuotaId: string, requisitos: RequisitosFacturacionDTO, archivos: ArchivoIImpInputDTO[] = [], documentos?: DivisionCuotaDTO[]) {
+  solicitarFactura(cuotaId: string, requisitos: RequisitosFacturacionDTO, archivos: ArchivoIImpInputDTO[] = [], documentos?: DivisionCuotaDTO[], correosCopia: string[] = []) {
     return internalApi.post<ResultadoSolicitudFacturaDTO>("/api/facturacion/solicitar-factura", {
       cuotaId,
       ...(archivos.length > 0 ? { archivos } : {}),
       ...(documentos && documentos.length > 0 ? { documentos } : {}),
+      ...(correosCopia.length > 0 ? { correosCopia } : {}),
       requisitos,
     });
   },

@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { CONCEPTOS_FACTURA_CUOTA, MAX_DESCRIPCION_FACTURA, RECORDATORIOS_FACTURACION, TIPOS_COMPROBANTE } from "@/lib/shared/constants";
+import { CONCEPTOS_FACTURA_CUOTA, MAX_CORREOS_COPIA_FACTURA, MAX_DESCRIPCION_FACTURA, RECORDATORIOS_FACTURACION, TIPOS_COMPROBANTE } from "@/lib/shared/constants";
+
+/** Correos adicionales (en copia) de la solicitud de factura de auspicios: validos, en minusculas y sin repetir. */
+export const correosCopiaSchema = z
+  .array(z.string().trim().toLowerCase().email("Correo en copia invalido").max(150, "Correo en copia demasiado largo"))
+  .max(MAX_CORREOS_COPIA_FACTURA, `Maximo ${MAX_CORREOS_COPIA_FACTURA} correos en copia`)
+  .transform((correos) => [...new Set(correos)]);
 
 /** Cuerpo de POST `/api/facturacion/adjuntar-comprobante` (bandeja de Facturacion). */
 export const adjuntarComprobanteFiscalSchema = z.object({

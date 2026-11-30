@@ -23,13 +23,14 @@ Mismo `POST /stands/reserva` de siempre. **No cambia nada de lo vigente**; solo 
 | `StandsDetalle` | Precio pactado de cada stand (lista, descuento, neto), como en pabellones internacionales; solo la parte de stands del contrato (§3.1). |
 | `Cuotas[].Conceptos[]` | **Solo en la cuota que se solicita.** Una cuota = **una factura** con **una línea por concepto de servicio** (`EXHIBICION`, `AUSPICIO`; luego inscripción): `Item`, `Concepto`, `BaseImponible`, `Igv`, `Monto`. |
 | `Cuotas[].TextoLibre` | Texto de la factura (máx. 100), uno solo. |
+| `CorreosCopia` | **Nuevo, opcional.** Lista de correos adicionales (máx. 10) que van **en copia (CC)** del correo de la factura al cliente; el correo del cliente sigue siendo `Contactos.Pagos.Email`. Solo en este tipo y solo si hay. Ver §3.6. |
 
 Reglas de las líneas (Contabilidad: partidas y centros de costo distintos, una sola factura):
 
 1. Las líneas suman **exactamente** el monto de la cuota (y las bases, su base); `Monto = Base + Igv` (18 %).
 2. Cada cuota lleva a cada concepto el **mismo % que tiene en el contrato**. Ej.: exhibición 80 + auspicios 80 = 160, pagado
-   50 % / 50 % → cuota 1 (80): exhibición 40 + auspicios 40; cuota 2 igual. Facturación puede ajustar los montos en la web,
-   siempre sumando la cuota.
+   50 % / 50 % → cuota 1 (80): exhibición 40 + auspicios 40; cuota 2 igual. **El reparto es siempre proporcional: la web no
+   permite ajustar los montos a mano** (acordado con el SIE).
 3. Una cuota se solicita **una sola vez**, completa. Las cuotas siguientes se solicitan cuando corresponda (§3.5).
 
 Lo que se pide al SIE: aceptar estos campos, emitir **un documento por cuota con una línea por `Concepto`**, y seguir
@@ -139,7 +140,7 @@ Reglas (la web ya las valida antes de enviar):
 - `Monto = BaseImponible + Igv` en cada línea (IGV 18 %).
 - **Reparto por defecto**: cada cuota reparte su monto entre los conceptos con el mismo % que cada concepto tiene en el
   contrato. Ejemplo: exhibición 80 y auspicios 80 (total 160), pagados 50 % / 50 %: cada cuota (80) lleva exhibición 40 y
-  auspicios 40. Facturación puede ajustar los montos en la web; la suma siempre es la cuota.
+  auspicios 40. **No hay ajuste manual**: la web calcula el reparto y no lo deja modificar (también lo valida en el servidor).
 
 ### 3.5 Una cuota, una solicitud de factura
 
@@ -150,11 +151,22 @@ solicitud lleva sus propios requisitos (OC, HES, …) y archivos.
 | | Primera solicitud del contrato | Solicitudes de otras cuotas (mismo contrato) |
 |---|---|---|
 | Llamada | `POST /stands/reserva` (crea el contrato con **todas** las cuotas y `Conceptos[]` de la cuota solicitada) | **Operación nueva** (propuesta: `POST /stands/documentos`) |
-| Cuerpo | El de este documento | `NumeroSolicitud` (el del contrato), `Cuota` (n.º), `Conceptos[]`, `TextoLibre`, `Requisitos`, `Archivos` |
+| Cuerpo | El de este documento | `NumeroSolicitud` (el del contrato), `Cuota` (n.º), `Conceptos[]`, `TextoLibre`, `Requisitos`, `CorreosCopia` (opcional), `Archivos` |
 | Respuesta | Contrato + cuotas | El documento emitido de esa cuota, con serie/número |
 
 Hasta que el SIE confirme esta operación, la web **registra** cada solicitud (líneas por concepto, requisitos y archivos)
 y la deja en estado `pendiente_sie`; nada se envía.
+
+### 3.6 `CorreosCopia` (correos en copia)
+
+El correo de la factura se envía al **cliente** (`Contactos.Pagos.Email`). Facturación puede agregar, en el mismo envío, **otros correos
+que reciben el mismo correo en copia (CC)** (p. ej. quienes dan seguimiento a los pagos).
+
+| Campo | Ejemplo | Descripción |
+|---|---|---|
+| `CorreosCopia` | `["sandy@iimp.org.pe", "mabel@iimp.org.pe"]` | Opcional. Hasta 10 correos válidos, en minúsculas y sin repetir (la web ya lo valida). Se omite si no hay. También puede ir en `POST /stands/documentos`. |
+
+Se pide al SIE copiar estos correos como CC al enviar la factura de **esa** solicitud. No reemplazan al correo del cliente.
 
 ## 4. Cómo se calculan los importes
 
@@ -284,3 +296,4 @@ pendiente de nuestro lado en la recepción.
 6. Detracción: ¿la calcula el SIE por `Concepto` (auspicio 12 %, exhibición 10 %) o espera el dato?
 7. Solicitudes de otras cuotas (§3.5): ¿operación nueva o se reutiliza `POST /stands/reserva` con un campo de "ampliación"?
 8. Contratos ya firmados: ¿se permite pedir factura antes de la firma (excepción de Administración)?
+9. `CorreosCopia` (§3.6): ¿el SIE puede copiar estos correos como CC al enviar la factura? ¿Prefieren otro nombre del campo o un máximo distinto de 10?

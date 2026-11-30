@@ -3232,6 +3232,9 @@ export const MAX_JUSTIFICACION_FACTURACION = 500;
 /** Longitud maxima del texto libre que se envia al SIE por cuota (FreeTxt en SAP). */
 export const MAX_DESCRIPCION_FACTURA = 100;
 
+/** Maximo de correos adicionales (en copia) que acompanan al correo del cliente en la solicitud de factura de auspicios. */
+export const MAX_CORREOS_COPIA_FACTURA = 10;
+
 /* ================================================================
    Carga masiva de empresas (Excel / CSV)
    ================================================================ */

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { APP_URL, TIPOS_DOCUMENTO_PERSONA } from "@/lib/shared/constants";
 import { SolicitarFacturaApplicationService } from "../solicitar-factura-service";
 import type { IFacturacionRepository, FacturacionRow } from "@/domain/ports/facturacion-repository";
@@ -966,5 +966,108 @@ describe("SolicitarFacturaApplicationService.consultarVigente (API de lectura pa
     const m2 = mocks();
     (m2.solicitudes as unknown as { findSolicitudIdPorNumeroIImp: unknown }).findSolicitudIdPorNumeroIImp = vi.fn(async () => null);
     await expect(servicio(m2).consultarVigente({ numeroSolicitud: "CTRS-nada" })).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe("SolicitarFacturaApplicationService: stands y auspicios (envio al SIE, reparto y correos en copia)", () => {
+  const planAus = {
+    modalidad: "cuotas",
+    cuotas: [
+      { numero: 1, porcentaje: 50, monto: 10620, fechaVencimiento: "2026-12-01T00:00:00.000Z" },
+      { numero: 2, porcentaje: 50, monto: 10620, fechaVencimiento: "2027-01-15T00:00:00.000Z" },
+    ],
+    moneda: "USD",
+    tipoCambio: 1,
+    netoLista: 18000,
+    descuentoMonto: 0,
+    netoDescontado: 18000,
+    igv: 3240,
+    total: 21240,
+  };
+  const datosAus = (iimpContrato: string | null) => ({
+    ...datosBase,
+    iimpContrato,
+    iimpCuentaCorriente: iimpContrato ? "45" : null,
+    moneda: "USD",
+    tipoCambio: 1,
+    tipoCambioEvento: 3.496,
+    tipoSolicitud: "reserva_empresa_auspicio",
+    stands: ["184", "185"],
+    standsPrecio: [{ codigo: "184", standCode: "184", precioUsd: 5000 }, { codigo: "185", standCode: "185", precioUsd: 5000 }],
+    auspicios: [{ codAuspicio: 5, nombre: "EFECTIVO - ORO", tipo: "EFECTIVO", importe: 8000, moneda: "USD", importeContrato: 8000 }],
+    planCuotas: planAus,
+  }) as unknown as typeof datosBase;
+  const lineasOk = [{ concepto: "exhibicion", monto: 5900 }, { concepto: "auspicio", monto: 4720 }];
+
+  function armar(iimpContrato: string | null) {
+    const m = mocks();
+    const fac = m.facturacion as unknown as Record<string, unknown>;
+    fac.facturacionDeCuota = vi.fn(async () => ({
+      id: "f1",
+      solicitudId: "s1",
+      tipoSolicitud: "reserva_empresa_auspicio",
+      cuotas: [
+        { id: "c1", numero: 1, monto: 10620, estado: "pendiente", comprobanteFiscal: null, fechaVencimiento: "2026-12-01T00:00:00.000Z" },
+        { id: "c2", numero: 2, monto: 10620, estado: "pendiente", comprobanteFiscal: null, fechaVencimiento: "2027-01-15T00:00:00.000Z" },
+      ],
+    }));
+    fac.divisionesDeCuota = vi.fn(async () => []);
+    fac.agregarDocumentosCuota = vi.fn(async () => 1);
+    vi.mocked(m.solicitudes.datosReservaIImp).mockResolvedValue(datosAus(iimpContrato));
+    (m.reserva as unknown as Record<string, unknown>).registrarDocumentosCuota = vi.fn(async () => ({ cuota: 1, estado: "PROGRAMADA", fecha: "2026-12-01" }));
+    return { m, servicio: servicio(m), fac };
+  }
+  const solicitar = (s: SolicitarFacturaApplicationService, lineas = lineasOk, copias: string[] = []) =>
+    s.solicitar("c1", ident, [], { ninguna: true }, { registradoPor: "ventas@iimp.org.pe" }, lineas, copias);
+
+  afterEach(() => { delete process.env.SIE_AUSPICIOS_HABILITADO; });
+
+  it("rechaza un reparto que no es proporcional al peso de cada concepto (el SIE lo rechaza con 400)", async () => {
+    const { servicio: s, m } = armar(null);
+    await expect(solicitar(s, [{ concepto: "exhibicion", monto: 5000 }, { concepto: "auspicio", monto: 5620 }])).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/repartirse segun el peso/) });
+    expect(m.reserva.reservar).not.toHaveBeenCalled();
+  });
+
+  it("con el envio apagado registra en la web y guarda los correos en copia en el historial", async () => {
+    const { servicio: s, m } = armar(null);
+    await expect(solicitar(s, lineasOk, ["sandy@iimp.org.pe"])).resolves.toMatchObject({ soloRegistrada: true });
+    expect(m.solicitudes.actualizarRequisitosFacturacion).toHaveBeenCalledWith("s1", expect.objectContaining({
+      historial: [expect.objectContaining({ correosCopia: ["sandy@iimp.org.pe"] })],
+    }));
+  });
+
+  it("con el envio encendido y sin contrato: reserva con los conceptos de la cuota y los correos en copia", async () => {
+    process.env.SIE_AUSPICIOS_HABILITADO = "true";
+    const { servicio: s, m, fac } = armar(null);
+    await solicitar(s, lineasOk, ["sandy@iimp.org.pe", "mabel@iimp.org.pe"]);
+    const input = vi.mocked(m.reserva.reservar).mock.calls[0]?.[0];
+    expect(input?.tipoEnvio).toBe("STANDS_Y_AUSPICIOS");
+    expect(input?.correosCopia).toEqual(["sandy@iimp.org.pe", "mabel@iimp.org.pe"]);
+    expect(input?.cuotas[0]?.conceptos?.map((c) => [c.concepto, c.monto])).toEqual([["EXHIBICION", "5900.00"], ["AUSPICIO", "4720.00"]]);
+    expect(input?.cuotas[1]?.conceptos).toBeUndefined();
+    expect(fac.agregarDocumentosCuota).toHaveBeenCalledWith("c1", lineasOk, "enviado", "ventas@iimp.org.pe");
+  });
+
+  it("el texto libre es uno solo: el \"Descripcion de mi factura\" del modal va a la cuota y a la primera linea", async () => {
+    process.env.SIE_AUSPICIOS_HABILITADO = "true";
+    const { servicio: s, m, fac } = armar(null);
+    await s.solicitar("c1", ident, [], { ninguna: true, descripcionFactura: "Auspicios PERUMIN 38" }, { registradoPor: "ventas@iimp.org.pe" }, lineasOk);
+    const input = vi.mocked(m.reserva.reservar).mock.calls[0]?.[0];
+    expect(input?.cuotas[0]?.textoLibre).toBe("Auspicios PERUMIN 38");
+    expect(fac.agregarDocumentosCuota).toHaveBeenCalledWith("c1", [{ ...lineasOk[0], descripcion: "Auspicios PERUMIN 38" }, lineasOk[1]], "enviado", "ventas@iimp.org.pe");
+  });
+
+  it("con el contrato ya registrado: la factura de la cuota va por POST /stands/documentos, sin reservar de nuevo", async () => {
+    process.env.SIE_AUSPICIOS_HABILITADO = "true";
+    const { servicio: s, m, fac } = armar("0000000045");
+    const r = await solicitar(s, lineasOk, ["sandy@iimp.org.pe"]);
+    expect(m.reserva.reservar).not.toHaveBeenCalled();
+    expect((m.reserva as unknown as { registrarDocumentosCuota: ReturnType<typeof vi.fn> }).registrarDocumentosCuota).toHaveBeenCalledWith(expect.objectContaining({
+      cuota: 1,
+      conceptos: [expect.objectContaining({ item: 1, concepto: "EXHIBICION", monto: "5900.00" }), expect.objectContaining({ item: 2, concepto: "AUSPICIO", monto: "4720.00" })],
+      correosCopia: ["sandy@iimp.org.pe"],
+    }));
+    expect(fac.agregarDocumentosCuota).toHaveBeenCalledWith("c1", lineasOk, "enviado", "ventas@iimp.org.pe");
+    expect(r).toMatchObject({ contrato: "0000000045", lote: 1 });
   });
 });

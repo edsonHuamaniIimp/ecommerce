@@ -32,6 +32,8 @@ export interface FacturaCuotaResponseDTO {
   cuotaMonto: number;
   /** Lineas ya solicitadas (vacio = aun no se solicito la factura de la cuota). */
   solicitada: DivisionCuotaGuardadaDTO[];
-  /** Reparto por defecto segun el % de cada concepto en el contrato. */
+  /** Reparto por defecto segun el % de cada concepto en el contrato (no se ajusta: el SIE lo exige proporcional). */
   sugerida: ConceptoSugeridoDTO[];
+  /** Correos en copia (CC) que se proponen por defecto en la solicitud (configurados por el IIMP). */
+  copiaPorDefecto: string[];
 }

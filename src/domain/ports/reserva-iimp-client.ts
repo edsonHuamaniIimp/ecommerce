@@ -133,6 +133,8 @@ export interface ReservaIimpInput {
   requisitos?: ReservaIimpRequisitos | null;
   /** Solicitudes internas: trazabilidad. */
   origen?: ReservaIimpOrigen | null;
+  /** Stands y auspicios: correos adicionales en copia (CC) del correo de la factura al cliente. */
+  correosCopia?: string[] | null;
   tipoFacturacion: string;
   tipDocFacturacion: string;
   numDocFacturacion: string;
@@ -194,6 +196,25 @@ export interface ReservaIimpResponse {
   total: string;
 }
 
+/** Cuerpo de `POST /stands/documentos`: la factura (una linea por concepto) de una cuota siguiente de un contrato ya registrado. */
+export interface ReservaIimpDocumentosCuotaInput {
+  numeroSolicitud: string;
+  cuota: number;
+  conceptos: ReservaIimpConceptoCuota[];
+  textoLibre?: string | null;
+  requisitos?: ReservaIimpRequisitos | null;
+  archivos?: ReservaIimpArchivoInput[];
+  correosCopia?: string[] | null;
+}
+
+/** Cuota registrada por `POST /stands/documentos` (el documento fiscal llega despues por el aviso del SIE). */
+export interface ReservaIimpDocumentosCuotaResponse {
+  cuota: number;
+  /** PROGRAMADA | SIN_SOLICITAR (la factura sale en la fecha de la cuota). */
+  estado: string;
+  fecha: string;
+}
+
 /**
  * Identificacion de la cuenta corriente para los endpoints de archivos:
  * `NumeroSolicitud` (recomendado desde la v3) o el trio clasico
@@ -211,6 +232,8 @@ export interface IReservaIimpClient {
   armarCuerpo(input: ReservaIimpInput): Record<string, unknown>;
   /** Registra la reserva (contrato + cuenta corriente). El IIMP factura cada cuota en su fecha. */
   reservar(input: ReservaIimpInput): Promise<ReservaIimpResponse>;
+  /** Stands y auspicios: pide la factura de una cuota siguiente de un contrato ya registrado (`POST /stands/documentos`). */
+  registrarDocumentosCuota(input: ReservaIimpDocumentosCuotaInput): Promise<ReservaIimpDocumentosCuotaResponse>;
   /** Agrega archivos (hasta 20; todo o nada) y devuelve la lista completa de la cuenta. */
   agregarArchivos(input: ReservaIimpCuentaInput & { archivos: ReservaIimpArchivoInput[] }): Promise<ReservaIimpArchivo[]>;
   /** Lista los archivos registrados en la cuenta corriente. */
