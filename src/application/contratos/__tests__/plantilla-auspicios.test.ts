@@ -4,7 +4,7 @@ import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
 import ImageModule from "docxtemplater-image-module-free";
 import { describe, expect, it } from "vitest";
-import { PLANTILLAS_CONTRATO_AUSPICIOS } from "../contrato-service";
+import { ANEXOS_PDF_CONTRATO_AUSPICIOS, PLANTILLAS_CONTRATO_AUSPICIOS } from "../contrato-service";
 import { IDIOMAS } from "@/lib/shared/constants";
 
 const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -25,7 +25,9 @@ function render(datos: Record<string, unknown>): string {
   });
   const doc = new Docxtemplater(zip, { paragraphLoop: true, linebreaks: true, modules: [imageModule] });
   doc.render(datos);
-  return doc.getZip().file("word/document.xml")?.asText().replace(/<[^>]+>/g, " ") ?? "";
+  /* Los runs de Word parten el texto: se unen dentro del parrafo (un salto de linea por parrafo) para comparar frases completas. */
+  const xml = doc.getZip().file("word/document.xml")?.asText() ?? "";
+  return xml.split("</w:p>").join("\n").replace(/<[^>]+>/g, "").replace(/[ \t]+/g, " ");
 }
 
 const base = {
@@ -55,6 +57,12 @@ const base = {
   exh_total: "590.00",
   cuotas_auspicio: cuotas,
   cuotas_exhibicion: cuotas,
+  /* Auspicios Y stands: un solo cronograma con el total de cada cuota. */
+  cronograma_unico: true,
+  cronograma_auspicio: false,
+  cronograma_exhibicion: false,
+  total_unico: "1,770.00",
+  cuotas_unificadas: cuotas.map((c) => ({ ...c, monto: "885.00" })),
   moneda_codigo: "USD",
   cta_corriente: "191-2654294-1-59",
   cta_interbancaria: "002-191-002654294159-51",
@@ -74,12 +82,42 @@ describe("plantilla de contrato Auspicio-Exhibicion", () => {
     expect(texto).not.toMatch(/\{[#/%a-z_]+\}/);
   });
 
+  it("con auspicios y stands el cronograma de pago es uno solo, con el total de cada cuota", () => {
+    const texto = render(base);
+    expect(texto).toContain("Cronograma único de pago (auspicio y exhibición)");
+    expect(texto).toContain("Cuota 1 (50% del total): US$ 885.00");
+    expect(texto).toContain("Cuota 2 (50% del total): US$ 885.00");
+    expect(texto).toContain("Monto total de la contratación (auspicio y exhibición): US$ 1,770.00");
+    /* Sin cuotas separadas por componente. */
+    expect(texto).not.toContain("Componente de Auspicio");
+    expect(texto).not.toContain("Componente de Exhibición");
+    expect(texto).not.toContain("% del valor del componente)");
+    expect(texto).toContain("2.2 Incumplimiento de pago");
+  });
+
+  it("incluye los anexos 5 y 6 del contrato", () => {
+    const texto = render(base);
+    expect(texto).toMatch(/ANEXO 5\s+REGLAMENTO DE PARTICIPACIÓN/);
+    expect(texto).toMatch(/ANEXO 6\s+REGLAMENTO DE EXHIBIDORES/);
+    expect(texto).not.toContain("EL ANEXO 6");
+    for (const idioma of [IDIOMAS.ES, IDIOMAS.EN]) {
+      const rutas = ANEXOS_PDF_CONTRATO_AUSPICIOS[idioma];
+      expect(rutas).toHaveLength(2);
+      for (const ruta of rutas) expect(fs.existsSync(path.join(process.cwd(), "plantillas", ruta))).toBe(true);
+    }
+  });
+
   it("omite el componente que no aplica", () => {
-    const soloAuspicio = render({ ...base, tiene_stands: false, modulos: [], cuotas_exhibicion: [] });
+    const soloAuspicio = render({ ...base, tiene_stands: false, modulos: [], cuotas_exhibicion: [], cronograma_unico: false, cronograma_auspicio: true });
     expect(soloAuspicio).toContain("1,180.00");
     expect(soloAuspicio).not.toContain("Precio Venta (Total a Pagar)");
-    const soloStands = render({ ...base, tiene_auspicios: false, auspicios: [], cuotas_auspicio: [] });
+    expect(soloAuspicio).toContain("2.1 Componente de Auspicio");
+    expect(soloAuspicio).not.toContain("Cronograma único");
+    const soloStands = render({ ...base, tiene_auspicios: false, auspicios: [], cuotas_auspicio: [], cronograma_unico: false, cronograma_exhibicion: true });
     expect(soloStands).not.toContain("por el auspicio asciende");
     expect(soloStands).toContain("Precio Venta (Total a Pagar)");
+    expect(soloStands).toContain("2.1 Componente de Exhibición");
+    expect(soloStands).toContain("2.2 Incumplimiento de pago");
+    expect(soloStands).not.toContain("Cronograma único");
   });
 });

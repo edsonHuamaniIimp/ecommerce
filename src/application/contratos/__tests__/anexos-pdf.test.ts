@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { concatenarAnexosPdf } from "../anexos-pdf";
+import { ANEXOS_PDF_CONTRATO_AUSPICIOS } from "../contrato-service";
+import { IDIOMAS } from "@/lib/shared/constants";
 
 const ANEXOS = ["anexos/fichas-reglamento-perumin38.pdf", "anexos/fichas-ipd-perumin38.pdf"];
 
@@ -27,6 +29,12 @@ describe("concatenarAnexosPdf", () => {
     const ultima = doc.getPage(doc.getPageCount() - 1);
     expect(Math.round(ultima.getWidth())).toBe(842);
     expect(Math.round(ultima.getHeight())).toBe(595);
+  });
+
+  it("contrato de auspicios: agrega el Anexo 5 (3 pags.) y el Anexo 6 (32 pags.) en ese orden", async () => {
+    const resultado = await concatenarAnexosPdf(await pdfBase(4), ANEXOS_PDF_CONTRATO_AUSPICIOS[IDIOMAS.ES]);
+    const doc = await PDFDocument.load(resultado);
+    expect(doc.getPageCount()).toBe(4 + 3 + 32);
   });
 
   it("omite un anexo inexistente sin romper el contrato", async () => {

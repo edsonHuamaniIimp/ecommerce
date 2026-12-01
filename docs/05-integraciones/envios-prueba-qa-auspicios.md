@@ -611,3 +611,36 @@ Formato «enviado / registrado» (tolerancia 0.02). ✔ = coincide.
 }
 ```
 
+
+## Lote 2 — 20 envíos más (casos 21 a 40), 30-11-2026
+
+Enviados desde `/dashboard/facturacion-auspicios` (cuota 1), con el mismo código del lote anterior (`Auspicios[]` con lista, descuento y neto). **Los 20 fueron aceptados por el SIE**
+(contratos 0000000042 a 0000000061) y el total registrado coincide con el enviado en los 20. Cada empresa usó códigos de auspicio distintos a los que ya tenía en el SIE (regla de duplicados).
+
+| Caso | Contrato | Tipo | Mon. | Total contrato | Cuota 1 | Descripción |
+|---|---|---|---|---|---|---|
+| 21 | 0000000061 | Solo stands | USD | 8,602.20 | 8602.2 (100%) | Solo stands USD, 1 stand, 100 %, sin descuento |
+| 22 | 0000000060 | Solo stands | PEN | 30,107.70 | 15053.85 (50%) | Solo stands PEN, 1 stand, 50/50, sin descuento |
+| 23 | 0000000059 | Solo stands | USD | 14,623.74 | 2924.75 (20%) | Solo stands USD, 2 stands, descuento global 15 %, 20/80 |
+| 24 | 0000000058 | Solo stands | USD | 16,310.55 | 4893.17 (30%) | Solo stands USD, 1 stand (25 m2), descuento por stand 5 %, 30/70 |
+| 25 | 0000000057 | Solo stands | PEN | 34,345.08 | 34345.08 (100%) | Solo stands PEN, 1 stand preferencial, descuento global 10 %, 100 % |
+| 26 | 0000000056 | Solo auspicios | USD | 14,160.00 | 14160 (100%) | Solo auspicios USD, 1 auspicio (AGRADECIMIENTO), 100 % |
+| 27 | 0000000055 | Solo auspicios | PEN | 35,400.00 | 17700 (50%) | Solo auspicios PEN, 1 auspicio (ESPACIOS PUBLICITARIOS), 50/50 |
+| 28 | 0000000054 | Solo auspicios | USD | 16,815.00 | 6726 (40%) | Solo auspicios USD, 2 auspicios (COBRE + COLABORADOR), descuento global 5 %, 40/60 |
+| 29 | 0000000053 | Solo auspicios | USD | 23,600.00 | 4720 (20%) | Solo auspicios USD, 1 auspicio (AGRADECIMIENTO), 20/30/50 |
+| 30 | 0000000052 | Solo auspicios | PEN | 84,676.80 | 84676.8 (100%) | Solo auspicios PEN, 2 auspicios (PLATA + COBRE), descuento global 8 %, 100 % |
+| 31 | 0000000051 | Solo auspicios | USD | 12,980.00 | 12980 (100%) | Solo auspicios USD, empresa extranjera (boleta), 1 auspicio (COBRE), 100 % |
+| 32 | 0000000050 | Solo auspicios | USD | 14,160.00 | 7080 (50%) | Solo auspicios USD, 2 auspicios (PREMIO CONCURSO ESCOLAR + PROGRAMA ACADEMICO), 50/50 |
+| 33 | 0000000049 | Solo auspicios | USD | 29,500.00 | 8850 (30%) | Solo auspicios USD, 2 auspicios (AGRADECIMIENTO + COBRE), 30/70 |
+| 34 | 0000000048 | Solo auspicios | PEN | 33,040.00 | 33040 (100%) | Solo auspicios PEN, 1 auspicio (COLABORADOR) digitado en USD, 100 % |
+| 35 | 0000000047 | Stands + auspicios | USD | 20,402.20 | 10201.1 (50%) | Stands y auspicios USD, 1 stand + 1 auspicio (ESPACIOS PUBLICITARIOS), 50/50 |
+| 36 | 0000000046 | Stands + auspicios | PEN | 85,942.35 | 42971.18 (50%) | Stands y auspicios PEN, 1 stand (25 m2) + 1 auspicio (COLABORADOR), descuento global 10 %, 50/50 |
+| 37 | 0000000045 | Stands + auspicios | USD | 34,907.23 | 17453.62 (50%) | Stands y auspicios USD, 2 stands con descuento por stand (4 % / 0 %) + 1 auspicio (ESPACIOS PUBLICITARIOS), 50/50 |
+| 38 | 0000000044 | Stands + auspicios | USD | 28,154.80 | 14077.4 (50%) | Stands y auspicios USD, empresa extranjera (boleta), 1 stand (25 m2) + 1 auspicio (COLABORADOR), 50/50 |
+| 39 | 0000000043 | Stands + auspicios | USD | 50,985.44 | 10197.09 (20%) | Stands y auspicios USD, 2 stands (25 m2) + 1 auspicio (SOCIO ESTRATEGICO), descuento global 12 %, 20/30/50 |
+| 40 | 0000000042 | Stands + auspicios | PEN | 81,331.50 | 81331.5 (100%) | Stands y auspicios PEN, 1 stand (25 m2) + 1 auspicio (COBRE), 100 % |
+
+Verificación hecha en la base de QA: en los 20 casos `Comercial.Total` enviado = total registrado por el SIE, y las líneas de la cuota 1 (`Conceptos[]`) quedaron como enviadas
+(1 línea en solo stands o solo auspicios, 2 líneas en stands + auspicios). No hubo rechazos ni intentos fallidos.
+
+Siguen sin probarse `POST /stands/documentos` (cuotas siguientes) y `CorreosCopia`.

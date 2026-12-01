@@ -32,3 +32,44 @@ ESTRATÉGICO, 3 = COLABORADOR, 2 = COBRE). Los 20 casos se validaron con el API 
 
 ## Limpiar o recrear
 Los casos se identifican por `solicitud.created_ip = 'PRUEBA-AUS-NN'`. Para borrarlos y devolver los stands a *disponible* se ejecuta el mismo script en modo `limpiar`.
+
+## Estado del lote 1 (casos 01 a 20) al 30-11-2026
+
+- **Enviados al SIE (contrato):** 10 (0000000041), 14 (0000000038), 16 (0000000039), 17 (0000000036), 18 (0000000040), 20 (0000000037).
+- **Rechazado con 409:** 11 (PRODIMIN repite el auspicio 6).
+- **Darían 409 si se envían** (repiten un auspicio que la empresa ya tiene en el SIE): 08, 12 y 13.
+- **Se pueden enviar:** 01 a 07, 09, 15 y 19.
+
+## Lote 2 — casos 21 a 40
+
+Creados el 30-11-2026. Regla del SIE: una empresa no puede repetir el mismo auspicio (código) en el mismo evento; por eso cada empresa usa códigos distintos a los que ya tiene en el SIE
+y entre estos casos. Todos se validaron con el API de lectura (`/integracion/solicitud`) y cuadran. Quedan sin usar solo los stands E-87 y los bloques 3D.
+
+| # | Caso | Empresa (comprobante) | Mon. | Stands | Auspicios (código SIE) | Total con IGV | Cuotas |
+|---|---|---|---|---|---|---|---|
+| 21 | Solo stands USD, 1 stand, 100 %, sin descuento | ABASTECEDORES Y SERVICIOS INDUSTRIALES S.A. (factura) | USD | 830 | — | 8,602.20 | 100%=8602.2 |
+| 22 | Solo stands PEN, 1 stand, 50/50, sin descuento | TOYOTA DEL PERU S A (factura) | PEN | 831 | — | 30,107.70 | 50%=15053.85 · 50%=15053.85 |
+| 23 | Solo stands USD, 2 stands, descuento global 15 %, 20/80 | EMBAJADA REAL DE LOS PAISES BAJOS (factura) | USD | 832, 833 | — | 14,623.74 | 20%=2924.75 · 80%=11698.99 |
+| 24 | Solo stands USD, 1 stand (25 m2), descuento por stand 5 %, 30/70 | PRODIMIN S.A.C. (factura) | USD | E-105 | — | 16,310.55 | 30%=4893.17 · 70%=11417.38 |
+| 25 | Solo stands PEN, 1 stand preferencial, descuento global 10 %, 100 % | POSITIVE IMPACT S.A.C. (factura) | PEN | 862 | — | 34,345.08 | 100%=34345.08 |
+| 26 | Solo auspicios USD, 1 auspicio (AGRADECIMIENTO), 100 % | ABASTECEDORES Y SERVICIOS INDUSTRIALES S.A. (factura) | USD | — | 1 EFECTIVO - AGRADECIMIENTO 12000USD | 14,160.00 | 100%=14160 |
+| 27 | Solo auspicios PEN, 1 auspicio (ESPACIOS PUBLICITARIOS), 50/50 | TOYOTA DEL PERU S A (factura) | PEN | — | 4 EFECTIVO - ESPACIOS PUBLICITARIOS 30000PEN | 35,400.00 | 50%=17700 · 50%=17700 |
+| 28 | Solo auspicios USD, 2 auspicios (COBRE + COLABORADOR), descuento global 5 %, 40/60 | EMBAJADA REAL DE LOS PAISES BAJOS (factura) | USD | — | 2 EFECTIVO - COBRE 9000USD; 3 EFECTIVO - COLABORADOR 6000USD | 16,815.00 | 40%=6726 · 60%=10089 |
+| 29 | Solo auspicios USD, 1 auspicio (AGRADECIMIENTO), 20/30/50 | PRODIMIN S.A.C. (factura) | USD | — | 1 EFECTIVO - AGRADECIMIENTO 20000USD | 23,600.00 | 20%=4720 · 30%=7080 · 50%=11800 |
+| 30 | Solo auspicios PEN, 2 auspicios (PLATA + COBRE), descuento global 8 %, 100 % | POSITIVE IMPACT S.A.C. (factura) | PEN | — | 6 EFECTIVO - PLATA 70000PEN; 2 EFECTIVO - COBRE 8000PEN | 84,676.80 | 100%=84676.8 |
+| 31 | Solo auspicios USD, empresa extranjera (boleta), 1 auspicio (COBRE), 100 % | DIEMME FILTRATION SRL (boleta) | USD | — | 2 EFECTIVO - COBRE 11000USD | 12,980.00 | 100%=12980 |
+| 32 | Solo auspicios USD, 2 auspicios (PREMIO CONCURSO ESCOLAR + PROGRAMA ACADEMICO), 50/50 | ABASTECEDORES Y SERVICIOS INDUSTRIALES S.A. (factura) | USD | — | 7 EFECTIVO - PREMIO CONCURSO ESCOLAR 5000USD; 8 EFECTIVO - PROGRAMA ACAD�MICO 7000USD | 14,160.00 | 50%=7080 · 50%=7080 |
+| 33 | Solo auspicios USD, 2 auspicios (AGRADECIMIENTO + COBRE), 30/70 | TOYOTA DEL PERU S A (factura) | USD | — | 1 EFECTIVO - AGRADECIMIENTO 15000USD; 2 EFECTIVO - COBRE 10000USD | 29,500.00 | 30%=8850 · 70%=20650 |
+| 34 | Solo auspicios PEN, 1 auspicio (COLABORADOR) digitado en USD, 100 % | PRODIMIN S.A.C. (factura) | PEN | — | 3 EFECTIVO - COLABORADOR 8000USD | 33,040.00 | 100%=33040 |
+| 35 | Stands y auspicios USD, 1 stand + 1 auspicio (ESPACIOS PUBLICITARIOS), 50/50 | EMBAJADA REAL DE LOS PAISES BAJOS (factura) | USD | 834 | 4 EFECTIVO - ESPACIOS PUBLICITARIOS 10000USD | 20,402.20 | 50%=10201.1 · 50%=10201.1 |
+| 36 | Stands y auspicios PEN, 1 stand (25 m2) + 1 auspicio (COLABORADOR), descuento global 10 %, 50/50 | POSITIVE IMPACT S.A.C. (factura) | PEN | E-106 | 3 EFECTIVO - COLABORADOR 30000PEN | 85,942.35 | 50%=42971.18 · 50%=42971.17 |
+| 37 | Stands y auspicios USD, 2 stands con descuento por stand (4 % / 0 %) + 1 auspicio (ESPACIOS PUBLICITARIOS), 50/50 | PRODIMIN S.A.C. (factura) | USD | 108-A, 237-A | 4 EFECTIVO - ESPACIOS PUBLICITARIOS 15000USD | 34,907.23 | 50%=17453.62 · 50%=17453.61 |
+| 38 | Stands y auspicios USD, empresa extranjera (boleta), 1 stand (25 m2) + 1 auspicio (COLABORADOR), 50/50 | DIEMME FILTRATION SRL (boleta) | USD | E-83 | 3 EFECTIVO - COLABORADOR 9000USD | 28,154.80 | 50%=14077.4 · 50%=14077.4 |
+| 39 | Stands y auspicios USD, 2 stands (25 m2) + 1 auspicio (SOCIO ESTRATEGICO), descuento global 12 %, 20/30/50 | TOYOTA DEL PERU S A (factura) | USD | E-84, E-85 | 9 EFECTIVO - SOCIO ESTRAT�GICO 20000USD | 50,985.44 | 20%=10197.09 · 30%=15295.63 · 50%=25492.72 |
+| 40 | Stands y auspicios PEN, 1 stand (25 m2) + 1 auspicio (COBRE), 100 % | ABASTECEDORES Y SERVICIOS INDUSTRIALES S.A. (factura) | PEN | E-86 | 2 EFECTIVO - COBRE 18000PEN | 81,331.50 | 100%=81331.5 |
+
+Script: `scripts/seed-auspicios-qa.cjs` (lote 1). El lote 2 se sembró con la misma lógica y distintos casos.
+
+### Actualización: lote 2 enviado
+
+Los casos 21 a 40 se enviaron al SIE de QA el 30-11-2026 (contratos 0000000042 a 0000000061); los 20 fueron aceptados. Ver [envios-prueba-qa-auspicios.md](./envios-prueba-qa-auspicios.md).

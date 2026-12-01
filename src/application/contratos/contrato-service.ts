@@ -143,6 +143,15 @@ export const PLANTILLAS_POR_TIPO_CONTRATO: Record<TipoContrato, Record<Idioma, s
  * Se copian tal cual (copyPages: sin re-render ni recomprimir) para conservar su
  * diseno y distribucion; hoy son las mismas para ES/EN (documentos oficiales en espanol).
  */
+/**
+ * Contrato de Auspicio-Exhibicion: se adjuntan el Anexo 5 (Reglamento de Participacion) y el Anexo 6 (Reglamento de
+ * Exhibidores de PERUMIN 38), en ese orden; reemplazan a las fichas del contrato de stands.
+ */
+export const ANEXOS_PDF_CONTRATO_AUSPICIOS: Record<Idioma, string[]> = {
+  [IDIOMAS.ES]: ["anexos/anexo-5-reglamento-participacion-perumin38.pdf", "anexos/anexo-6-reglamento-exhibidores-perumin38.pdf"],
+  [IDIOMAS.EN]: ["anexos/anexo-5-reglamento-participacion-perumin38.pdf", "anexos/anexo-6-reglamento-exhibidores-perumin38.pdf"],
+};
+
 export const ANEXOS_PDF_CONTRATO: Record<Idioma, string[]> = {
   [IDIOMAS.ES]: ["anexos/fichas-reglamento-perumin38.pdf", "anexos/fichas-ipd-perumin38.pdf"],
   [IDIOMAS.EN]: ["anexos/fichas-reglamento-perumin38.pdf", "anexos/fichas-ipd-perumin38.pdf"],
@@ -1194,9 +1203,18 @@ export class ContratoApplicationService {
         simbolo: simboloMoneda(params.moneda),
       }));
     const montoCents = (cents: number | undefined) => monto((cents ?? 0) / 100);
+    /* Con auspicios Y stands el pago va en un solo cronograma (una factura por cuota); con uno solo, el de ese componente. */
+    const conAuspicios = auspiciosAnexo.length > 0;
+    const conStands = modulos.length > 0;
+    const totalUnicoCents = (componentes?.auspicio.totalCents ?? 0) + (componentes?.exhibicion.totalCents ?? 0);
     const data = {
-      tiene_auspicios: auspiciosAnexo.length > 0,
-      tiene_stands: modulos.length > 0,
+      tiene_auspicios: conAuspicios,
+      tiene_stands: conStands,
+      cronograma_unico: conAuspicios && conStands,
+      cronograma_auspicio: conAuspicios && !conStands,
+      cronograma_exhibicion: conStands && !conAuspicios,
+      total_unico: montoCents(totalUnicoCents),
+      cuotas_unificadas: cuotasPorComponente(totalUnicoCents),
       categoria_auspicio: auspiciosAnexo.map((a) => a.nombre).join(", ") || "-",
       auspicios: auspiciosAnexo.map((a) => ({
         nombre_auspicio: a.nombre,
@@ -1329,7 +1347,7 @@ export class ContratoApplicationService {
       `${base}.docx`,
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     );
-    const pdfBuffer = await this.generarPdfContrato(docxBuffer, idioma);
+    const pdfBuffer = await this.generarPdfContrato(docxBuffer, idioma, tipoContrato);
     const pdfUrl = pdfBuffer ? await this.storage.upload(pdfBuffer, `${base}.pdf`, "application/pdf") : null;
 
     return { docxUrl, pdfUrl, nombre: base, pdfDisponible: pdfBuffer !== null };
@@ -1570,10 +1588,11 @@ export class ContratoApplicationService {
   }
 
   /** DOCX -> PDF con los anexos fijos al final (Fichas de Reglamento y Fichas IPD); null si no hay conversor. */
-  private async generarPdfContrato(docx: Buffer, idioma: Idioma): Promise<Buffer | null> {
+  private async generarPdfContrato(docx: Buffer, idioma: Idioma, tipoContrato: TipoContrato = TIPOS_CONTRATO.ESTANDAR): Promise<Buffer | null> {
     const pdf = await this.convertirPdf(docx);
     if (!pdf) return null;
-    return concatenarAnexosPdf(pdf, ANEXOS_PDF_CONTRATO[idioma]).catch(() => pdf);
+    const anexos = tipoContrato === TIPOS_CONTRATO.OPERADOR_AUSPICIOS ? ANEXOS_PDF_CONTRATO_AUSPICIOS[idioma] : ANEXOS_PDF_CONTRATO[idioma];
+    return concatenarAnexosPdf(pdf, anexos).catch(() => pdf);
   }
 
   /** Convierte DOCX a PDF: LibreOffice (soffice) o, en Windows, Microsoft Word; null si no hay conversor. */
