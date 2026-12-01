@@ -1,4 +1,9 @@
-import { UPLOAD_ALLOWED_EXTENSIONS } from "@/lib/shared/constants";
+import { ARCHIVO_NOMBRE_MAX_CARACTERES, UPLOAD_ALLOWED_EXTENSIONS } from "@/lib/shared/constants";
+
+/** Barras de ruta (`/` y `\`): no van en un nombre de archivo. */
+const BARRAS_DE_RUTA = /\s*[\\/]+\s*/g;
+/** Puntos y espacios al final del texto, antes de poner la extension. */
+const CIERRE_SUELTO = /[\s.]+$/;
 
 export const archivoUtils = {
   /** true si la URL (sin query) apunta a un PDF. */
@@ -14,6 +19,26 @@ export const archivoUtils = {
     const punto = base.lastIndexOf(".");
     if (punto <= 0 || punto === base.length - 1) return "";
     return base.slice(punto + 1);
+  },
+
+  /**
+   * Nombre de descarga que termina en la extension real del archivo guardado (la de `url`).
+   * Cambia `/` y `\` por `-`, no duplica el punto final (`S.A.C.` -> `S.A.C.pdf`) y recorta
+   * el texto, nunca la extension, a `maxCaracteres`. Si la URL no trae extension, solo limpia.
+   */
+  nombreConExtension(nombre: string, url: string, maxCaracteres = ARCHIVO_NOMBRE_MAX_CARACTERES): string {
+    const limpio = String(nombre ?? "").replace(BARRAS_DE_RUTA, " - ").trim();
+    const archivoGuardado = (String(url ?? "").split("?")[0] ?? "").split("/").pop() ?? "";
+    const extension = archivoUtils.extensionDeArchivo(archivoGuardado);
+    if (!extension) return limpio.slice(0, maxCaracteres).trim();
+
+    const yaLaTiene = archivoUtils.extensionDeArchivo(limpio) === extension;
+    const sufijo = yaLaTiene ? limpio.slice(limpio.length - extension.length - 1) : `.${extension}`;
+    const texto = yaLaTiene ? limpio.slice(0, -sufijo.length) : limpio;
+    const base =
+      texto.slice(0, Math.max(maxCaracteres - sufijo.length, 0)).replace(CIERRE_SUELTO, "") ||
+      archivoGuardado.slice(0, -sufijo.length);
+    return `${base}${sufijo}`;
   },
 
   /** true si la extension del nombre esta permitida (por defecto, la lista global de /api/upload). */

@@ -72,6 +72,28 @@ describe("mapDdIntegracionDocumentosToDTO", () => {
     expect(documento?.url).toBe("/uploads/ficha_ruc.pdf");
   });
 
+  it("el nombre del documento y de cada versión termina en la extensión de su propio archivo", () => {
+    const base = resultado([DD_DOCUMENTOS.FICHA_RUC]);
+    const documento = base.data[0]!.expedientes[0]!.documentos[0]!;
+    documento.nombre = "Ficha RUC o identificación fiscal - EMPRESA DEMO S.A.C.";
+    documento.url = "/uploads/1792617066528_f0c96d40.pdf";
+    documento.versionActual = 2;
+    documento.versiones = [
+      { ...documento.versiones[0]!, version: 1, nombre: "Ficha RUC - EMPRESA DEMO", url: "/uploads/v1.jpg" },
+      { ...documento.versiones[0]!, version: 2, nombre: documento.nombre, url: documento.url },
+    ];
+
+    const dto = mapDdIntegracionDocumentosToDTO(base).empresas[0]?.expedientes[0]?.documentos[0];
+
+    expect(dto?.nombre).toBe("Ficha RUC o identificación fiscal - EMPRESA DEMO S.A.C.pdf");
+    expect(dto?.versiones.map((version) => version.nombre)).toEqual([
+      "Ficha RUC - EMPRESA DEMO.jpg",
+      "Ficha RUC o identificación fiscal - EMPRESA DEMO S.A.C.pdf",
+    ]);
+    expect(dto?.titulo).toBe("Ficha RUC o identificación fiscal");
+    expect(dto?.url).toBe("/uploads/1792617066528_f0c96d40.pdf");
+  });
+
   it("resuelve también los títulos de vigencia y adjunto", () => {
     const dto = mapDdIntegracionDocumentosToDTO(
       resultado([DD_DOCUMENTOS.DECLARACION_VIGENCIA, DD_DOCUMENTOS.ADICIONAL]),

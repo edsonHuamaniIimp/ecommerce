@@ -137,10 +137,51 @@ Cada documento incluye:
 
 - `tipo`: código interno (`ficha_ruc`, `poderes`, etc.).
 - `titulo`: título legible del documento.
-- `nombre`: nombre del archivo de la versión actual.
+- `nombre`: nombre del archivo de la versión actual, siempre con extensión (ver
+  "Nombre y tipo de archivo").
 - `url`: URL de la versión actual.
 - `versiones[]`: historial completo, con `version`, `nombre`, `url`, `creadoPor` y
   `createdAt`.
+
+## Nombre y tipo de archivo
+
+`nombre` (del documento y de cada versión) se arma al responder, a partir del nombre
+guardado y del archivo real de su `url`:
+
+- Termina en la extensión del archivo guardado, nunca fija en `.pdf`. Cada versión
+  lleva la de su propio archivo (la v1 puede ser `.jpg` y la v2 `.pdf`).
+- Si el nombre ya termina en punto, no se duplica: `EMPRESA DEMO S.A.C.` →
+  `EMPRESA DEMO S.A.C.pdf`. Si ya trae la extensión correcta, se deja igual.
+- `/` y `\` se cambian por ` - `.
+- Máximo 255 caracteres con la extensión: se recorta el texto, nunca la extensión.
+- Aplica también a los archivos ya cargados; `titulo` no cambia.
+
+```json
+{
+  "titulo": "Ficha RUC o identificación fiscal",
+  "nombre": "Ficha RUC o identificación fiscal - EMPRESA DEMO S.A.C.pdf",
+  "url": "/uploads/1792617066528_f0c96d40.pdf"
+}
+```
+
+Tipos que puede devolver el módulo DD y `Content-Type` de la descarga de su `url`:
+
+| Extensión | `Content-Type` |
+|---|---|
+| `.pdf` | `application/pdf` |
+| `.docx` | `application/vnd.openxmlformats-officedocument.wordprocessingml.document` |
+| `.png` | `image/png` |
+| `.jpg`, `.jpeg` | `image/jpeg` |
+
+El portal DD valida el contenido real al subir (extensión = contenido) y no acepta
+`.doc`, `.xls` ni archivos de más de 10 MB. No valida si un PDF viene cifrado.
+
+La descarga de una `url` acepta la misma `x-api-key`:
+
+```bash
+curl -s -o /dev/null -D - -H "x-api-key: $INTEGRACION_API_KEY" \
+  "https://ecommerce.sistemasiimp.org.pe/uploads/1792617066528_f0c96d40.pdf" | grep -i content-type
+```
 
 ## Consideraciones
 
@@ -148,7 +189,7 @@ Cada documento incluye:
   matriz, contratos, facturas ni documentos de otros módulos.
 - La búsqueda por razón social puede devolver varias empresas.
 - Las URLs se devuelven tal como están guardadas; pueden ser relativas a la
-  aplicación.
+  aplicación. El `nombre` sí se normaliza (ver "Nombre y tipo de archivo").
 - `estado` del expediente corresponde al workflow DD (`borrador`, `en_revision`,
   `observada`, `aprobada`, `rechazada`).
 - El endpoint no modifica datos.

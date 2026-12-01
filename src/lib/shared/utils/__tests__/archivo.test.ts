@@ -15,6 +15,59 @@ describe("archivoUtils.extensionDeArchivo", () => {
   });
 });
 
+describe("archivoUtils.nombreConExtension", () => {
+  it("agrega la extension del archivo guardado (casos reales de produccion)", () => {
+    expect(
+      archivoUtils.nombreConExtension(
+        "Ficha RUC o identificación fiscal - Fluiconnecto Talleres Hidraulicos SAC",
+        "/uploads/1792617066528_f0c96d40.pdf",
+      ),
+    ).toBe("Ficha RUC o identificación fiscal - Fluiconnecto Talleres Hidraulicos SAC.pdf");
+    expect(archivoUtils.nombreConExtension("DNI representante", "/uploads/abc.JPG")).toBe("DNI representante.jpg");
+  });
+
+  it("no duplica el punto final", () => {
+    expect(archivoUtils.nombreConExtension("Ficha RUC - EMPRESA DEMO S.A.C.", "/uploads/x.pdf")).toBe(
+      "Ficha RUC - EMPRESA DEMO S.A.C.pdf",
+    );
+  });
+
+  it("respeta el nombre que ya termina en la extension real", () => {
+    expect(archivoUtils.nombreConExtension("ficha-ruc.pdf", "/uploads/uuid.pdf")).toBe("ficha-ruc.pdf");
+    expect(archivoUtils.nombreConExtension("Contrato.PDF", "/uploads/uuid.pdf")).toBe("Contrato.PDF");
+    expect(archivoUtils.nombreConExtension("declaracion.docx", "/uploads/uuid.docx?v=2")).toBe("declaracion.docx");
+  });
+
+  it("usa la extension real aunque el nombre traiga otra o un punto intermedio", () => {
+    expect(archivoUtils.nombreConExtension("foto.pdf", "/uploads/uuid.png")).toBe("foto.pdf.png");
+    expect(archivoUtils.nombreConExtension("EPC Andina S.A.C. filial", "/uploads/uuid.pdf")).toBe(
+      "EPC Andina S.A.C. filial.pdf",
+    );
+  });
+
+  it("cambia las barras de ruta por un guion", () => {
+    expect(
+      archivoUtils.nombreConExtension(
+        "Ficha RUC - EPC Andina S.A.C.  filial en Perú /// EPC Groupe  - casa matriz",
+        "/uploads/1792617054953_6dd9d573.pdf",
+      ),
+    ).toBe("Ficha RUC - EPC Andina S.A.C.  filial en Perú - EPC Groupe  - casa matriz.pdf");
+    expect(archivoUtils.nombreConExtension("a\\b", "/uploads/x.pdf")).toBe("a - b.pdf");
+  });
+
+  it("recorta el texto y nunca la extension", () => {
+    const nombre = archivoUtils.nombreConExtension("x".repeat(300), "/uploads/uuid.docx");
+    expect(nombre).toHaveLength(255);
+    expect(nombre.endsWith("x.docx")).toBe(true);
+    expect(archivoUtils.nombreConExtension("abc. def", "/uploads/u.pdf", 8)).toBe("abc.pdf");
+  });
+
+  it("sin nombre usa el del archivo guardado; sin extension en la URL solo limpia", () => {
+    expect(archivoUtils.nombreConExtension("", "/uploads/1792617066528_f0c96d40.pdf")).toBe("1792617066528_f0c96d40.pdf");
+    expect(archivoUtils.nombreConExtension("Ficha / RUC", "/uploads/sin-extension")).toBe("Ficha - RUC");
+  });
+});
+
 describe("archivoUtils.extensionPermitida", () => {
   it("acepta las extensiones del listado global", () => {
     expect(archivoUtils.extensionPermitida("ficha-ruc.pdf")).toBe(true);

@@ -4144,6 +4144,9 @@ export const MIME_CONTENT_TYPES: Record<string, string> = {
 
 export const MIME_CONTENT_TYPE_DEFAULT = "application/octet-stream";
 
+/** Largo maximo del nombre de un archivo entregado a otros sistemas, extension incluida. */
+export const ARCHIVO_NOMBRE_MAX_CARACTERES = 255;
+
 export const SGC_STEP_STATUS_LABELS: Record<string, string> = {
   [SGC_STEP_STATUSES.COMPLETED]: "Completado",
   [SGC_STEP_STATUSES.CURRENT]: "En curso",

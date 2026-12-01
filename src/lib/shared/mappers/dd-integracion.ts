@@ -16,6 +16,7 @@ import type {
   DdIntegracionEmpresaDTO,
   DdIntegracionExpedienteDTO,
 } from "@/types/dto/debida-diligencia";
+import { archivoUtils } from "@/lib/shared/utils/archivo";
 
 function fecha(valor: Date | null): string | null {
   return valor ? valor.toISOString() : null;
@@ -37,7 +38,7 @@ function mapDocumento(documento: DdIntegracionDocumentoEntity): DdIntegracionDoc
     id: documento.id,
     tipo: documento.tipo,
     titulo: tituloDocumento(documento.tipo),
-    nombre: documento.nombre,
+    nombre: archivoUtils.nombreConExtension(documento.nombre, documento.url),
     url: documento.url,
     estado: documento.estado,
     observacion: documento.observacion,
@@ -46,7 +47,7 @@ function mapDocumento(documento: DdIntegracionDocumentoEntity): DdIntegracionDoc
     versiones: documento.versiones.map((version) => ({
       id: version.id,
       version: version.version,
-      nombre: version.nombre,
+      nombre: archivoUtils.nombreConExtension(version.nombre, version.url),
       url: version.url,
       creadoPor: version.creadoPor,
       createdAt: version.createdAt.toISOString(),
