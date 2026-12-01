@@ -11,7 +11,7 @@ import { Pagination } from "@/components/shared/pagination";
 import { StatsCard } from "@/components/dashboard/stats-card";
 import { authService } from "@/lib/client/api/services/auth-service";
 import { maestraService } from "@/lib/client/api/services/maestra-service";
-import { MAESTRA_TABLAS, ESTADOS_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_PAGO_SOLICITUD_LABELS, RESULTADOS_APROBACION, REVISION_AREAS, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD_MAESTRA_ID, ESTADOS_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, RESULTADOS_APROBACION_LABELS, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_SGC_LABELS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_CONTRATO_LABELS, SOLICITUDES_FILTRO_TIPO, SOLICITUDES_FILTRO_TIPO_LABELS, SOLICITUDES_ORDEN, SOLICITUDES_ORDEN_LABELS, SOLICITUDES_EXPORT_MAX_FILAS, SOLICITUDES_FILTRO_DD, BADGE_STYLES, PERMISSIONS, SGC_LIFECYCLE_STATUSES, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD } from "@/lib/shared/constants";
+import { MAESTRA_TABLAS, ESTADOS_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_PAGO_SOLICITUD_LABELS, RESULTADOS_APROBACION, REVISION_AREAS, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD_MAESTRA_ID, ESTADOS_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, RESULTADOS_APROBACION_LABELS, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_SGC_LABELS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_CONTRATO_LABELS, BANDEJAS_SOLICITUD, SOLICITUDES_ORDEN, SOLICITUDES_ORDEN_LABELS, SOLICITUDES_EXPORT_MAX_FILAS, SOLICITUDES_FILTRO_DD, BADGE_STYLES, PERMISSIONS, SGC_LIFECYCLE_STATUSES, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD } from "@/lib/shared/constants";
 import { areasRevisionLocal, legalDelegadaAlSgc, origenesObservacion } from "@/lib/shared/utils/revision-areas";
 import { anexosBloqueantesFaltantes } from "@/lib/shared/utils/solicitud-documentos";
 import { formatearPrecioSolicitud } from "@/lib/shared/utils/moneda";
@@ -162,7 +162,7 @@ function DetailSection({ id, title, open, onToggle, children }: { id: string; ti
   );
 }
 
-function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
+function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo: SolicitudesFiltroTipo }) {
   const searchParams = useSearchParams();
   const autoOpenId = searchParams.get("id");
   const [rows, setRows] = useState<SolicitudRow[]>([]);
@@ -170,7 +170,7 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
-  const [filters, setFilters] = useState<SolicitudesListFiltros>({});
+  const [filters, setFilters] = useState<SolicitudesListFiltros>({ tipo });
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [exporting, setExporting] = useState<"csv" | "xlsx" | null>(null);
   const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 0 });
@@ -254,7 +254,7 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
   useEffect(() => {
     let activo = true;
     if (!eventoId) return;
-    solicitudesService.paisesConteo(eventoId)
+    solicitudesService.paisesConteo(eventoId, tipo)
       .then((filas) => {
         if (!activo) return;
         const mapa: Record<string, number> = {};
@@ -265,17 +265,17 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
       })
       .catch(() => {});
     return () => { activo = false; };
-  }, [eventoId]);
+  }, [eventoId, tipo]);
 
   const loadResumen = useCallback(async () => {
     if (!eventoId) return;
     try {
       const [pendientes, enRevision, observadasAsociado, observadasLegal, aprobadas] = await Promise.all([
-        solicitudesService.listar(eventoId, 1, 1, undefined, undefined, { estado: ESTADOS_SOLICITUD.PENDIENTE }),
-        solicitudesService.listar(eventoId, 1, 1, undefined, undefined, { estado: ESTADOS_SOLICITUD.EN_PROCESO }),
-        solicitudesService.listar(eventoId, 1, 1, undefined, undefined, { observadoPor: "asociado" }),
-        solicitudesService.listar(eventoId, 1, 1, undefined, undefined, { observadoPor: "legal" }),
-        solicitudesService.listar(eventoId, 1, 1, undefined, undefined, { estado: ESTADOS_SOLICITUD.APROBADO }),
+        solicitudesService.listar(eventoId, 1, 1, undefined, undefined, { tipo, estado: ESTADOS_SOLICITUD.PENDIENTE }),
+        solicitudesService.listar(eventoId, 1, 1, undefined, undefined, { tipo, estado: ESTADOS_SOLICITUD.EN_PROCESO }),
+        solicitudesService.listar(eventoId, 1, 1, undefined, undefined, { tipo, observadoPor: "asociado" }),
+        solicitudesService.listar(eventoId, 1, 1, undefined, undefined, { tipo, observadoPor: "legal" }),
+        solicitudesService.listar(eventoId, 1, 1, undefined, undefined, { tipo, estado: ESTADOS_SOLICITUD.APROBADO }),
       ]);
       setResumen({
         pendientes: pendientes.total,
@@ -287,7 +287,7 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
     } catch {
       /* El resumen es informativo; no bloquea la bandeja. */
     }
-  }, [eventoId]);
+  }, [eventoId, tipo]);
 
   const loadDdResumen = useCallback(async () => {
     if (!eventoId) return;
@@ -298,7 +298,7 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
       let noAptas = 0;
       let pendientesValidacion = 0;
       do {
-        const data = await solicitudesService.listar(eventoId, page, 500);
+        const data = await solicitudesService.listar(eventoId, page, 500, undefined, undefined, { tipo });
         for (const row of data.data ?? []) {
           const pendienteDeclaracion = ddPendienteValidacion(row);
           if (ddApta(row) && !pendienteDeclaracion) aptas += 1;
@@ -312,7 +312,7 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
     } catch {
       /* El resumen DD es informativo; no bloquea la bandeja. */
     }
-  }, [eventoId]);
+  }, [eventoId, tipo]);
 
   const load = useCallback(async (p?: number, s?: string, pp?: number, f?: SolicitudesListFiltros) => {
     const seq = ++loadSeqRef.current;
@@ -360,7 +360,9 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
     return () => clearTimeout(timer);
   }, [search, load]);
 
-  const aplicarFiltros = (next: SolicitudesListFiltros) => {
+  /* La bandeja es de un solo tipo: el tipo viaja siempre y no se puede quitar con los filtros. */
+  const aplicarFiltros = (siguiente: SolicitudesListFiltros) => {
+    const next = { ...siguiente, tipo };
     setFilters(next);
     setPage(1);
     void load(1, search, perPage, next);
@@ -404,7 +406,6 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
     filters.contrato,
     filters.docsObservados ? "observados" : undefined,
     filters.observadoPor,
-    filters.tipo,
     filters.desde,
     filters.hasta,
     filters.orden && filters.orden !== SOLICITUDES_ORDEN.RECIENTES ? filters.orden : undefined,
@@ -461,7 +462,7 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
     }
   };
 
-  useAlertaNavigate("/dashboard/solicitudes", (row) => {
+  useAlertaNavigate(BANDEJAS_SOLICITUD[tipo].ruta, (row) => {
     if (typeof row.id !== "string" || typeof row.standCode !== "string") return;
     setDetailRow(row as SolicitudRow);
     setDetailOpen(true);
@@ -699,24 +700,6 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
                     <SelectItem value="todos"><span>Todos los estados</span></SelectItem>
                     {Object.values(ESTADOS_SOLICITUD).map((estado) => (
                       <SelectItem key={estado} value={estado}><span>{solicitudEstadoLabels[estado] ?? ESTADOS_SOLICITUD_LABELS[estado]}</span></SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-medium uppercase text-muted-foreground" htmlFor="filtro-tipo">Tipo de solicitud</label>
-                <Select
-                  value={filters.tipo ?? "todos"}
-                  onValueChange={(v) => aplicarFiltros({
-                    ...filters,
-                    tipo: v === "todos" ? undefined : v as SolicitudesFiltroTipo,
-                  })}
-                >
-                  <SelectTrigger id="filtro-tipo" className="h-8 border-border text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="todos"><span>Todos los tipos</span></SelectItem>
-                    {Object.values(SOLICITUDES_FILTRO_TIPO).map((valor) => (
-                      <SelectItem key={valor} value={valor}><span>{SOLICITUDES_FILTRO_TIPO_LABELS[valor]}</span></SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -1553,10 +1536,10 @@ function SolicitudesManagerContent({ eventoId }: { eventoId: string }) {
   );
 }
 
-export function SolicitudesManager({ eventoId }: { eventoId: string }) {
+export function SolicitudesManager({ eventoId, tipo }: { eventoId: string; tipo: SolicitudesFiltroTipo }) {
   return (
     <Suspense fallback={null}>
-      <SolicitudesManagerContent eventoId={eventoId} />
+      <SolicitudesManagerContent eventoId={eventoId} tipo={tipo} />
     </Suspense>
   );
 }

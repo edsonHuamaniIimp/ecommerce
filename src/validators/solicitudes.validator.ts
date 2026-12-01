@@ -27,6 +27,7 @@ export const solicitudesListarSchema = z.object({
 
 export const solicitudesPaisesSchema = z.object({
   eventoId: z.string().uuid(),
+  tipo: z.enum(Object.values(SOLICITUDES_FILTRO_TIPO) as [string, ...string[]]).optional(),
 });
 
 export const solicitudesDetalleSchema = z.object({

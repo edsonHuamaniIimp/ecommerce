@@ -454,6 +454,8 @@ export const ROLES_PERMISSIONS: Record<Rol, string[]> = {
     "solicitudes:review:legal",
     "solicitudes:notify",
     "solicitudes:upload",
+    "solicitudes:pi",
+    "solicitudes:auspicios",
     "reportes:view",
     "auspicios:view",
     "laboratorio:view",
@@ -472,10 +474,10 @@ export const ROLES_PERMISSIONS: Record<Rol, string[]> = {
     "dd:matriz",
     "dd:admin",
   ],
-  [ROLES.ASOCIADO]: ["dashboard:view", "eventos:datos", "stands:plano", "auspicios:view", "read:reservas", "solicitudes:view", "solicitudes:gestion", "solicitudes:review:asociado"],
-  [ROLES.LOGISTICA]: ["dashboard:view", "eventos:datos", "stands:manage", "stands:pre_reservar", "stands:plano", "auspicios:view", "read:reservas", "approve:logistica", "solicitudes:view", "solicitudes:gestion", "dd:ver", "dd:panel", "dd:revision", "dd:matriz"],
-  [ROLES.LEGAL]: ["dashboard:view", "eventos:datos", "stands:plano", "auspicios:view", "read:reservas", "approve:legal", "solicitudes:view", "solicitudes:gestion", "solicitudes:review:legal", "dd:ver", "dd:legal"],
-  [ROLES.COMUNICACION]: ["dashboard:view", "eventos:datos", "stands:plano", "auspicios:view", "read:reservas", "approve:comunicacion", "solicitudes:view", "solicitudes:gestion", "dd:ver", "dd:reputacion"],
+  [ROLES.ASOCIADO]: ["dashboard:view", "eventos:datos", "stands:plano", "auspicios:view", "read:reservas", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "solicitudes:review:asociado"],
+  [ROLES.LOGISTICA]: ["dashboard:view", "eventos:datos", "stands:manage", "stands:pre_reservar", "stands:plano", "auspicios:view", "read:reservas", "approve:logistica", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "dd:ver", "dd:panel", "dd:revision", "dd:matriz"],
+  [ROLES.LEGAL]: ["dashboard:view", "eventos:datos", "stands:plano", "auspicios:view", "read:reservas", "approve:legal", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "solicitudes:review:legal", "dd:ver", "dd:legal"],
+  [ROLES.COMUNICACION]: ["dashboard:view", "eventos:datos", "stands:plano", "auspicios:view", "read:reservas", "approve:comunicacion", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "dd:ver", "dd:reputacion"],
   [ROLES.CLIENTE]: ["eventos:datos", "stands:plano", "mis-reservas:view", "write:reservas", "pagos:view", "pagos:manage", "dd:formulario"],
   [ROLES.CONTABILIDAD]: ["dashboard:view", "eventos:datos", "facturacion:view", "facturacion:solicitar"],
 };
@@ -509,6 +511,8 @@ export const ALL_PERMISSIONS = [
   { key: "solicitudes:review:legal", label: "Revisar Legal", descripcion: "Aprobar/rechazar desde area Legal", section: "solicitudes" },
   { key: "solicitudes:notify", label: "Notificar solicitudes", descripcion: "Enviar notificacion al cliente cuando todas las areas revisaron", section: "solicitudes" },
   { key: "solicitudes:upload", label: "Subir documentos", descripcion: "Subir documentos a solicitudes de alquiler", section: "solicitudes" },
+  { key: "solicitudes:pi", label: "Bandeja de Solicitudes PI", descripcion: "Ver y revisar la bandeja de solicitudes de pabellones internacionales", section: "solicitudes" },
+  { key: "solicitudes:auspicios", label: "Bandeja de Solicitudes de Stands y auspicios", descripcion: "Ver y revisar la bandeja de solicitudes de stands y auspicios", section: "solicitudes" },
   // Reportes
   { key: "reportes:view", label: "Ver reportes", descripcion: "Acceder a reportes y mapas de solicitudes", section: "reportes" },
   // Reservas (legacy)
@@ -570,6 +574,10 @@ export const PERMISSIONS = {
   SOLICITUDES_REVIEW_LEGAL: "solicitudes:review:legal",
   SOLICITUDES_NOTIFY: "solicitudes:notify",
   SOLICITUDES_UPLOAD: "solicitudes:upload",
+  /** Bandeja de solicitudes de pabellones internacionales (reserva_empresa). */
+  SOLICITUDES_PI: "solicitudes:pi",
+  /** Bandeja de solicitudes de stands y auspicios (reserva_empresa_auspicio). */
+  SOLICITUDES_AUSPICIOS: "solicitudes:auspicios",
   REPORTES_VIEW: "reportes:view",
   READ_RESERVAS: "read:reservas",
   MIS_RESERVAS_VIEW: "mis-reservas:view",
@@ -951,6 +959,37 @@ export const SOLICITUDES_FILTRO_TIPO_LABELS: Record<SolicitudesFiltroTipo, strin
   [SOLICITUDES_FILTRO_TIPO.REGULAR]: "Alquiler regular",
   [SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA]: "Reserva administrativa",
   [SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA_AUSPICIO]: "Stands y auspicios",
+};
+
+/**
+ * Bandejas de solicitudes: una vista independiente por tipo, con su ruta y su permiso. No se mezclan tipos.
+ * Un tipo nuevo se agrega aqui (una entrada) y obtiene su propia bandeja.
+ */
+export const BANDEJAS_SOLICITUD: Record<
+  SolicitudesFiltroTipo,
+  { ruta: string; permiso: Permission; etiquetaMenu: string; titulo: string; descripcion: string }
+> = {
+  [SOLICITUDES_FILTRO_TIPO.REGULAR]: {
+    ruta: "/dashboard/solicitudes",
+    permiso: PERMISSIONS.SOLICITUDES_GESTION,
+    etiquetaMenu: "Solicitudes de alquiler",
+    titulo: "Solicitudes de alquiler",
+    descripcion: "Revision de solicitudes de alquiler (Asociado y Legal).",
+  },
+  [SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA]: {
+    ruta: "/dashboard/solicitudes-pi",
+    permiso: PERMISSIONS.SOLICITUDES_PI,
+    etiquetaMenu: "Solicitudes PI",
+    titulo: "Solicitudes de pabellones internacionales",
+    descripcion: "Revision de solicitudes de pabellones internacionales (Asociado y Legal).",
+  },
+  [SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA_AUSPICIO]: {
+    ruta: "/dashboard/solicitudes-auspicios",
+    permiso: PERMISSIONS.SOLICITUDES_AUSPICIOS,
+    etiquetaMenu: "Solicitudes Stands y auspicios",
+    titulo: "Solicitudes de stands y auspicios",
+    descripcion: "Revision de solicitudes de stands y auspicios (Asociado y Legal).",
+  },
 };
 
 export type SolicitudesFiltroDd = (typeof SOLICITUDES_FILTRO_DD)[keyof typeof SOLICITUDES_FILTRO_DD];

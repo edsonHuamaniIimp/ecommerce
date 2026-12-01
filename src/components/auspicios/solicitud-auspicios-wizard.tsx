@@ -18,11 +18,13 @@ import {
   MONEDAS,
   TIPOS_COMPROBANTE,
   TIPOS_DESCUENTO,
+  TIPOS_SOLICITUD,
   TIPO_COMPROBANTE_LABELS,
   UI_SENTINEL,
   type TipoComprobante,
   type TipoDescuentoGlobal,
 } from "@/lib/shared/constants";
+import { rutaBandejaSolicitud } from "@/lib/shared/utils/tipo-solicitud";
 import { formatearMonto, monedaContratoDesdeSimbolo, tipoCambioValido, type MonedaContrato } from "@/lib/shared/utils/moneda";
 import { esStandComercialReservable, resolverPrecioStand } from "@/lib/shared/utils/precio-stand";
 import { validarEmpresaReservaAdministrativa } from "@/lib/shared/utils/reserva-admin-readiness";
@@ -281,7 +283,7 @@ export function SolicitudAuspiciosWizard() {
             Se generó el contrato y quedó pendiente de firma. Luego pasa a revisión del Asociado, igual que en Reservar para empresa.
           </p>
           <div className="flex flex-wrap justify-center gap-2">
-            <Button asChild size="sm"><Link href="/dashboard/solicitudes"><span>Ver solicitudes</span></Link></Button>
+            <Button asChild size="sm"><Link href={rutaBandejaSolicitud(TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO)}><span>Ver solicitudes</span></Link></Button>
             <Button size="sm" variant="outline" onClick={reiniciar}><span>Crear otra</span></Button>
           </div>
         </CardContent>

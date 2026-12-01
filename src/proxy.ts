@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getTokenFromRequest, verifyToken, estadoAcceso } from "@/lib/server/auth";
 import { tieneAccesoRuta } from "@/lib/shared/utils/proxy-acceso";
-import { PUBLIC_ROUTES, PUBLIC_API_PREFIXES, PUBLIC_API_ROUTES, PERMISSIONS, ROLES, RUTAS_PERMITIDAS_CAMBIO_PASSWORD, RUTAS_PERMITIDAS_VALIDAR_DATOS, DD_RUTAS, API_SOLICITUDES_PERMISOS, API_SGC_PERMISOS } from "@/lib/shared/constants";
+import { PUBLIC_ROUTES, PUBLIC_API_PREFIXES, PUBLIC_API_ROUTES, PERMISSIONS, ROLES, RUTAS_PERMITIDAS_CAMBIO_PASSWORD, RUTAS_PERMITIDAS_VALIDAR_DATOS, DD_RUTAS, API_SOLICITUDES_PERMISOS, API_SGC_PERMISOS, BANDEJAS_SOLICITUD, SOLICITUDES_FILTRO_TIPO } from "@/lib/shared/constants";
 
 interface ProtectedRoute {
   /** Prefijo de ruta (startsWith) */
@@ -17,6 +17,9 @@ const PROTECTED: ProtectedRoute[] = [
   { path: "/dashboard/datos-evento", permission: PERMISSIONS.EVENTOS_DATOS },
   { path: "/dashboard/solicitudes/reportes", permission: PERMISSIONS.REPORTES_VIEW },
   { path: "/api/reportes", permission: PERMISSIONS.REPORTES_VIEW },
+  /* Bandejas por tipo: deben ir ANTES de "/dashboard/solicitudes" porque la coincidencia es por prefijo. */
+  { path: BANDEJAS_SOLICITUD[SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA].ruta, permission: BANDEJAS_SOLICITUD[SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA].permiso },
+  { path: BANDEJAS_SOLICITUD[SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA_AUSPICIO].ruta, permission: BANDEJAS_SOLICITUD[SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA_AUSPICIO].permiso },
   { path: "/dashboard/solicitudes", permission: PERMISSIONS.SOLICITUDES_GESTION },
   { path: "/dashboard/mis-solicitudes", permission: PERMISSIONS.MIS_RESERVAS_VIEW },
   { path: "/dashboard/mis-pagos", anyOf: [PERMISSIONS.PAGOS_VIEW, PERMISSIONS.FACTURACION_VIEW] },

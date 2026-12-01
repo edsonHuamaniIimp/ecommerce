@@ -4,7 +4,7 @@ import { prisma } from "@/lib/server/db";
 import type { ISolicitudesRepository, PaisConteo, SolicitudesListParams, SolicitudesPaginatedResult } from "@/domain/ports/solicitudes-repository";
 import type { SolicitudRow, RevisionEntity, RevisionHistorialEntity, ReevaluacionEntity, PlanCuotasSolicitud, DatosFacturacionSolicitud } from "@/domain/models/entities";
 import type { SolicitudAuspicioEntity, SolicitudAuspicioInput } from "@/domain/models/solicitud-auspicio";
-import { ADMIN_USER_ID, REVISION_AREAS, RESULTADOS_APROBACION, ESTADOS_SOLICITUD, ESTADOS_REVISION, ESTADOS_REEVALUACION, ESTADOS_CUOTA, ESTADOS_STAND, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_FACTURACION, IDIOMAS, IIMP_NUMERO_SOLICITUD_PREFIJO, MODOS_PAGO, TIPOS_FACTURACION, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ORIGENES_DOCUMENTO, MONEDAS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_TIPO, normalizarCategorias } from "@/lib/shared/constants";
+import { ADMIN_USER_ID, REVISION_AREAS, RESULTADOS_APROBACION, ESTADOS_SOLICITUD, ESTADOS_REVISION, ESTADOS_REEVALUACION, ESTADOS_CUOTA, ESTADOS_STAND, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_FACTURACION, IDIOMAS, IIMP_NUMERO_SOLICITUD_PREFIJO, MODOS_PAGO, TIPOS_FACTURACION, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ORIGENES_DOCUMENTO, MONEDAS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_TIPO, normalizarCategorias, type SolicitudesFiltroTipo } from "@/lib/shared/constants";
 import { getAppUrl } from "@/lib/server/app-url";
 import { getAlertaPlantilla } from "@/lib/shared/alert-templates";
 import { observadaPorArea } from "@/lib/shared/utils/revision-areas";
@@ -19,7 +19,7 @@ import { usuariosDeEmpresa } from "@/infrastructure/persistence/empresa-usuarios
 import { dateUtils } from "@/lib/shared/utils/date";
 import { nombreCompleto } from "@/lib/shared/utils/nombre";
 import { codigoComercialStand } from "@/lib/shared/utils/stand-codigo";
-import { esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
+import { esSolicitudConAuspicios, rutaBandejaSolicitud } from "@/lib/shared/utils/tipo-solicitud";
 
 type SolicitudConRelaciones = Prisma.SolicitudGetPayload<{
   include: {
@@ -452,6 +452,14 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
 }
 
 /** Inicio/fin del dia en hora de Peru (UTC-5, sin horario de verano). */
+/** Condicion SQL por bandeja (tipo de solicitud) para consultas crudas; sin tipo no filtra. */
+function filtroSqlDeTipo(tipo: SolicitudesFiltroTipo | undefined): Prisma.Sql {
+  if (tipo === SOLICITUDES_FILTRO_TIPO.REGULAR) return Prisma.sql`AND s.tipo IS NULL`;
+  if (tipo === SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA) return Prisma.sql`AND s.tipo = ${TIPOS_SOLICITUD.RESERVA_EMPRESA}`;
+  if (tipo === SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA_AUSPICIO) return Prisma.sql`AND s.tipo = ${TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO}`;
+  return Prisma.empty;
+}
+
 function inicioDiaLima(fecha: string): Date {
   return dateUtils.toDate(`${fecha}T00:00:00.000-05:00`) ?? dateUtils.now();
 }
@@ -461,8 +469,9 @@ function finDiaLima(fecha: string): Date {
 }
 
 export class SolicitudesPrismaRepository implements ISolicitudesRepository {
-  async paisesConteo(params: { eventoId: string; incluirInactivas?: boolean }): Promise<PaisConteo[]> {
+  async paisesConteo(params: { eventoId: string; incluirInactivas?: boolean; tipo?: SolicitudesFiltroTipo }): Promise<PaisConteo[]> {
     const filtroActivo = params.incluirInactivas ? Prisma.empty : Prisma.sql`AND s.flg_activo = true`;
+    const filtroTipo = filtroSqlDeTipo(params.tipo);
     const filtroEvento = Prisma.sql`AND (
       EXISTS (SELECT 1 FROM gess_stand gs_evento WHERE gs_evento.id = s.gess_stand_id AND gs_evento.evento_id = ${params.eventoId})
       OR EXISTS (
@@ -485,7 +494,7 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
           s.id,
           (SELECT ur.empresa_id FROM user_role ur WHERE ur.user_id = s.user_id AND ur.empresa_id IS NOT NULL LIMIT 1) AS empresa_id
         FROM solicitud s
-        WHERE true ${filtroActivo} ${filtroEvento}
+        WHERE true ${filtroActivo} ${filtroEvento} ${filtroTipo}
       )
       SELECT
         e.pais,
@@ -1357,12 +1366,14 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
   }
 
   async crearAlertaRevision(data: { rol: string; solicitudId: string; clave: string; datos: unknown }) {
+    /* La alerta abre la bandeja del tipo de la solicitud (regular, PI o stands y auspicios). */
+    const solicitud = await prisma.solicitud.findUnique({ where: { id: data.solicitudId }, select: { tipo: true } });
     await this.crearAlertaParaRol({
       rol: data.rol,
       tipo: "revision_pendiente",
       clave: data.clave,
       datos: data.datos,
-      url: `${getAppUrl()}/dashboard/solicitudes?id=${data.solicitudId}`,
+      url: `${getAppUrl()}${rutaBandejaSolicitud(solicitud?.tipo, data.solicitudId)}`,
       solicitudId: data.solicitudId,
     });
   }

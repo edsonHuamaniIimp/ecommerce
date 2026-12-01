@@ -10,6 +10,7 @@ import { getAppUrl } from "@/lib/server/app-url";
 import { enviarEmailPlantilla } from "@/lib/server/email";
 import { permiteCorreosSolicitud } from "@/lib/shared/utils/correos-solicitud";
 import { dateUtils } from "@/lib/shared/utils/date";
+import { rutaBandejaSolicitud } from "@/lib/shared/utils/tipo-solicitud";
 import { esObservacionSgcContrato } from "@/lib/shared/utils/solicitud-documentos";
 
 const ADMIN_EMAIL_FALLBACK = "ext_analistaprogramador3@iimp.org.pe";
@@ -163,7 +164,7 @@ export async function notificarContratoObservadoSgc(params: {
           empresa: detalle.empresa ?? "-",
           motivo: params.resultado.observacion?.message ?? params.resultado.error ?? "Contrato observado por el SGC",
           autoRegenerado: params.resultado.auto,
-          url: `${getAppUrl()}/dashboard/solicitudes`,
+          url: `${getAppUrl()}${rutaBandejaSolicitud(detalle.tipo)}`,
         },
       }).catch(() => false),
     ),

@@ -78,4 +78,18 @@ describe("SolicitudesPrismaRepository - filtro por pais", () => {
     expect(result).toEqual([{ pais: "PE", solicitudes: 4 }]);
     expect(prismaMock.solicitud.findMany).not.toHaveBeenCalled();
   });
+
+  it("filtra el conteo de paises por la bandeja (regular = sin tipo; PI y auspicios = su tipo)", async () => {
+    prismaMock.$queryRaw.mockResolvedValue([]);
+    const repo = new SolicitudesPrismaRepository();
+
+    await repo.paisesConteo({ eventoId: EVENTO_ID, tipo: "regular" });
+    await repo.paisesConteo({ eventoId: EVENTO_ID, tipo: "reserva_empresa_auspicio" });
+    await repo.paisesConteo({ eventoId: EVENTO_ID });
+
+    const [regular, auspicios, sinTipo] = prismaMock.$queryRaw.mock.calls.map(([sql]) => sql as { sql: string; values: unknown[] });
+    expect(regular?.sql).toContain("s.tipo IS NULL");
+    expect(auspicios?.values).toContain("reserva_empresa_auspicio");
+    expect(sinTipo?.sql).not.toContain("s.tipo");
+  });
 });

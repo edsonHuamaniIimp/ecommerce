@@ -1,5 +1,5 @@
 ﻿import type { ISolicitudesRepository, SolicitudesListParams, SolicitudesPaginatedResult } from "@/domain/ports/solicitudes-repository";
-import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
+import { esSolicitudAdministrativa, rutaBandejaSolicitud } from "@/lib/shared/utils/tipo-solicitud";
 import type { SolicitudRow, RevisionEntity } from "@/domain/models/entities";
 import { createHash } from "node:crypto";
 import type { StorageAdapter } from "@/lib/server/storage";
@@ -18,7 +18,7 @@ import { isSgcEnabled } from "@/lib/server/sgc-config";
 import { enviarEmailPlantilla } from "@/lib/server/email";
 import { ALERTA_CLAVES } from "@/lib/shared/alert-templates";
 import type { JwtPayload } from "@/lib/server/auth";
-import type { ModoNotificacion } from "@/lib/shared/constants";
+import type { ModoNotificacion, SolicitudesFiltroTipo } from "@/lib/shared/constants";
 import type { SgcIntegracionApplicationService } from "@/application/sgc-integracion/sgc-integracion-service";
 import type { IEventoRepository } from "@/domain/ports/evento-repository";
 import { convertirNeto, tipoCambioValido, type MonedaContrato } from "@/lib/shared/utils/moneda";
@@ -75,7 +75,7 @@ export class SolicitudesApplicationService {
     return this.repo.listar(params);
   }
 
-  async paisesConteo(params: { eventoId: string; incluirInactivas?: boolean }) {
+  async paisesConteo(params: { eventoId: string; incluirInactivas?: boolean; tipo?: SolicitudesFiltroTipo }) {
     return this.repo.paisesConteo?.(params) ?? [];
   }
 
@@ -1188,7 +1188,7 @@ export class SolicitudesApplicationService {
             tipo: ALERTA_TIPOS.CONTRATO_FIRMADO,
             clave: ALERTA_CLAVES.CONTRATO_FIRMADO_SUBIDO,
             datos: { stands: detalle.standCode },
-            url: `${getAppUrl()}/dashboard/solicitudes?id=${params.solicitudId}`,
+            url: `${getAppUrl()}${rutaBandejaSolicitud(detalle.tipo, params.solicitudId)}`,
           });
         }
       } catch { /* best-effort */ }

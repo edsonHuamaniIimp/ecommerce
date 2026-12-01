@@ -1,4 +1,10 @@
-import { TIPOS_SOLICITUD } from "@/lib/shared/constants";
+import {
+  BANDEJAS_SOLICITUD,
+  PERMISSIONS,
+  SOLICITUDES_FILTRO_TIPO,
+  TIPOS_SOLICITUD,
+  type SolicitudesFiltroTipo,
+} from "@/lib/shared/constants";
 
 /** Solicitudes creadas por el personal interno a nombre de una empresa (flujo administrativo). */
 const TIPOS_ADMINISTRATIVOS: readonly string[] = [
@@ -14,4 +20,27 @@ export function esSolicitudAdministrativa(tipo: string | null | undefined): bool
 /** Indica si la solicitud puede contener auspicios (tipo `reserva_empresa_auspicio`). */
 export function esSolicitudConAuspicios(tipo: string | null | undefined): boolean {
   return tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO;
+}
+
+/** Bandeja (filtro) a la que pertenece una solicitud: sin tipo = regular. */
+export function bandejaDeSolicitud(tipo: string | null | undefined): SolicitudesFiltroTipo {
+  if (tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA) return SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA;
+  if (tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO) return SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA_AUSPICIO;
+  return SOLICITUDES_FILTRO_TIPO.REGULAR;
+}
+
+/** Ruta de la bandeja que muestra el tipo de solicitud; con `solicitudId` abre esa solicitud. */
+export function rutaBandejaSolicitud(tipo: string | null | undefined, solicitudId?: string): string {
+  const { ruta } = BANDEJAS_SOLICITUD[bandejaDeSolicitud(tipo)];
+  return solicitudId ? `${ruta}?id=${encodeURIComponent(solicitudId)}` : ruta;
+}
+
+/**
+ * Indica si el personal puede acceder a las solicitudes de la bandeja indicada: admin siempre; la regular conserva la
+ * regla de siempre (la valida el resto del controlador); PI y auspicios exigen su permiso propio.
+ */
+export function puedeAccederABandeja(permisos: readonly string[], bandeja: SolicitudesFiltroTipo): boolean {
+  if (permisos.includes(PERMISSIONS.ADMIN_FULL)) return true;
+  if (bandeja === SOLICITUDES_FILTRO_TIPO.REGULAR) return true;
+  return permisos.includes(BANDEJAS_SOLICITUD[bandeja].permiso);
 }

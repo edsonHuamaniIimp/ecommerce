@@ -17,6 +17,7 @@ import { sgcAprobado } from "@/lib/shared/utils/sgc-estado";
 import { requestMetadata } from "@/lib/server/request-metadata";
 import { sumarMontos } from "@/lib/shared/utils/importes";
 import { auditarVerComo } from "@/lib/server/ver-como-audit";
+import { exigirAccesoABandejaPorId, resolverBandejaDeListado, respuestaSinAccesoABandeja, sinAccesoABandeja } from "@/lib/server/acceso-bandeja-solicitud";
 import { exigirLimiteVerComo } from "@/lib/server/ver-como-rate-limit";
 
 /** Registra un evento de auditoria sin tocar una solicitud concreta. */
@@ -138,6 +139,11 @@ export const solicitudesController = {
       hasta: url.searchParams.get("hasta") ?? undefined,
       orden: url.searchParams.get("orden") ?? undefined,
     });
+    /* Bandeja por tipo: el personal solo lista los tipos para los que tiene permiso; el titular ve las suyas. */
+    const bandeja = puedeVerTodas(session)
+      ? resolverBandejaDeListado(session.permissions, parsed.tipo as SolicitudesFiltroTipo | undefined)
+      : { tipo: parsed.tipo as SolicitudesFiltroTipo | undefined, denegado: false };
+    if (bandeja.denegado) return respuestaSinAccesoABandeja();
     /* Scoping de dueno: el cliente solo ve sus solicitudes; el staff puede filtrar. */
     const userId = puedeVerTodas(session)
       ? (empresaId ? undefined : (url.searchParams.get("userId") ?? undefined))
@@ -193,7 +199,7 @@ export const solicitudesController = {
       contrato: parsed.contrato as SolicitudesFiltroContrato | undefined,
       docsObservados: parsed.docsObservados === "true",
       observadoPor: parsed.observadoPor,
-      tipo: parsed.tipo as SolicitudesFiltroTipo | undefined,
+      tipo: bandeja.tipo,
       desde: parsed.desde,
       hasta: parsed.hasta,
       orden: parsed.orden as SolicitudesOrden,
@@ -270,10 +276,13 @@ export const solicitudesController = {
     if (!puedeVerTodas(session)) return success({ data: [] });
 
     const url = new URL(request.url);
-    const { eventoId } = solicitudesPaisesSchema.parse({
+    const { eventoId, tipo } = solicitudesPaisesSchema.parse({
       eventoId: url.searchParams.get("eventoId") ?? "",
+      tipo: url.searchParams.get("tipo") ?? undefined,
     });
-    const data = await services.solicitudes.paisesConteo({ eventoId });
+    const bandeja = resolverBandejaDeListado(session.permissions, tipo as SolicitudesFiltroTipo | undefined);
+    if (bandeja.denegado) return respuestaSinAccesoABandeja();
+    const data = await services.solicitudes.paisesConteo({ eventoId, tipo: bandeja.tipo });
     return success({ data });
   },
 
@@ -288,6 +297,7 @@ export const solicitudesController = {
     if (!puedeVerTodas(session) && row.userId && row.userId !== session.sub) {
       return error(API_ERROR_CODES.FORBIDDEN, "No puedes ver solicitudes de otro usuario", 403);
     }
+    if (sinAccesoABandeja(session, row)) return respuestaSinAccesoABandeja();
     return success(row);
   },
 
@@ -303,6 +313,7 @@ export const solicitudesController = {
     if (!puedeVerTodas(session) && (!row.userId || row.userId !== session.sub)) {
       return error(API_ERROR_CODES.FORBIDDEN, "No puedes ver solicitudes de otro usuario", 403);
     }
+    if (sinAccesoABandeja(session, row)) return respuestaSinAccesoABandeja();
     if (!sgcAprobado(row.sgcLifecycleStatus)) {
       return error(API_ERROR_CODES.NOT_FOUND, "No hay contrato firmado disponible", 404);
     }
@@ -324,6 +335,7 @@ export const solicitudesController = {
     if (!puedeVerTodas(session) && row.userId && row.userId !== session.sub) {
       return error(API_ERROR_CODES.FORBIDDEN, "No puedes ver solicitudes de otro usuario", 403);
     }
+    if (sinAccesoABandeja(session, row)) return respuestaSinAccesoABandeja();
     if (!session.eventoId) {
       return error(API_ERROR_CODES.VALIDATION, "Selecciona un evento activo para continuar", 400);
     }
@@ -351,6 +363,7 @@ export const solicitudesController = {
     /* Bloqueo de negocio: sin DD APTA y vigente no se puede revisar la solicitud. */
     const solicitud = await services.solicitudes.detalle(body.solicitudId);
     if (!solicitud) return error(API_ERROR_CODES.NOT_FOUND, "Solicitud no encontrada", 404);
+    if (sinAccesoABandeja(session, solicitud)) return respuestaSinAccesoABandeja();
     if (!session.eventoId) {
       return error(API_ERROR_CODES.VALIDATION, "Selecciona un evento activo para continuar", 400);
     }
@@ -413,6 +426,8 @@ export const solicitudesController = {
 
     /* El idioma del destinatario se resuelve via servicio de auth; la autorizacion
        y el envio los decide la capa de aplicacion. */
+    const sinAcceso = await exigirAccesoABandejaPorId(session, parsed.data.solicitudId);
+    if (sinAcceso) return sinAcceso;
     const idioma = await services.auth.resolverIdiomaUsuario(parsed.data.to);
     await services.solicitudes.notificarCliente({ ...parsed.data, idioma }, session);
     await auditarOperacion(
@@ -435,6 +450,9 @@ export const solicitudesController = {
     if (!parsed.success) {
       return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
     }
+
+    const sinAcceso = await exigirAccesoABandejaPorId(session, parsed.data.solicitudId);
+    if (sinAcceso) return sinAcceso;
 
     const resultado = await services.solicitudes.cambiarMoneda({
       ...parsed.data,
@@ -523,6 +541,8 @@ export const solicitudesController = {
     }
     const raw = await request.json() as { solicitudId: string };
     if (!raw.solicitudId) return error(API_ERROR_CODES.VALIDATION, "solicitudId requerido", 400);
+    const sinAcceso = await exigirAccesoABandejaPorId(session, raw.solicitudId);
+    if (sinAcceso) return sinAcceso;
     await services.solicitudes.repo.darDeBajaSolicitud(raw.solicitudId);
     await auditarOperacion(request, session, "baja", raw.solicitudId, "Se dio de baja la solicitud");
     return success({ ok: true });
@@ -540,6 +560,8 @@ export const solicitudesController = {
     }
     const raw = await request.json() as { solicitudId: string };
     if (!raw.solicitudId) return error(API_ERROR_CODES.VALIDATION, "solicitudId requerido", 400);
+    const sinAcceso = await exigirAccesoABandejaPorId(session, raw.solicitudId);
+    if (sinAcceso) return sinAcceso;
     await services.solicitudes.repo.marcarOrdenPago(raw.solicitudId);
     const detalle = await services.solicitudes.repo.detalle(raw.solicitudId);
     const plan = detalle?.planCuotas ?? null;
@@ -580,6 +602,8 @@ export const solicitudesController = {
         return error(API_ERROR_CODES.FORBIDDEN, "No puedes ver el historial de otro usuario", 403);
       }
     }
+    const sinAcceso = await exigirAccesoABandejaPorId(session, gessStandId);
+    if (sinAcceso) return sinAcceso;
 
     const { revisiones, historial, sgcEventos } = await services.solicitudes.repo.obtenerHistorial(gessStandId);
 
@@ -657,6 +681,9 @@ export const solicitudesController = {
       return error(API_ERROR_CODES.FORBIDDEN, "Sin permiso para habilitar el contrato", 403);
     }
 
+    const sinAcceso = await exigirAccesoABandejaPorId(session, parsed.data.solicitudId);
+    if (sinAcceso) return sinAcceso;
+
     await services.solicitudes.habilitarContrato(parsed.data.solicitudId);
     await auditarOperacion(
       request,
@@ -676,6 +703,8 @@ export const solicitudesController = {
       return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
     }
     const raw = parsed.data;
+    const sinAcceso = await exigirAccesoABandejaPorId(session, raw.solicitudId);
+    if (sinAcceso) return sinAcceso;
 
     const doc = await services.solicitudes.uploadDocumento({
       solicitudId: raw.solicitudId,
@@ -710,6 +739,8 @@ export const solicitudesController = {
     if (!parsed.success) {
       return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
     }
+    const sinAcceso = await exigirAccesoABandejaPorId(session, parsed.data.solicitudId);
+    if (sinAcceso) return sinAcceso;
     await services.solicitudes.guardarRecortePlano({
       solicitudId: parsed.data.solicitudId,
       url: parsed.data.url,

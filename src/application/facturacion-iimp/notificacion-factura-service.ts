@@ -14,6 +14,7 @@ import { enviarEmailPlantilla } from "@/lib/server/email";
 import { resolverIdiomaDestinatario } from "@/application/idioma/resolver-idioma";
 import { permiteCorreosSolicitud } from "@/lib/shared/utils/correos-solicitud";
 import { dateUtils } from "@/lib/shared/utils/date";
+import { rutaBandejaSolicitud } from "@/lib/shared/utils/tipo-solicitud";
 import type { IAuthRepository } from "@/domain/ports/auth-repository";
 import type { IFacturacionRepository } from "@/domain/ports/facturacion-repository";
 import type { ISolicitudesRepository } from "@/domain/ports/solicitudes-repository";
@@ -114,7 +115,7 @@ export class NotificacionFacturaApplicationService {
           tipo: "facturacion",
           clave: ALERTA_CLAVES.FACTURA_ANULADA_RECHAZADA,
           datos: { cuota: cuota.numero, documento },
-          url: `${getAppUrl()}/dashboard/solicitudes`,
+          url: `${getAppUrl()}${rutaBandejaSolicitud(facturacion.tipoSolicitud)}`,
         })
         .catch(() => undefined);
     }

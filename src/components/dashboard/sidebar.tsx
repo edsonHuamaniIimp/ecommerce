@@ -9,7 +9,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/shared/utils";
 import { authService } from "@/lib/client/api/services/auth-service";
-import { DD_RUTAS, PERMISSIONS, ROLES } from "@/lib/shared/constants";
+import { BANDEJAS_SOLICITUD, DD_RUTAS, PERMISSIONS, ROLES, SOLICITUDES_FILTRO_TIPO } from "@/lib/shared/constants";
 
 interface NavItem {
   href: string;
@@ -42,6 +42,8 @@ const navItems: NavItem[] = [
   { href: "/mapa", label: "Plano de Stands", icon: Building2, permission: PERMISSIONS.STANDS_PLANO, section: "Gestión de Stands" },
 
   { href: "/dashboard/solicitudes", label: "Solicitudes de alquiler", icon: ClipboardCheck, permission: PERMISSIONS.SOLICITUDES_GESTION, section: "Solicitudes de alquiler", exact: true },
+  { href: BANDEJAS_SOLICITUD[SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA].ruta, label: BANDEJAS_SOLICITUD[SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA].etiquetaMenu, icon: ClipboardCheck, permission: BANDEJAS_SOLICITUD[SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA].permiso, section: "Solicitudes de alquiler" },
+  { href: BANDEJAS_SOLICITUD[SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA_AUSPICIO].ruta, label: BANDEJAS_SOLICITUD[SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA_AUSPICIO].etiquetaMenu, icon: ClipboardCheck, permission: BANDEJAS_SOLICITUD[SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA_AUSPICIO].permiso, section: "Solicitudes de alquiler" },
   { href: "/dashboard/solicitudes/reportes", label: "Reportes", icon: BarChart3, permission: PERMISSIONS.REPORTES_VIEW, section: "Solicitudes de alquiler" },
 
   { href: "/dashboard/mis-solicitudes", label: "Mis reservas", icon: FolderOpen, permission: PERMISSIONS.MIS_RESERVAS_VIEW, section: "Reservas" },

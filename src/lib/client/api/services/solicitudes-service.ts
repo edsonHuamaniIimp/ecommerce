@@ -76,9 +76,11 @@ export const solicitudesService = {
     return internalApi.get<SolicitudesPaginatedDTO>(`/api/solicitudes/listar?${qs.toString()}`);
   },
 
-  async paisesConteo(eventoId: string): Promise<PaisConteoDTO[]> {
+  async paisesConteo(eventoId: string, tipo?: SolicitudesFiltroTipo): Promise<PaisConteoDTO[]> {
+    const qs = new URLSearchParams({ eventoId });
+    if (tipo) qs.set("tipo", tipo);
     const response = await internalApi.get<{ data: PaisConteoDTO[] }>(
-      `/api/solicitudes/paises?eventoId=${encodeURIComponent(eventoId)}`,
+      `/api/solicitudes/paises?${qs.toString()}`,
     );
     return response.data ?? [];
   },

@@ -1,22 +1,6 @@
-"use client";
-
-import { SolicitudesManager } from "@/components/solicitudes/solicitudes-manager";
-import { PaginaDashboard } from "@/components/dashboard/pagina-dashboard";
-import { useSesion } from "@/hooks/use-sesion";
+import { BandejaSolicitudesPagina } from "@/components/solicitudes/bandeja-solicitudes-pagina";
+import { SOLICITUDES_FILTRO_TIPO } from "@/lib/shared/constants";
 
 export default function SolicitudesPage() {
-  const { session, cargando } = useSesion();
-  const eventoId = session?.eventoId ?? "";
-
-  return (
-    <PaginaDashboard
-      titulo="Solicitudes de alquiler"
-      descripcion="Revision de solicitudes de alquiler (Asociado y Legal)."
-      cargando={cargando}
-      tieneEvento={Boolean(eventoId)}
-      ancho="amplio"
-    >
-      <SolicitudesManager eventoId={eventoId} />
-    </PaginaDashboard>
-  );
+  return <BandejaSolicitudesPagina tipo={SOLICITUDES_FILTRO_TIPO.REGULAR} />;
 }

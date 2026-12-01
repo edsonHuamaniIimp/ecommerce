@@ -1,6 +1,6 @@
 "use client";
 
-import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
+import { esSolicitudAdministrativa, rutaBandejaSolicitud } from "@/lib/shared/utils/tipo-solicitud";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -112,7 +112,7 @@ export default function SubsanarSgcPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
-            <Link href="/dashboard/solicitudes">
+            <Link href={rutaBandejaSolicitud(row.tipo)}>
               <ArrowLeft className="h-3.5 w-3.5" />
               Volver
             </Link>

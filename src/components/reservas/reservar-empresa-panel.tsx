@@ -52,7 +52,8 @@ import { reservasAdminService } from "@/lib/client/api/services/reservas-admin-s
 import { gessService } from "@/lib/client/api/services/gess-service";
 import { empresasService } from "@/lib/client/api/services/empresas-service";
 import { planosService } from "@/lib/client/api/services/planos-service";
-import { ESTADOS_STAND, BADGE_STYLES, DESCUENTO_PORCENTAJE_MAX, DESCUENTO_PORCENTAJE_MIN, DESCUENTO_PORCENTAJE_PASO, MAX_RESERVA_ADMIN_STANDS, MAESTRA_TABLAS, MODOS_DESCUENTO, TIPOS_DESCUENTO, type ModoDescuento, type TipoDescuentoGlobal, MONEDAS, TIPOS_COMPROBANTE, TIPOS_CONTRATO, TIPOS_DOCUMENTO_EMPRESA, TIPOS_CONTRATO_LABELS, TIPOS_DOCUMENTO_PERSONA, TIPO_COMPROBANTE_LABELS, UI_SENTINEL, type TipoComprobante, type TipoContrato } from "@/lib/shared/constants";
+import { ESTADOS_STAND, BADGE_STYLES, DESCUENTO_PORCENTAJE_MAX, DESCUENTO_PORCENTAJE_MIN, DESCUENTO_PORCENTAJE_PASO, MAX_RESERVA_ADMIN_STANDS, MAESTRA_TABLAS, MODOS_DESCUENTO, TIPOS_DESCUENTO, type ModoDescuento, type TipoDescuentoGlobal, MONEDAS, TIPOS_COMPROBANTE, TIPOS_CONTRATO, TIPOS_DOCUMENTO_EMPRESA, TIPOS_CONTRATO_LABELS, TIPOS_DOCUMENTO_PERSONA, TIPOS_SOLICITUD, TIPO_COMPROBANTE_LABELS, UI_SENTINEL, type TipoComprobante, type TipoContrato } from "@/lib/shared/constants";
+import { rutaBandejaSolicitud } from "@/lib/shared/utils/tipo-solicitud";
 import { aplicarDescuentoMonto, aplicarDescuentoNeto, calcularImportes, descuentoMontoValido, descuentoPorcentajeValido, redondear2 } from "@/lib/shared/utils/importes";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { convertirNeto, formatearMonto, tipoCambioValido } from "@/lib/shared/utils/moneda";
@@ -898,7 +899,7 @@ export function ReservarEmpresaPanel() {
               <span>Reserva creada. Contrato generado; pendiente de firma.</span>
             </div>
             <Button asChild size="sm" variant="outline">
-              <Link href="/dashboard/solicitudes"><span>Ver solicitudes</span></Link>
+              <Link href={rutaBandejaSolicitud(TIPOS_SOLICITUD.RESERVA_EMPRESA)}><span>Ver solicitudes</span></Link>
             </Button>
           </CardContent>
         </Card>
