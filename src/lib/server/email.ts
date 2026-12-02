@@ -2,6 +2,7 @@ import 'server-only';
 
 import { getPlantillaEmail } from "@/lib/server/mail-templates";
 import type { DatosPlantilla, PlantillaEmailKind } from "@/lib/server/mail-templates";
+import { EMAIL_ENVIO } from "@/lib/shared/constants";
 
 const RESEND_API_URL = "https://api.resend.com/emails";
 
@@ -83,8 +84,52 @@ interface EmailParams {
   html: string;
 }
 
+function esperar(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Momentos (ms) de los envios dentro de la ventana actual, en orden de salida. */
+const enviosEnVentana: number[] = [];
+/** Cola de turnos: los envios concurrentes reservan su turno uno tras otro. */
+let colaTurnos: Promise<void> = Promise.resolve();
+
+/**
+ * Espera un turno de envio: nunca salen mas de `EMAIL_ENVIO.MAX_POR_VENTANA` correos
+ * por ventana en esta instancia (los avisos masivos se mandan con Promise.all).
+ */
+function reservarTurnoEnvio(): Promise<void> {
+  const turno = colaTurnos.then(async () => {
+    for (;;) {
+      const ahora = Date.now();
+      let masAntiguo = enviosEnVentana[0];
+      while (masAntiguo !== undefined && ahora - masAntiguo >= EMAIL_ENVIO.VENTANA_MS) {
+        enviosEnVentana.shift();
+        masAntiguo = enviosEnVentana[0];
+      }
+      if (masAntiguo === undefined || enviosEnVentana.length < EMAIL_ENVIO.MAX_POR_VENTANA) {
+        enviosEnVentana.push(ahora);
+        return;
+      }
+      await esperar(EMAIL_ENVIO.VENTANA_MS - (ahora - masAntiguo));
+    }
+  });
+  colaTurnos = turno.catch(() => undefined);
+  return turno;
+}
+
+/** Espera antes de reintentar un 429: `retry-after` (segundos) acotado entre el minimo y el tope. */
+function esperaReintento(res: Response): number {
+  const segundos = Number(res.headers.get("retry-after"));
+  const pedida = Number.isFinite(segundos) && segundos > 0 ? segundos * 1000 : 0;
+  return Math.min(
+    Math.max(pedida, EMAIL_ENVIO.ESPERA_REINTENTO_MS),
+    EMAIL_ENVIO.ESPERA_REINTENTO_MAX_MS,
+  );
+}
+
 /**
  * Envio de correo transaccional (Resend).
+ * Respeta el limite de solicitudes por segundo y reintenta los 429.
  * Las PLANTILLAS viven en `lib/server/mail-templates/` (una por modulo), no aqui.
  */
 export async function sendEmail({ to, subject, html }: EmailParams): Promise<boolean> {
@@ -93,28 +138,45 @@ export async function sendEmail({ to, subject, html }: EmailParams): Promise<boo
     return false;
   }
 
+  const body = JSON.stringify({
+    from: `Contratos Stands IIMP <${getRemitente()}>`,
+    to,
+    subject,
+    html,
+  });
+
   try {
-    const res = await fetch(RESEND_API_URL, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: `Contratos Stands IIMP <${getRemitente()}>`,
-        to,
-        subject,
-        html,
-      }),
-    });
+    for (let intento = 1; intento <= EMAIL_ENVIO.MAX_INTENTOS; intento += 1) {
+      await reservarTurnoEnvio();
+      const res = await fetch(RESEND_API_URL, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body,
+      });
 
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      console.error(`[email] Resend error ${res.status}: ${body}`);
-      return false;
+      if (res.ok) return true;
+
+      const detalle = await res.text().catch(() => "");
+      const reintentable =
+        res.status === EMAIL_ENVIO.HTTP_LIMITE_EXCEDIDO &&
+        !detalle.includes(EMAIL_ENVIO.ERROR_CUOTA) &&
+        intento < EMAIL_ENVIO.MAX_INTENTOS;
+      if (!reintentable) {
+        console.error(
+          `[email] Resend error ${res.status} (intento ${intento}/${EMAIL_ENVIO.MAX_INTENTOS}) "${subject}": ${detalle}`,
+        );
+        return false;
+      }
+      const espera = esperaReintento(res);
+      console.warn(
+        `[email] Resend 429 (intento ${intento}/${EMAIL_ENVIO.MAX_INTENTOS}) "${subject}": reintento en ${espera} ms`,
+      );
+      await esperar(espera);
     }
-
-    return true;
+    return false;
   } catch (err) {
     console.error("[email] Error al enviar correo:", err);
     return false;

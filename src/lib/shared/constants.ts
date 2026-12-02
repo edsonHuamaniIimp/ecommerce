@@ -3329,6 +3329,27 @@ export const NOTIFICACION_EMAIL_CODIGO_MINUTOS = 10;
 export const NOTIFICACION_EMAIL_CODIGO_LONGITUD = 6;
 
 /**
+ * Envio de correos por Resend. La cuenta admite 10 solicitudes por segundo: por encima
+ * responde 429 y el correo se pierde. Se envia por debajo del limite y, si aun asi llega
+ * un 429 (p. ej. otra instancia enviando a la vez), se reintenta tras la espera indicada.
+ */
+export const EMAIL_ENVIO = {
+  /** Envios permitidos por instancia dentro de la ventana. */
+  MAX_POR_VENTANA: 8,
+  VENTANA_MS: 1000,
+  /** Intentos totales por correo (1 + reintentos ante 429). */
+  MAX_INTENTOS: 4,
+  /** Espera minima antes de reintentar un 429 sin cabecera `retry-after`. */
+  ESPERA_REINTENTO_MS: 1000,
+  /** Tope de espera por reintento aunque `retry-after` pida mas. */
+  ESPERA_REINTENTO_MAX_MS: 5000,
+  /** Codigo HTTP de Resend al superar el limite de solicitudes (o la cuota). */
+  HTTP_LIMITE_EXCEDIDO: 429,
+  /** Marca del 429 por cuota diaria/mensual agotada: reintentar no sirve. */
+  ERROR_CUOTA: "quota_exceeded",
+} as const;
+
+/**
  * Nacionalidad o país. Acepta letras Unicode, números y signos de nombres
  * oficiales; los números se conservan por compatibilidad con registros legacy.
  */

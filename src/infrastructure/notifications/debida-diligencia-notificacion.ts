@@ -145,15 +145,15 @@ export class DebidaDiligenciaNotificacion implements IDebidaDiligenciaNotificaci
     observacionesRespondidas: number;
   }): Promise<void> {
     try {
+      /*
+       * Solo roles con `dd:matriz` asignado explicitamente (hoy, Logistica). Los admin
+       * (`admin:full`) ven la matriz pero no reciben este aviso: no lo atienden y el
+       * envio masivo superaba el limite de Resend, perdiendo correos de Logistica.
+       */
       const usuarios = await prisma.userRole.findMany({
         where: {
           flgActivo: true,
-          role: {
-            OR: [
-              { permisos: { has: PERMISSIONS.DD_MATRIZ } },
-              { permisos: { has: PERMISSIONS.ADMIN_FULL } },
-            ],
-          },
+          role: { permisos: { has: PERMISSIONS.DD_MATRIZ } },
         },
         select: { userId: true, email: true },
       });
