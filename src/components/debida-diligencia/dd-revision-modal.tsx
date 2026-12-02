@@ -70,6 +70,8 @@ import {
   pendientesComunicaciones,
   resultadoFinalEditable,
   resultadoFinalEfectivo,
+  resultadoFinalPermitidoSinRevision,
+  resultadoFinalRequiereComentarioInterno,
 } from "@/lib/shared/utils/dd-matriz-evaluacion";
 import { paisDeTexto } from "@/lib/shared/utils/pais";
 import type {
@@ -183,6 +185,10 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
         if (derivable) {
           setAccion(DD_ACCIONES_REVISION.RECHAZAR);
         }
+        /* Documentacion recibida: la unica decision posible es observar (inicia la revision). */
+        if (r.estado === DD_ESTADOS.DOCUMENTACION_RECIBIDA) {
+          setAccion(DD_ACCIONES_REVISION.OBSERVAR);
+        }
         if (
           r.estado !== DD_ESTADOS.APROBADA &&
           r.reputacion.some(
@@ -289,7 +295,7 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
       caso.resultado === DD_REPUTACION_RESULTADOS.REQUIERE_DEBIDA_DILIGENCIA,
   );
   const esAprobada = detalle?.estado === DD_ESTADOS.APROBADA;
-  /* Documentacion recibida: SIG aun no inicio la revision, no hay conclusion posible. */
+  /* Documentacion recibida: SIG aun no inicio la revision; solo EN REVISION o DOCUMENTACION OBSERVADA. */
   const documentacionRecibida = detalle?.estado === DD_ESTADOS.DOCUMENTACION_RECIBIDA;
   const enLegal = detalle?.estado === DD_ESTADOS.EN_LEGAL;
   const rechazada = detalle?.estado === DD_ESTADOS.RECHAZADA;
@@ -316,10 +322,21 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
   );
   /* Cerrado para Logistica: ni decision ni cambios de vinculos/derivacion. */
   const cerradoParaLogistica = enLegal || rechazadaCerrada;
-  /* Sin decision: ademas, en Documentacion recibida aun no hay conclusion (si se puede derivar o declarar vinculos). */
-  const sinDecision = cerradoParaLogistica || documentacionRecibida;
+  const sinDecision = cerradoParaLogistica;
+  /* En Documentacion recibida solo se puede observar: aprobar o derivar exigen iniciar la revision. */
+  const accionHabilitada = (valor: string) =>
+    !cerradoParaLogistica &&
+    (!documentacionRecibida || valor === DD_ACCIONES_REVISION.OBSERVAR) &&
+    !(reputacionConHallazgos && valor === DD_ACCIONES_REVISION.APROBAR);
   const documentoObservadoFinal =
     resultadoFinalSeleccionado === DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA;
+  /* DOCUMENTACION RECIBIDA es automatica; con ella vigente solo se registran las que inician la revision. */
+  const seleccionRegistrable =
+    resultadoFinalSeleccionado !== null &&
+    resultadoFinalSeleccionado !== DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_RECIBIDA &&
+    (!documentacionRecibida || resultadoFinalPermitidoSinRevision(resultadoFinalSeleccionado));
+  const comentarioInternoObligatorio =
+    seleccionRegistrable && resultadoFinalRequiereComentarioInterno(resultadoFinalSeleccionado);
   const hayComentarioVinculo = vinculosObservados.some((vinculo) =>
     Boolean(vinculo.comentario?.trim()),
   );
@@ -327,9 +344,8 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
     ? documentoObservadoFinal && !finalBloqueado
     : accion === DD_ACCIONES_REVISION.OBSERVAR && !sinDecision;
   const accionPermitida =
-    !sinDecision &&
-    (!puedeDerivar || accion === DD_ACCIONES_REVISION.RECHAZAR) &&
-    !(reputacionConHallazgos && accion === DD_ACCIONES_REVISION.APROBAR);
+    accionHabilitada(accion) &&
+    (!puedeDerivar || accion === DD_ACCIONES_REVISION.RECHAZAR);
 
   /** Si la DD paso de Documentacion recibida a En revision, habilita la conclusion final. */
   const alIniciarRevision = (estado: string) => {
@@ -408,7 +424,11 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
 
   const cambiarAccion = (valor: string) => {
     if (sinDecision) {
-      setError(documentacionRecibida ? DD_MENSAJES.REVISION_NO_INICIADA : "Este expediente ya no admite una decisión de Logística.");
+      setError("Este expediente ya no admite una decisión de Logística.");
+      return;
+    }
+    if (documentacionRecibida && valor !== DD_ACCIONES_REVISION.OBSERVAR) {
+      setError(DD_MENSAJES.REVISION_NO_INICIADA_DECISION);
       return;
     }
     if (puedeDerivar && valor !== DD_ACCIONES_REVISION.RECHAZAR) {
@@ -534,13 +554,13 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
 
   const registrarResultadoFinal = async (resultado: DdMatrizResultadoFinal) => {
     if (!onResultadoFinal || guardandoFinal) return;
-    if (documentacionRecibida) {
+    if (documentacionRecibida && !resultadoFinalPermitidoSinRevision(resultado)) {
       setError(DD_MENSAJES.REVISION_NO_INICIADA);
       return;
     }
     const esDocumentacionObservada =
       resultado === DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA;
-    if (!esDocumentacionObservada && !comentarioFinal.trim()) {
+    if (resultadoFinalRequiereComentarioInterno(resultado) && !comentarioFinal.trim()) {
       setError("Escribe el comentario interno antes de registrar la conclusión final");
       return;
     }
@@ -570,12 +590,15 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
           title: `Registrar ${DD_MATRIZ_RESULTADO_FINAL_LABELS[resultado]}`,
           description: esDocumentacionObservada
             ? "Se registrará la documentación observada, se notificará al cliente y podrá corregir la información."
-            : "Se actualizará el resultado final del vínculo de empresa en la matriz.",
+            : documentacionRecibida
+              ? "La debida diligencia pasará a EN REVISIÓN y se habilitarán las demás conclusiones."
+              : "Se actualizará el resultado final del vínculo de empresa en la matriz.",
           confirmLabel: "Registrar resultado",
         });
     if (!ok) return;
     setGuardandoFinal(resultado);
     setError(null);
+    let registrado = false;
     try {
       await onResultadoFinal(resultado, comentarioFinal.trim() || undefined, {
         clienteComentario: esDocumentacionObservada ? comentarioClienteFinal.trim() || null : null,
@@ -583,6 +606,7 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
         vinculosObservados: esDocumentacionObservada ? vinculosObservados : [],
         omitirValidacionComunicaciones: omitirComunicaciones || undefined,
       });
+      registrado = true;
       toast.success(`Resultado final: ${DD_MATRIZ_RESULTADO_FINAL_LABELS[resultado]}`);
       onDone();
     } catch (e) {
@@ -592,13 +616,24 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
     } finally {
       setGuardandoFinal(null);
     }
+    /* Desde Documentacion recibida la DD cambio de estado: refresca el modal para habilitar el resto. */
+    if (registrado && documentacionRecibida) {
+      try {
+        const actualizado = await debidaDiligenciaService.detalle(fila.id);
+        setDetalle(actualizado);
+        setFinalBloqueado(!resultadoFinalEditable(resultado, actualizado.estado));
+        setResultadoFinalSeleccionado(resultado);
+      } catch {
+        /* El registro ya quedo hecho; al reabrir el modal se ve el estado nuevo. */
+      }
+    }
   };
 
   const guardar = async () => {
     if (!accionPermitida) {
       setError(
         documentacionRecibida
-          ? DD_MENSAJES.REVISION_NO_INICIADA
+          ? DD_MENSAJES.REVISION_NO_INICIADA_DECISION
           : enLegal
           ? "El expediente está en revisión legal."
           : rechazada
@@ -1010,12 +1045,12 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                       Documentos {marcandoDocumentos ? <span className="text-destructive">*</span> : null}
                     </h3>
                     <p className="text-[11px] text-muted-foreground">
-                      {documentacionRecibida
-                        ? "Revisa el contenido. Para observar documentos primero inicia la revisión (borrador, evidencia o derivación a Comunicaciones)."
-                        : sinDecision
+                      {sinDecision
                         ? "El expediente está cerrado para Logística; no se pueden modificar documentos ni observaciones."
                         : marcandoDocumentos
-                          ? "Marca los documentos que el cliente debe subsanar. El comentario para el cliente se completa en la conclusión final."
+                          ? onResultadoFinal
+                            ? "Marca los documentos que el cliente debe subsanar. El comentario para el cliente se completa en la conclusión final."
+                            : "Marca los documentos que el cliente debe subsanar. El comentario para el cliente se completa en la decisión."
                           : "Revisa el contenido antes de tomar una decisión. Al elegir DOCUMENTACIÓN OBSERVADA podrás marcar los documentos a subsanar."}
                     </p>
                     <div className="space-y-2">
@@ -1108,12 +1143,13 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                         );
                       })}
                     </div>
-                    {requiereComentarioGeneral ? (
+                    {/* Avisos de la decision de la bandeja DD; en la matriz manda la conclusion final. */}
+                    {!onResultadoFinal && requiereComentarioGeneral ? (
                       <p className="text-[11px] font-medium text-warning">
                         Describe la observación general para poder solicitar correcciones.
                       </p>
                     ) : null}
-                    {requiereComentarioAdicional ? (
+                    {!onResultadoFinal && requiereComentarioAdicional ? (
                       <p className="text-[11px] font-medium text-warning">
                         Describe qué documento adicional debe subir el cliente.
                       </p>
@@ -1247,10 +1283,10 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                       Legal aprobó la revisión. Registra la decisión final de Logística.
                     </p>
                   ) : null}
-                  {sinDecision || esAprobada ? (
+                  {sinDecision || esAprobada || documentacionRecibida ? (
                     <p className="mb-2 rounded-md border border-warning/40 bg-warning/5 p-2 text-[10px] text-warning">
                       {documentacionRecibida
-                        ? DD_MENSAJES.REVISION_NO_INICIADA
+                        ? DD_MENSAJES.REVISION_NO_INICIADA_DECISION
                         : enLegal
                         ? "El expediente está en revisión legal. La decisión final la registra el área de Legal."
                         : rechazadaCerrada
@@ -1273,9 +1309,7 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                   ) : null}
                   <RadioGroup value={accion} onValueChange={cambiarAccion} className="space-y-2">
                     {acciones.map((opcion) => {
-                      const permitida =
-                        !sinDecision &&
-                        !(reputacionConHallazgos && opcion.value === DD_ACCIONES_REVISION.APROBAR);
+                      const permitida = accionHabilitada(opcion.value);
                       return (
                       <label
                         key={opcion.value}
@@ -1301,9 +1335,7 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                   <div className="space-y-2 border-t border-border pt-3">
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Conclusión final</h3>
                     <p className="text-[10px] leading-snug text-muted-foreground">
-                      {documentacionRecibida
-                        ? "La conclusión final se habilita cuando SIG inicia la revisión."
-                        : "Registra la conclusión final del vínculo. Los estados automáticos también se pueden registrar manualmente."}
+                      Registra la conclusión final del vínculo. Los estados automáticos también se pueden registrar manualmente.
                     </p>
                     {finalLegacy ? (
                       <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-[10px] leading-snug text-amber-900">
@@ -1355,7 +1387,11 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                                 : "border-primary bg-primary/10"
                               : "border-border bg-card"
                           }`}
-                          disabled={guardandoFinal !== null || finalBloqueado || documentacionRecibida}
+                          disabled={
+                            guardandoFinal !== null ||
+                            finalBloqueado ||
+                            (documentacionRecibida && !resultadoFinalPermitidoSinRevision(opcion.value))
+                          }
                           onClick={() => {
                             setResultadoFinalSeleccionado(opcion.value);
                             setFinalLegacy(false);
@@ -1374,10 +1410,10 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                       <Label htmlFor="final-comentario" className="text-[10px] font-medium uppercase text-muted-foreground">
                         <span>
                           Comentario interno{" "}
-                          {documentoObservadoFinal ? (
-                            <span className="normal-case text-muted-foreground">(opcional)</span>
-                          ) : (
+                          {comentarioInternoObligatorio ? (
                             <span className="text-destructive">*</span>
+                          ) : (
+                            <span className="normal-case text-muted-foreground">(opcional)</span>
                           )}
                         </span>
                       </Label>
@@ -1385,21 +1421,21 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                         id="final-comentario"
                         className="min-h-20 bg-card text-xs"
                         maxLength={DD_MATRIZ_FINAL_COMENTARIO_MAX}
-                        disabled={!resultadoFinalSeleccionado || finalBloqueado}
+                        disabled={!seleccionRegistrable || finalBloqueado}
                         value={comentarioFinal}
-                        aria-required={!documentoObservadoFinal}
+                        aria-required={comentarioInternoObligatorio}
                         onChange={(event) => { setComentarioFinal(event.target.value); setError(null); }}
                         placeholder={
-                          resultadoFinalSeleccionado
+                          seleccionRegistrable
                             ? "Sustento interno de la conclusión final. No se muestra al cliente."
                             : "Selecciona un estado final para habilitar el comentario."
                         }
                       />
-                      <p className={`text-[10px] ${documentacionRecibida || documentoObservadoFinal || comentarioFinal.trim() ? "text-muted-foreground" : "font-medium text-warning"}`}>
-                        {documentacionRecibida
-                          ? "Se habilita al iniciar la revisión."
-                          : documentoObservadoFinal
-                          ? "Opcional para DOCUMENTACIÓN OBSERVADA. Solo visible para el equipo interno."
+                      <p className={`text-[10px] ${!comentarioInternoObligatorio || comentarioFinal.trim() ? "text-muted-foreground" : "font-medium text-warning"}`}>
+                        {!seleccionRegistrable || !resultadoFinalSeleccionado
+                          ? "Selecciona una conclusión para habilitar el comentario."
+                          : !comentarioInternoObligatorio
+                          ? `Opcional para ${DD_MATRIZ_RESULTADO_FINAL_LABELS[resultadoFinalSeleccionado]}. Solo visible para el equipo interno.`
                           : comentarioFinal.trim()
                             ? "Solo visible para el equipo interno."
                             : "Falta este comentario para habilitar el botón."}
@@ -1526,9 +1562,8 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                       className="w-full gap-1.5 text-xs"
                       disabled={
                         finalBloqueado ||
-                        documentacionRecibida ||
-                        !resultadoFinalSeleccionado ||
-                        (!documentoObservadoFinal && !comentarioFinal.trim()) ||
+                        !seleccionRegistrable ||
+                        (comentarioInternoObligatorio && !comentarioFinal.trim()) ||
                         (documentoObservadoFinal &&
                           !comentarioClienteFinal.trim() &&
                           !hayComentarioVinculo) ||

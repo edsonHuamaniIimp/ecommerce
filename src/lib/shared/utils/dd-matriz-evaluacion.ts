@@ -20,6 +20,8 @@ import {
   DD_MATRIZ_RESULTADO_LABELS,
   DD_MATRIZ_RESULTADOS,
   DD_MATRIZ_RESULTADOS_FINALES,
+  DD_MATRIZ_RESULTADOS_FINALES_SIN_COMENTARIO_INTERNO,
+  DD_MATRIZ_RESULTADOS_FINALES_SIN_REVISION,
   DD_MATRIZ_EXCEL_CELDA_MAX,
   DD_MATRIZ_SI_NO_NA,
   DD_MATRIZ_SI_NO_NA_ALIAS,
@@ -129,8 +131,9 @@ export function resultadoFinalEfectivo(
 /**
  * Solo se puede registrar o corregir la conclusion final mientras el proceso siga
  * abierto. APTO, APTO CON OBSERVACIONES, NO APTO y SIN RESPUESTA son resultados
- * cerrados; DOCUMENTACION OBSERVADA y EN REVISION permiten continuar el flujo.
- * DOCUMENTACION RECIBIDA tampoco se edita: SIG primero debe iniciar la revision.
+ * cerrados; DOCUMENTACION RECIBIDA, EN REVISION y DOCUMENTACION OBSERVADA permiten
+ * continuar el flujo. Con DOCUMENTACION RECIBIDA solo se admiten las conclusiones
+ * que inician la revision (`resultadoFinalPermitidoSinRevision`).
  */
 export function resultadoFinalEditable(
   resultadoFinal: string | null | undefined,
@@ -139,9 +142,25 @@ export function resultadoFinalEditable(
   const efectivo = resultadoFinalEfectivo(resultadoFinal, estadoExpediente);
   return (
     efectivo === null ||
+    efectivo === DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_RECIBIDA ||
     efectivo === DD_MATRIZ_RESULTADOS_FINALES.EN_REVISION ||
     efectivo === DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA
   );
+}
+
+/**
+ * Conclusion que SIG puede registrar con la DD en Documentacion recibida (EN REVISION o
+ * DOCUMENTACION OBSERVADA): al registrarla, la DD pasa a En revision.
+ */
+export function resultadoFinalPermitidoSinRevision(resultadoFinal: string | null | undefined): boolean {
+  const final = normalizarResultadoFinal(resultadoFinal);
+  return final !== null && DD_MATRIZ_RESULTADOS_FINALES_SIN_REVISION.includes(final);
+}
+
+/** Las conclusiones que cierran la DD exigen comentario interno; EN REVISION y DOCUMENTACION OBSERVADA no. */
+export function resultadoFinalRequiereComentarioInterno(resultadoFinal: string | null | undefined): boolean {
+  const final = normalizarResultadoFinal(resultadoFinal);
+  return final !== null && !DD_MATRIZ_RESULTADOS_FINALES_SIN_COMENTARIO_INTERNO.includes(final);
 }
 
 /** Estados legacy que representan un resultado final cuando la matriz no lo tiene. */

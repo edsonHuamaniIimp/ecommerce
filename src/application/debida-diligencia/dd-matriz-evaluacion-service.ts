@@ -34,6 +34,7 @@ import {
   DD_MATRIZ_PER_PAGE_DEFAULT,
   DD_MATRIZ_RESULTADOS,
   DD_MATRIZ_RESULTADOS_FINALES,
+  DD_MATRIZ_RESULTADO_FINAL_LABELS,
   DD_MATRIZ_SI_NO_NA,
   DD_MATRIZ_TIPO_VINCULO_LABELS,
   DD_MATRIZ_TIPOS_VINCULO,
@@ -60,6 +61,8 @@ import {
   normalizarTextoMatriz,
   resolverPais,
   resultadoFinalEditable,
+  resultadoFinalPermitidoSinRevision,
+  resultadoFinalRequiereComentarioInterno,
   sustentoSigCriterios,
 } from "@/lib/shared/utils/dd-matriz-evaluacion";
 import { paisDeTexto } from "@/lib/shared/utils/pais";
@@ -544,7 +547,11 @@ export class DdMatrizEvaluacionApplicationService {
       dto.finalComentario !== undefined
     ) {
       if (!permisos.editarFinal) this.prohibido("El resultado final lo registra SIG o Compliance");
-      if (vinculo.expediente.estado === DD_ESTADOS.DOCUMENTACION_RECIBIDA) {
+      /* Con Documentacion recibida solo EN REVISION o DOCUMENTACION OBSERVADA: inician la revision. */
+      if (
+        vinculo.expediente.estado === DD_ESTADOS.DOCUMENTACION_RECIBIDA &&
+        !resultadoFinalPermitidoSinRevision(dto.resultadoFinal)
+      ) {
         throw new DomainError(DD_MENSAJES.REVISION_NO_INICIADA, API_ERROR_CODES.CONFLICT, 409);
       }
       if (normalizarResultadoFinal(dto.resultadoFinal) === DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_RECIBIDA) {
@@ -590,8 +597,7 @@ export class DdMatrizEvaluacionApplicationService {
         cambios.resultadoFinal !== undefined ? cambios.resultadoFinal : vinculo.resultadoFinal;
       const comentarioEfectivo =
         cambios.finalComentario !== undefined ? cambios.finalComentario : vinculo.finalComentario;
-      const requiereComentarioInterno =
-        finalEfectivo !== DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA;
+      const requiereComentarioInterno = resultadoFinalRequiereComentarioInterno(finalEfectivo);
       if (
         (dto.resultadoFinal !== undefined || dto.finalComentario !== undefined) &&
         finalEfectivo &&
@@ -631,7 +637,14 @@ export class DdMatrizEvaluacionApplicationService {
       session.email,
       `Matriz DD: se actualizó ${vinculo.nombre} (${Object.keys(dto).filter((k) => k !== "id").join(", ") || "sin cambios"})`,
     );
-    await this.repo.iniciarRevisionSiRecibida(vinculo.expediente.expedienteId, session.email, `Guardó la evaluación del vínculo ${vinculo.nombre} en la Matriz DD.`);
+    const finalRegistrado = dto.resultadoFinal !== undefined ? normalizarResultadoFinal(dto.resultadoFinal) : null;
+    await this.repo.iniciarRevisionSiRecibida(
+      vinculo.expediente.expedienteId,
+      session.email,
+      finalRegistrado
+        ? `Registró ${DD_MATRIZ_RESULTADO_FINAL_LABELS[finalRegistrado]} en la conclusión final.`
+        : `Guardó la evaluación del vínculo ${vinculo.nombre} en la Matriz DD.`,
+    );
 
     await this.cerrarEmpresaSiTodosAptos(actualizado, session);
 

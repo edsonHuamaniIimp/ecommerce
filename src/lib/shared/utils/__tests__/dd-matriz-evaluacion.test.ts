@@ -13,6 +13,8 @@ import {
   normalizarTextoMatriz,
   resolverPais,
   resultadoFinalEditable,
+  resultadoFinalPermitidoSinRevision,
+  resultadoFinalRequiereComentarioInterno,
   resultadoFinalEfectivo,
   estadoExpedienteDeResultadoFinal,
   urlFuenteLista,
@@ -124,6 +126,37 @@ describe("resultado final efectivo legacy", () => {
       DD_MATRIZ_RESULTADOS_FINALES.EN_REVISION,
     );
     expect(resultadoFinalEfectivo(null, DD_ESTADOS.BORRADOR)).toBeNull();
+  });
+
+  it("con Documentacion recibida solo se registran EN REVISION y DOCUMENTACION OBSERVADA", () => {
+    expect(resultadoFinalPermitidoSinRevision(DD_MATRIZ_RESULTADOS_FINALES.EN_REVISION)).toBe(true);
+    expect(resultadoFinalPermitidoSinRevision("DOCUMENTACIÓN OBSERVADA")).toBe(true);
+    for (const final of [
+      DD_MATRIZ_RESULTADOS_FINALES.APTO,
+      DD_MATRIZ_RESULTADOS_FINALES.APTO_CON_OBSERVACIONES,
+      DD_MATRIZ_RESULTADOS_FINALES.NO_APTO,
+      DD_MATRIZ_RESULTADOS_FINALES.SIN_RESPUESTA,
+      DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_RECIBIDA,
+      null,
+      undefined,
+      "",
+    ]) {
+      expect(resultadoFinalPermitidoSinRevision(final)).toBe(false);
+    }
+  });
+
+  it("solo las conclusiones de cierre exigen comentario interno", () => {
+    expect(resultadoFinalRequiereComentarioInterno(DD_MATRIZ_RESULTADOS_FINALES.EN_REVISION)).toBe(false);
+    expect(resultadoFinalRequiereComentarioInterno(DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA)).toBe(false);
+    for (const final of [
+      DD_MATRIZ_RESULTADOS_FINALES.APTO,
+      DD_MATRIZ_RESULTADOS_FINALES.APTO_CON_OBSERVACIONES,
+      DD_MATRIZ_RESULTADOS_FINALES.NO_APTO,
+      DD_MATRIZ_RESULTADOS_FINALES.SIN_RESPUESTA,
+    ]) {
+      expect(resultadoFinalRequiereComentarioInterno(final)).toBe(true);
+    }
+    expect(resultadoFinalRequiereComentarioInterno(null)).toBe(false);
   });
 
   it("bloquea la edicion de resultados finales cerrados", () => {
@@ -520,11 +553,11 @@ describe("pendientes de Comunicaciones para declarar APTO", () => {
 });
 
 describe("Documentacion recibida en el resultado final", () => {
-  it("se ve como DOCUMENTACION RECIBIDA, no se edita y filtra por su estado", async () => {
+  it("se ve como DOCUMENTACION RECIBIDA, sigue abierta y filtra por su estado", async () => {
     const m = await import("@/lib/shared/utils/dd-matriz-evaluacion");
     const { DD_ESTADOS: E, DD_MATRIZ_RESULTADOS_FINALES: F } = await import("@/lib/shared/constants");
     expect(m.resultadoFinalEfectivo(null, E.DOCUMENTACION_RECIBIDA)).toBe(F.DOCUMENTACION_RECIBIDA);
-    expect(m.resultadoFinalEditable(null, E.DOCUMENTACION_RECIBIDA)).toBe(false);
+    expect(m.resultadoFinalEditable(null, E.DOCUMENTACION_RECIBIDA)).toBe(true);
     expect(m.resultadoFinalEditable(null, E.EN_REVISION)).toBe(true);
     expect(m.estadoExpedienteDeResultadoFinal(F.DOCUMENTACION_RECIBIDA)).toBe(E.DOCUMENTACION_RECIBIDA);
     /* El codigo no lleva tilde; la etiqueta si. Se reconoce escrito de cualquier forma. */

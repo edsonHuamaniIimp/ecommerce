@@ -1885,7 +1885,10 @@ export const DD_MENSAJES = {
   DOCUMENTACION_RECIBIDA_AUTOMATICA:
     "\"Documentación recibida\" se asigna sola cuando el cliente envía; no se registra a mano.",
   REVISION_NO_INICIADA:
-    "Documentación recibida: SIG aún no inició la revisión. Guarda un borrador o una evaluación en algún vínculo, sube una evidencia o deriva a Comunicaciones; después podrás registrar la conclusión.",
+    "Documentación recibida: SIG aún no inició la revisión. Puedes registrar EN REVISIÓN o DOCUMENTACIÓN OBSERVADA; las demás conclusiones se habilitan cuando la revisión esté en curso.",
+  /** Bandeja DD (decision de Logistica) con la DD en Documentacion recibida. */
+  REVISION_NO_INICIADA_DECISION:
+    "Documentación recibida: SIG aún no inició la revisión. Puedes registrar DOCUMENTACIÓN OBSERVADA; para APTO o derivar a Legal primero inicia la revisión en la matriz.",
   LEGAL_OBSERVADA_ESPERA_CLIENTE:
     "Legal observó este expediente y espera la subsanación del cliente; no puede derivarse a Legal hasta que el cliente reenvíe.",
   CIERRE_SIN_RESPUESTA:
@@ -2662,6 +2665,21 @@ export const DD_MATRIZ_RESULTADO_FINAL_LABELS: Record<DdMatrizResultadoFinal, st
   [DD_MATRIZ_RESULTADOS_FINALES.NO_APTO]: "NO APTO",
   [DD_MATRIZ_RESULTADOS_FINALES.SIN_RESPUESTA]: "SIN RESPUESTA",
 };
+
+/**
+ * Conclusiones que SIG puede registrar con la DD en Documentacion recibida (primer envio del
+ * cliente): al registrarlas la DD pasa a En revision. Las demas exigen la revision iniciada.
+ */
+export const DD_MATRIZ_RESULTADOS_FINALES_SIN_REVISION: readonly DdMatrizResultadoFinal[] = [
+  DD_MATRIZ_RESULTADOS_FINALES.EN_REVISION,
+  DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA,
+];
+
+/** Conclusiones que no cierran la DD y por eso no exigen comentario interno de sustento. */
+export const DD_MATRIZ_RESULTADOS_FINALES_SIN_COMENTARIO_INTERNO: readonly DdMatrizResultadoFinal[] = [
+  DD_MATRIZ_RESULTADOS_FINALES.EN_REVISION,
+  DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA,
+];
 
 /**
  * «Cierre automático» de Configuración DD: conclusion final (catalogo de la matriz) que se

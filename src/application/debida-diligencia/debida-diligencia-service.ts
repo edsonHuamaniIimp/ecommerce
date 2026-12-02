@@ -1715,11 +1715,15 @@ export class DebidaDiligenciaApplicationService {
     if (dto.alcance === DD_ALCANCES_REVISION.DECLARACION_VIGENCIA) {
       return this.revisarDeclaracionVigencia(expediente, dto, session);
     }
-    if (expediente.estado === DD_ESTADOS.DOCUMENTACION_RECIBIDA) {
-      throw new DomainError(DD_MENSAJES.REVISION_NO_INICIADA, API_ERROR_CODES.CONFLICT, 409);
+    /* Documentacion recibida: solo se puede observar (inicia la revision); aprobar o derivar exigen revisarla. */
+    const iniciaRevision = expediente.estado === DD_ESTADOS.DOCUMENTACION_RECIBIDA;
+    if (iniciaRevision && dto.accion !== DD_ACCIONES_REVISION.OBSERVAR) {
+      throw new DomainError(DD_MENSAJES.REVISION_NO_INICIADA_DECISION, API_ERROR_CODES.CONFLICT, 409);
     }
     const enRevision =
-      expediente.estado === DD_ESTADOS.EN_REVISION || expediente.estado === DD_ESTADOS.OBSERVADA;
+      iniciaRevision ||
+      expediente.estado === DD_ESTADOS.EN_REVISION ||
+      expediente.estado === DD_ESTADOS.OBSERVADA;
     const derivarExistente =
       (expediente.estado === DD_ESTADOS.APROBADA ||
         (expediente.estado === DD_ESTADOS.RECHAZADA && !expediente.decisionLegal)) &&
@@ -1802,6 +1806,13 @@ export class DebidaDiligenciaApplicationService {
                 texto: dto.motivo?.trim() || "El expediente requiere correcciones.",
               },
             ];
+      if (iniciaRevision) {
+        await this.repo.iniciarRevisionSiRecibida(
+          expediente.id,
+          session.email,
+          "Registró DOCUMENTACIÓN OBSERVADA desde la bandeja DD.",
+        );
+      }
       await this.repo.crearObservaciones(
         expediente.id,
         observaciones.map((o) => ({
@@ -1952,10 +1963,10 @@ export class DebidaDiligenciaApplicationService {
     if (!expediente) {
       throw new DomainError("Expediente no encontrado", API_ERROR_CODES.NOT_FOUND, 404);
     }
-    if (expediente.estado === DD_ESTADOS.DOCUMENTACION_RECIBIDA) {
-      throw new DomainError(DD_MENSAJES.REVISION_NO_INICIADA, API_ERROR_CODES.CONFLICT, 409);
-    }
+    /* Desde Documentacion recibida tambien: SIG puede observar en la primera revision (la inicia). */
+    const iniciaRevision = expediente.estado === DD_ESTADOS.DOCUMENTACION_RECIBIDA;
     const estadosPermitidos = new Set<string>([
+      DD_ESTADOS.DOCUMENTACION_RECIBIDA,
       DD_ESTADOS.EN_REVISION,
       DD_ESTADOS.OBSERVADA,
       DD_ESTADOS.APROBADA,
@@ -2047,6 +2058,13 @@ export class DebidaDiligenciaApplicationService {
     }
 
     const ahora = dateUtils.now();
+    if (iniciaRevision) {
+      await this.repo.iniciarRevisionSiRecibida(
+        expediente.id,
+        session.email,
+        "Registró DOCUMENTACIÓN OBSERVADA en la conclusión final.",
+      );
+    }
     await this.repo.crearObservaciones(expediente.id, observaciones, session.email);
     if (dto.documentosObservados.length > 0) {
       await this.repo.resolverDocumentos(

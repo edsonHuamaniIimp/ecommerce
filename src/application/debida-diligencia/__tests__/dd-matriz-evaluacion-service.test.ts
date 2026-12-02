@@ -365,7 +365,7 @@ describe("DdMatrizEvaluacionApplicationService", () => {
     expect(cambios?.finalComentario).toBe("Observación menor sustentada");
   });
 
-  it("exige comentario interno salvo en documentación observada", async () => {
+  it("exige comentario interno salvo en documentación observada y en revisión", async () => {
     const { servicio } = crear(vinculo());
     await expect(
       servicio.guardar(sesion([PERMISSIONS.DD_REVISION]), {
@@ -374,12 +374,14 @@ describe("DdMatrizEvaluacionApplicationService", () => {
       }),
     ).rejects.toMatchObject({ status: 400 });
 
-    await expect(
-      servicio.guardar(sesion([PERMISSIONS.DD_REVISION]), {
-        id: "v-1",
-        resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA,
-      }),
-    ).resolves.toBeDefined();
+    for (const resultadoFinal of [
+      DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA,
+      DD_MATRIZ_RESULTADOS_FINALES.EN_REVISION,
+    ]) {
+      await expect(
+        servicio.guardar(sesion([PERMISSIONS.DD_REVISION]), { id: "v-1", resultadoFinal }),
+      ).resolves.toBeDefined();
+    }
   });
 
   it("exige comentario interno cuando el resultado final es NO APTO", async () => {
@@ -589,10 +591,50 @@ describe("DdMatrizEvaluacionApplicationService", () => {
   describe("Documentacion recibida", () => {
     const recibida = () => vinculo({ expediente: { ...vinculo().expediente, estado: DD_ESTADOS.DOCUMENTACION_RECIBIDA } });
 
-    it("no deja registrar la conclusion final hasta iniciar la revision", async () => {
+    it("no deja registrar conclusiones de cierre hasta iniciar la revision", async () => {
+      for (const resultadoFinal of [
+        DD_MATRIZ_RESULTADOS_FINALES.APTO,
+        DD_MATRIZ_RESULTADOS_FINALES.APTO_CON_OBSERVACIONES,
+        DD_MATRIZ_RESULTADOS_FINALES.NO_APTO,
+        DD_MATRIZ_RESULTADOS_FINALES.SIN_RESPUESTA,
+      ]) {
+        const { servicio, repo } = crear(recibida());
+        await expect(
+          servicio.guardar(sesion([PERMISSIONS.DD_REVISION]), { id: "v-1", resultadoFinal, finalComentario: "x" }),
+        ).rejects.toMatchObject({ status: 409, message: DD_MENSAJES.REVISION_NO_INICIADA });
+        expect(repo.actualizarVinculo).not.toHaveBeenCalled();
+      }
+    });
+
+    it("EN REVISION se registra sin comentario interno e inicia la revision", async () => {
+      const { servicio, repo } = crear(recibida());
+      await servicio.guardar(sesion([PERMISSIONS.DD_REVISION]), {
+        id: "v-1",
+        resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.EN_REVISION,
+      });
+      expect(repo.actualizarVinculo.mock.calls[0]?.[1].resultadoFinal).toBe(DD_MATRIZ_RESULTADOS_FINALES.EN_REVISION);
+      expect(repo.iniciarRevisionSiRecibida).toHaveBeenCalledWith(
+        "exp-1",
+        "usuario@iimp.org.pe",
+        expect.stringContaining("EN REVISIÓN"),
+      );
+    });
+
+    it("DOCUMENTACION OBSERVADA se puede registrar desde Documentacion recibida", async () => {
+      const { servicio, repo } = crear(recibida());
+      await servicio.guardar(sesion([PERMISSIONS.DD_REVISION]), {
+        id: "v-1",
+        resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA,
+      });
+      expect(repo.actualizarVinculo.mock.calls[0]?.[1].resultadoFinal).toBe(
+        DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA,
+      );
+    });
+
+    it("solo el comentario, sin conclusion, sigue bloqueado", async () => {
       const { servicio } = crear(recibida());
       await expect(
-        servicio.guardar(sesion([PERMISSIONS.DD_REVISION]), { id: "v-1", resultadoFinal: "APTO", finalComentario: "x" }),
+        servicio.guardar(sesion([PERMISSIONS.DD_REVISION]), { id: "v-1", finalComentario: "x" }),
       ).rejects.toMatchObject({ status: 409, message: DD_MENSAJES.REVISION_NO_INICIADA });
     });
 

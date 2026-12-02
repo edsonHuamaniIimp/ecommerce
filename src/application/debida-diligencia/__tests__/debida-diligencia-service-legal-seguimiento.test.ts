@@ -8,6 +8,7 @@ import type { IDebidaDiligenciaDocumentoValidator } from "@/domain/ports/debida-
 import {
   DD_ACCIONES_LEGAL,
   DD_ACCIONES_REVISION,
+  DD_DOCUMENTOS,
   DD_ESTADOS,
   DD_ETAPAS_ENVIO,
   DD_MENSAJES,
@@ -73,6 +74,9 @@ function crearServicio(expediente?: DdExpedienteEntity) {
     registrarHistorial: vi.fn().mockResolvedValue(undefined),
     listarHistorial: vi.fn().mockResolvedValue([]),
     findExpedientePorId: vi.fn().mockResolvedValue(expediente),
+    iniciarRevisionSiRecibida: vi.fn().mockResolvedValue(true),
+    crearObservaciones: vi.fn().mockResolvedValue(undefined),
+    resolverDocumentos: vi.fn().mockResolvedValue(undefined),
   } as unknown as IDebidaDiligenciaRepository;
   const authRepo = {
     findEmpresaIdDeUsuario: vi.fn().mockResolvedValue("emp-1"),
@@ -157,17 +161,53 @@ describe("enviar - subsanacion de observacion legal", () => {
   });
 });
 
-describe("revisar - sin iniciar la revision no hay conclusion", () => {
-  it("rechaza aprobar u observar una DD en Documentacion recibida", async () => {
-    const recibida = { ...expedienteObservadoPorLegal(null), estado: DD_ESTADOS.DOCUMENTACION_RECIBIDA } as DdExpedienteEntity;
-    const { servicio, repo } = crearServicio(recibida);
-    const sig = { email: "sig@iimp.org.pe", roles: [], permissions: [PERMISSIONS.DD_REVISION], eventoId: "evento-1" };
-    for (const accion of [DD_ACCIONES_REVISION.APROBAR, DD_ACCIONES_REVISION.OBSERVAR, DD_ACCIONES_REVISION.RECHAZAR]) {
+describe("Documentacion recibida - SIG puede observar en la primera revision", () => {
+  const recibida = () =>
+    ({ ...expedienteObservadoPorLegal(null), estado: DD_ESTADOS.DOCUMENTACION_RECIBIDA }) as DdExpedienteEntity;
+  const sig = { email: "sig@iimp.org.pe", roles: [], permissions: [PERMISSIONS.DD_REVISION], eventoId: "evento-1" };
+
+  it("revisar: rechaza aprobar o derivar a Legal sin iniciar la revision", async () => {
+    const { servicio, repo } = crearServicio(recibida());
+    for (const accion of [DD_ACCIONES_REVISION.APROBAR, DD_ACCIONES_REVISION.RECHAZAR]) {
       await expect(servicio.revisar({ expedienteId: "exp-1", accion } as never, sig)).rejects.toMatchObject({
         status: 409,
-        message: DD_MENSAJES.REVISION_NO_INICIADA,
+        message: DD_MENSAJES.REVISION_NO_INICIADA_DECISION,
       });
     }
     expect(repo.actualizarEstado).not.toHaveBeenCalled();
+    expect(repo.iniciarRevisionSiRecibida).not.toHaveBeenCalled();
+  });
+
+  it("revisar: observar inicia la revision y deja la DD observada", async () => {
+    const { servicio, repo } = crearServicio(recibida());
+    await servicio.revisar(
+      {
+        expedienteId: "exp-1",
+        accion: DD_ACCIONES_REVISION.OBSERVAR,
+        motivo: "La ficha RUC no es legible.",
+        documentosObservados: [DD_DOCUMENTOS.FICHA_RUC],
+        observaciones: [],
+      } as never,
+      sig,
+    );
+    expect(repo.iniciarRevisionSiRecibida).toHaveBeenCalledWith("exp-1", sig.email, expect.stringContaining("DOCUMENTACIÓN OBSERVADA"));
+    expect(repo.actualizarEstado).toHaveBeenCalledWith("exp-1", expect.objectContaining({ estado: DD_ESTADOS.OBSERVADA }));
+  });
+
+  it("conclusion final: DOCUMENTACION OBSERVADA inicia la revision y observa", async () => {
+    const { servicio, repo } = crearServicio(recibida());
+    await servicio.observarDocumentacionFinal(
+      {
+        expedienteId: "exp-1",
+        motivo: "La ficha RUC no es legible.",
+        documentosObservados: [DD_DOCUMENTOS.FICHA_RUC],
+      },
+      sig,
+    );
+    expect(repo.iniciarRevisionSiRecibida).toHaveBeenCalledWith("exp-1", sig.email, expect.stringContaining("DOCUMENTACIÓN OBSERVADA"));
+    expect(vi.mocked(repo.iniciarRevisionSiRecibida).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(repo.actualizarEstado).mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(repo.actualizarEstado).toHaveBeenCalledWith("exp-1", expect.objectContaining({ estado: DD_ESTADOS.OBSERVADA }));
   });
 });
