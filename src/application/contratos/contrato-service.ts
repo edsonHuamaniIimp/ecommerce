@@ -357,7 +357,9 @@ export class ContratoApplicationService {
       ? detalle.standsDetalle.map((s) => ({
           bloqueId: s.bloqueId ?? s.standCode,
           codigoComercial: s.standCode,
-          tipoStand: detalle.tipoStand,
+          /* Tipo de CADA stand (en una reserva multiple pueden ser distintos); el
+             `detalle.tipoStand` de la solicitud es el del primer stand. */
+          tipoStand: s.tipoStand ?? detalle.tipoStand,
           pabellon: detalle.pabellon ?? null,
         }))
       : (detalle.bloqueId ? [detalle.bloqueId] : [...(detalle.standCodes ?? [])]).map((bloqueId) => ({
