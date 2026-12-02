@@ -120,6 +120,20 @@ describe("codigoUbigeoDePais (codigo numerico del catalogo del SIE)", () => {
     expect(codigoUbigeoDePais("US", catalogo)).toBe(9);
   });
 
+  it("resuelve los nombres reales del catalogo del SIE que la libreria ISO no reconoce", () => {
+    const real = [
+      { codigo: 34, nombre: "USA - ESTADOS UNIDOS" },
+      { codigo: 24, nombre: "COREA DEL SUR" },
+      { codigo: 143, nombre: "NUEVA ZELANDIA" },
+      { codigo: 174, nombre: "REINO UNIDO" },
+      { codigo: 162, nombre: "INGLATERRA" },
+    ];
+    expect(codigoUbigeoDePais("US", real)).toBe(34);
+    expect(codigoUbigeoDePais("KR", real)).toBe(24);
+    expect(codigoUbigeoDePais("NZ", real)).toBe(143);
+    expect(codigoUbigeoDePais("GB", real)).toBe(174);
+  });
+
   it("devuelve null si el pais no esta en el catalogo o el ISO no es valido", () => {
     expect(codigoUbigeoDePais("JP", catalogo)).toBeNull();
     expect(codigoUbigeoDePais("ZZ", catalogo)).toBeNull();

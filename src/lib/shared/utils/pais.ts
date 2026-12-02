@@ -58,6 +58,31 @@ const GENTILICIOS: Record<string, string[]> = {
   SA: ["saudita", "saudi"],
 };
 
+/**
+ * Nombres del catalogo de ubigeo del SIE (`GET /ubigeo/paises`) que la libreria ISO no reconoce
+ * (ortografia propia, nombre historico o prefijo). Sin esto la factura de una empresa de ese pais
+ * falla con "no figura en el catalogo del SIE". No incluye nombres de territorios ambiguos
+ * (Inglaterra, Escocia, Dubai) para no alterar el codigo que ya se resuelve (Reino Unido = 174).
+ */
+const ALIAS_CATALOGO_SIE: Record<string, string> = {
+  "USA - ESTADOS UNIDOS": "US",
+  "COREA DEL SUR": "KR",
+  "COREA DEL NORTE": "KP",
+  "NUEVA ZELANDIA": "NZ",
+  BOSTWANA: "BW",
+  BRUNEI: "BN",
+  CAYMAN: "KY",
+  "GUYANA FRANCESA": "GF",
+  IRAK: "IQ",
+  LAOS: "LA",
+  MACEDONIA: "MK",
+  "REPUBLICA DE YEMEN": "YE",
+  SIRIA: "SY",
+  SRILANKA: "LK",
+  SWAZILANDIA: "SZ",
+  ZAIRE: "CD",
+};
+
 /** Indice normalizado: nombre (es/en), alternativos, ISO-3 y gentilicios -> alpha-2. */
 function construirIndice(): Map<string, string> {
   const indice = new Map<string, string>();
@@ -73,6 +98,7 @@ function construirIndice(): Map<string, string> {
   for (const [codigo, terminos] of Object.entries(GENTILICIOS)) {
     for (const termino of terminos) agregar(termino, codigo);
   }
+  for (const [nombre, codigo] of Object.entries(ALIAS_CATALOGO_SIE)) agregar(nombre, codigo);
   return indice;
 }
 
