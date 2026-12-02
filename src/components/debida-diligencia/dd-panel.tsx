@@ -193,6 +193,10 @@ export function DdPanel() {
   const [ficha, setFicha] = useState<DdExpedienteDTO | null>(null);
   const [fichaOpen, setFichaOpen] = useState(false);
   const [fichaLoading, setFichaLoading] = useState(false);
+  /* Una observacion por documento/vinculo comparte el comentario: se muestra una vez. */
+  const observacionesFicha = ddUtils.agruparObservacionesPorComentario(
+    (ficha?.observaciones ?? []).filter((o) => o.estado === DD_OBSERVACION_ESTADOS.ABIERTA),
+  );
 
   const load = async (idEvento = eventoId) => {
     if (!idEvento) return;
@@ -644,14 +648,27 @@ export function DdPanel() {
                   })}
                 </div>
               </div>
-              {ficha.observaciones.filter((o) => o.estado === DD_OBSERVACION_ESTADOS.ABIERTA).length > 0 ? (
+              {observacionesFicha.length > 0 ? (
                 <div>
                   <p className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Observaciones abiertas</p>
                   <div className="space-y-1.5">
-                    {ficha.observaciones.filter((o) => o.estado === DD_OBSERVACION_ESTADOS.ABIERTA).map((observacion) => (
+                    {observacionesFicha.map((observacion) => (
                       <div key={observacion.id} className="rounded border border-warning/40 bg-warning/5 px-3 py-2">
                         <p className="text-[10px] font-semibold text-warning">{DD_OBSERVACION_AREA_LABELS[observacion.area] ?? observacion.area}</p>
                         <p className="text-[11px] text-foreground">{observacion.texto}</p>
+                        {observacion.documentos.length > 0 ? (
+                          <p className="text-[10px] text-muted-foreground">
+                            Documento{observacion.documentos.length === 1 ? "" : "s"}:{" "}
+                            {observacion.documentos
+                              .map((tipo) => DD_DOCUMENTOS_REQUERIDOS.find((requisito) => requisito.tipo === tipo)?.titulo ?? tipo)
+                              .join(", ")}
+                          </p>
+                        ) : null}
+                        {observacion.vinculos.length > 0 ? (
+                          <p className="text-[10px] text-muted-foreground">
+                            Vínculo{observacion.vinculos.length === 1 ? "" : "s"}: {observacion.vinculos.join(", ")}
+                          </p>
+                        ) : null}
                       </div>
                     ))}
                   </div>

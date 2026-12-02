@@ -276,6 +276,15 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
     DD_DOCUMENTO_VIGENCIA,
     DD_DOCUMENTO_ADICIONAL,
   ];
+  /* Se guarda una observacion por documento/vinculo con el mismo comentario: se muestra una vez. */
+  const observacionesAgrupadas = ddUtils
+    .agruparObservacionesPorComentario(observacionesAbiertas)
+    .map((grupo) => ({
+      ...grupo,
+      documentos: grupo.documentos.map(
+        (tipo) => documentosAdicionales.find((documento) => documento.tipo === tipo)?.titulo ?? tipo,
+      ),
+    }));
   const documentosCargados = (detalle?.documentos ?? []).filter((documento) =>
     DD_DOCUMENTOS_REQUERIDOS.some((requisito) => requisito.tipo === documento.tipo),
   ).length;
@@ -1029,12 +1038,24 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                     </section>
                   ) : null}
 
-                  {observacionesAbiertas.length > 0 ? (
+                  {observacionesAgrupadas.length > 0 ? (
                     <div className="rounded-lg border border-warning/40 bg-warning/5 p-3">
-                      <p className="text-[11px] font-semibold text-warning">Observaciones abiertas ({observacionesAbiertas.length})</p>
+                      <p className="text-[11px] font-semibold text-warning">Observaciones abiertas ({observacionesAgrupadas.length})</p>
                       <ul className="mt-1 list-disc space-y-1 pl-4 text-[11px] text-foreground">
-                        {observacionesAbiertas.map((observacion) => (
-                          <li key={observacion.id}><span className="font-semibold text-warning">{DD_OBSERVACION_AREA_LABELS[observacion.area] ?? observacion.area}:</span> {observacion.texto}</li>
+                        {observacionesAgrupadas.map((observacion) => (
+                          <li key={observacion.id}>
+                            <span className="font-semibold text-warning">{DD_OBSERVACION_AREA_LABELS[observacion.area] ?? observacion.area}:</span> {observacion.texto}
+                            {observacion.documentos.length > 0 ? (
+                              <span className="block text-muted-foreground">
+                                Documento{observacion.documentos.length === 1 ? "" : "s"}: {observacion.documentos.join(", ")}
+                              </span>
+                            ) : null}
+                            {observacion.vinculos.length > 0 ? (
+                              <span className="block text-muted-foreground">
+                                Vínculo{observacion.vinculos.length === 1 ? "" : "s"}: {observacion.vinculos.join(", ")}
+                              </span>
+                            ) : null}
+                          </li>
                         ))}
                       </ul>
                     </div>
