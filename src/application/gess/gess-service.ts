@@ -9,6 +9,7 @@ import { DomainError } from "@/lib/server/router";
 import { API_ERROR_CODES, ESTADOS_STAND, GESS_ESTADO_HISTORIAL_ORIGENES } from "@/lib/shared/constants";
 import { esStandComercialVinculable, precioTextoDesdeTipo } from "@/lib/shared/utils/precio-stand";
 import { normalizarPabellon } from "@/lib/shared/utils/pabellon";
+import { codigoSolicitud } from "@/lib/shared/utils/codigo-solicitud";
 import { claveTipoStand, normalizarTipoStand } from "@/lib/shared/utils/tipo-stand";
 import { esEmpresaDuenaPreReserva } from "@/lib/shared/utils/estado-stand";
 import type { EmpresaViewer } from "@/lib/shared/utils/estado-stand";
@@ -58,7 +59,7 @@ export class GessApplicationService {
 
   async listar(
     eventoId: string,
-    params: { page: number; perPage: number; search?: string; estado?: string; tipo?: string; bloqueIds?: string[]; planoCodigo?: string; sinPabellon?: boolean; soloVinculados?: boolean },
+    params: { page: number; perPage: number; search?: string; estado?: string; tipo?: string; bloqueIds?: string[]; planoCodigo?: string; sinPabellon?: boolean; soloVinculados?: boolean; conSolicitudes?: boolean },
     viewer?: EmpresaViewer | null,
   ) {
     /*
@@ -71,7 +72,14 @@ export class GessApplicationService {
       const plano = await this.planoRepo.detallePorCodigo(params.planoCodigo).catch(() => null);
       filtroRepo.bloqueIds = plano?.bloques.map((b) => b.bloqueId) ?? [];
     }
-    const result = await this.repo.findAllPaginated(eventoId, filtroRepo);
+    const { conSolicitudes, ...filtroListado } = filtroRepo;
+    const result = await this.repo.findAllPaginated(eventoId, filtroListado);
+
+    /* Exportar de pre-reservas (solo staff): codigo de la solicitud en la que esta cada stand. */
+    if (conSolicitudes && result.data.length > 0) {
+      const porStand = await this.repo.solicitudesActivasPorStands(result.data.map((d) => d.id));
+      result.data = result.data.map((d) => ({ ...d, solicitudCodigos: (porStand.get(d.id) ?? []).map(codigoSolicitud) }));
+    }
 
     /*
      * RF-09: completa razon social y logo de los stands reservados desde la empresa/usuario

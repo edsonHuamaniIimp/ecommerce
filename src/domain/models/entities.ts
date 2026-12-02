@@ -133,6 +133,8 @@ export interface GessStandEntity {
   preReservaNota?: string | null;
   preReservaPor?: string | null;
   preReservaAt?: Date | null;
+  /** Codigos cortos de las solicitudes vigentes del stand (solo si se piden: Exportar de pre-reservas). */
+  solicitudCodigos?: string[];
 }
 
 export interface RoleEntity {

@@ -15,6 +15,7 @@ import { MAESTRA_TABLAS, ESTADOS_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_PAGO
 import { areasRevisionLocal, legalDelegadaAlSgc, origenesObservacion } from "@/lib/shared/utils/revision-areas";
 import { anexosBloqueantesFaltantes } from "@/lib/shared/utils/solicitud-documentos";
 import { etapaSeguimientoSolicitud } from "@/lib/shared/utils/etapa-solicitud";
+import { codigoSolicitud } from "@/lib/shared/utils/codigo-solicitud";
 import { formatearPrecioSolicitud } from "@/lib/shared/utils/moneda";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
 import { solicitudesService } from "@/lib/client/api/services/solicitudes-service";
@@ -77,6 +78,7 @@ function tieneObservacion(row: SolicitudRow): boolean {
 
 /** Columnas de la exportacion avanzada (CSV/Excel) de la bandeja filtrada. */
 const SOLICITUDES_EXPORT_COLUMNAS = [
+  "Código solicitud",
   "Stand(s)",
   "Bloque",
   "Empresa",
@@ -96,6 +98,7 @@ const SOLICITUDES_EXPORT_COLUMNAS = [
 
 /** Hoja "Info tecnica" del Excel: estados internos y del SGC, solo para soporte. */
 const SOLICITUDES_EXPORT_COLUMNAS_TECNICAS = [
+  "Código solicitud",
   "Stand(s)",
   "Empresa",
   "Estado interno",
@@ -113,6 +116,7 @@ function standsExportacion(row: SolicitudRow): string {
 function filaExportacion(row: SolicitudRow): Array<string | number> {
   const etapa = etapaSeguimientoSolicitud(row);
   return [
+    codigoSolicitud(row.id),
     standsExportacion(row),
     row.bloqueId ?? "",
     row.empresa ?? "",
@@ -139,6 +143,7 @@ function filaExportacionTecnica(row: SolicitudRow, estadoLabels: Record<string, 
   };
   const estado = row.estadoSolicitud as keyof typeof ESTADOS_SOLICITUD_LABELS;
   return [
+    codigoSolicitud(row.id),
     standsExportacion(row),
     row.empresa ?? "",
     estadoLabels[row.estadoSolicitud] ?? ESTADOS_SOLICITUD_LABELS[estado] ?? row.estadoSolicitud,
@@ -690,7 +695,7 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative w-full sm:flex-1">
               <Search className="absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input placeholder="Buscar por empresa, stand, correo o contrato..." value={search} onChange={(e) => setSearch(e.target.value)}
+              <Input placeholder="Buscar por empresa, stand, correo, contrato o código..." value={search} onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") { setPage(1); load(1, e.currentTarget.value, perPage, filters); } }}
                 className="h-8 border-border bg-secondary pl-8 text-xs placeholder:text-muted-foreground/60 focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary" />
             </div>
@@ -907,6 +912,9 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
                           </TableCell>
                           <TableCell className="w-[140px] max-w-[140px] truncate align-top bg-card text-xs text-foreground sm:w-[180px] sm:max-w-[180px] lg:sticky lg:left-[92px] lg:z-10 lg:border-r lg:border-border lg:group-hover:bg-secondary" title={row.empresa ?? ""}>
                             {row.empresa ?? "-"}
+                            <span className="mt-0.5 block font-mono text-[10px] text-muted-foreground" title="Código de solicitud">
+                              #{codigoSolicitud(row.id)}
+                            </span>
                           </TableCell>
                           <TableCell className="hidden w-[96px] min-w-[96px] align-top md:table-cell">
                             <span className="flex items-center gap-1.5 text-xs text-foreground">

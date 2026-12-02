@@ -124,6 +124,13 @@ paths:
           description: ID del bloque del plano isométrico (EXT-IZQ-01, ...)
           schema:
             type: string
+        - name: conSolicitudes
+          in: query
+          description: >-
+            Solo en `GET /api/gess/listar`. Con `true` cada stand trae `solicitudCodigos`
+            (códigos cortos de sus solicitudes vigentes). Se ignora si la sesión no tiene
+            `admin:full`, `stands:manage`, `stands:pre_reservar` ni `solicitudes:view`.
+          schema: { type: boolean }
       responses:
         "200":
           description: OK
@@ -4653,6 +4660,10 @@ components:
         pabellon: { type: string, nullable: true }
         ubicacion: { type: string, nullable: true }
         bloqueId: { type: string, nullable: true, description: "ID del bloque 3D vinculado" }
+        solicitudCodigos:
+          type: array
+          items: { type: string, example: "E731B1A3" }
+          description: "Códigos cortos (8 caracteres del id) de las solicitudes vigentes del stand; solo con conSolicitudes=true y staff."
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     GessSyncResult:

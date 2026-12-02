@@ -2,6 +2,8 @@ import { prisma } from "@/lib/server/db";
 import type { IGessRepository, GessPaginationParams, GessPaginatedResult, DatosReservaStand, GessStandEstadoHistorialInput } from "@/domain/ports/gess-repository";
 import type { GessStandEntity } from "@/domain/models/entities";
 import { ESTADOS_SOLICITUD, ESTADOS_STAND } from "@/lib/shared/constants";
+import { isSgcEnabled } from "@/lib/server/sgc-config";
+import { solicitudRechazada } from "@/lib/shared/utils/estado-solicitud";
 
 export class GessPrismaRepository implements IGessRepository {
   async findAllPaginated(eventoId: string, params: GessPaginationParams): Promise<GessPaginatedResult> {
@@ -154,6 +156,39 @@ export class GessPrismaRepository implements IGessRepository {
     for (const solicitud of solicitudes) {
       if (solicitud.gessStandId) resultado.add(solicitud.gessStandId);
       for (const stand of solicitud.stands) resultado.add(stand.gessStandId);
+    }
+    return resultado;
+  }
+
+  async solicitudesActivasPorStands(standIds: string[]): Promise<Map<string, string[]>> {
+    const ids = [...new Set(standIds.filter(Boolean))];
+    const resultado = new Map<string, string[]>();
+    if (ids.length === 0) return resultado;
+
+    const candidatas = await prisma.solicitud.findMany({
+      where: {
+        flgActivo: true,
+        OR: [{ gessStandId: { in: ids } }, { stands: { some: { gessStandId: { in: ids } } } }],
+      },
+      select: {
+        id: true,
+        estado: true,
+        gessStandId: true,
+        stands: { select: { gessStandId: true } },
+        revisiones: { select: { area: true, estado: true } },
+        sgcExpediente: { select: { lifecycleStatus: true, devolucionRequiereCambio: true } },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+    /* El rechazo es calculado (revisiones / SGC), no se guarda en `solicitud.estado`. */
+    const sgcEnabled = isSgcEnabled();
+    const solicitudes = candidatas.filter((s) => !solicitudRechazada(s.estado, s.revisiones, s.sgcExpediente, sgcEnabled));
+    for (const solicitud of solicitudes) {
+      const standsSolicitud = new Set([solicitud.gessStandId, ...solicitud.stands.map((s) => s.gessStandId)]);
+      for (const standId of standsSolicitud) {
+        if (!standId || !ids.includes(standId)) continue;
+        resultado.set(standId, [...(resultado.get(standId) ?? []), solicitud.id]);
+      }
     }
     return resultado;
   }

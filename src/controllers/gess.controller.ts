@@ -30,6 +30,13 @@ async function autorizarPreReservas(): Promise<NextResponse | null> {
   return null;
 }
 
+/** Permisos que pueden ver en que solicitud esta cada stand (Exportar de pre-reservas). */
+function puedeVerSolicitudesDeStands(permissions: string[]): boolean {
+  return [PERMISSIONS.ADMIN_FULL, PERMISSIONS.STANDS_MANAGE, PERMISSIONS.STANDS_PRE_RESERVAR, PERMISSIONS.SOLICITUDES_VIEW].some((p) =>
+    permissions.includes(p),
+  );
+}
+
 export const gessController = {
   async listar(request: Request): Promise<NextResponse> {
     const { searchParams } = new URL(request.url);
@@ -70,7 +77,9 @@ export const gessController = {
       };
     }
 
-    const result = await services.gess.listar(eventoId, { page, perPage, search, estado, tipo, bloqueIds, planoCodigo, sinPabellon, soloVinculados }, viewer);
+    /* Codigos de solicitud por stand: solo para el staff que gestiona stands o solicitudes. */
+    const conSolicitudes = searchParams.get("conSolicitudes") === "true" && puedeVerSolicitudesDeStands(session?.permissions ?? []);
+    const result = await services.gess.listar(eventoId, { page, perPage, search, estado, tipo, bloqueIds, planoCodigo, sinPabellon, soloVinculados, conSolicitudes }, viewer);
     return NextResponse.json({
       data: result.data,
       pagination: { page: result.page, per_page: result.perPage, total: result.total, total_pages: result.totalPages },

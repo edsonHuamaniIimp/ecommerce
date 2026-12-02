@@ -1,6 +1,7 @@
 import type { SolicitudRow } from "@/domain/models/entities";
 import type { SgcCrearExpedienteInput } from "@/domain/models/sgc";
 import { SGC_CODE_PREFIX, SGC_EXPEDIENTE_NAME_PREFIX, SGC_PROCESS_ORIGIN } from "@/lib/shared/constants";
+import { codigoSolicitud } from "@/lib/shared/utils/codigo-solicitud";
 
 export interface SgcCatalogoExpediente {
   areaCode: string;
@@ -15,7 +16,7 @@ export interface SgcCatalogoExpediente {
  * la unicidad global (una reserva multiple usa solo `STAND-<id8>`).
  */
 export function construirCodigoExpediente(detalle: SolicitudRow): string {
-  const sufijo = detalle.id.slice(0, 8).toUpperCase();
+  const sufijo = codigoSolicitud(detalle.id);
   const normalizar = (valor: string) =>
     valor
       .toUpperCase()

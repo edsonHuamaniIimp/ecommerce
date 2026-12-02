@@ -39,6 +39,7 @@ function mockRepo(): IGessRepository {
     findByEvento: vi.fn().mockResolvedValue([]),
     datosEmpresaPorStands: vi.fn(),
     standsConSolicitudActiva: vi.fn().mockResolvedValue(new Set()),
+    solicitudesActivasPorStands: vi.fn().mockResolvedValue(new Map()),
     registrarHistorialEstado: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
@@ -76,6 +77,34 @@ describe("GessApplicationService.listar (RF-09)", () => {
       "ev1",
       expect.objectContaining({ planoCodigo: "pab-22937", bloqueIds: ["BLOQUE-340", "BLOQUE-341"] }),
     );
+  });
+
+  it("con conSolicitudes agrega los codigos cortos de las solicitudes vigentes de cada stand", async () => {
+    const repo = mockRepo();
+    vi.mocked(repo.findAllPaginated).mockResolvedValue(pagina([stand(), stand({ id: "g2", standCode: "A-02", empresa: "X" })]));
+    vi.mocked(repo.datosEmpresaPorStands).mockResolvedValue(new Map());
+    vi.mocked(repo.solicitudesActivasPorStands).mockResolvedValue(
+      new Map([["g1", ["e731b1a3-14b2-4609-91fc-1f1d27bb4d13", "7168c784-0000-4000-8000-000000000000"]]]),
+    );
+    const svc = new GessApplicationService(repo, api, planoRepo, catalogo);
+
+    const r = await svc.listar("ev1", { page: 1, perPage: 10, conSolicitudes: true });
+
+    expect(repo.findAllPaginated).toHaveBeenCalledWith("ev1", expect.not.objectContaining({ conSolicitudes: true }));
+    expect(r.data[0]?.solicitudCodigos).toEqual(["E731B1A3", "7168C784"]);
+    expect(r.data[1]?.solicitudCodigos).toEqual([]);
+  });
+
+  it("sin conSolicitudes no consulta solicitudes por stand", async () => {
+    const repo = mockRepo();
+    vi.mocked(repo.findAllPaginated).mockResolvedValue(pagina([stand()]));
+    vi.mocked(repo.datosEmpresaPorStands).mockResolvedValue(new Map());
+    const svc = new GessApplicationService(repo, api, planoRepo, catalogo);
+
+    const r = await svc.listar("ev1", { page: 1, perPage: 10 });
+
+    expect(repo.solicitudesActivasPorStands).not.toHaveBeenCalled();
+    expect(r.data[0]?.solicitudCodigos).toBeUndefined();
   });
 
   it("completa la razon social de los stands reservados desde empresa de la cuenta", async () => {

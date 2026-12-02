@@ -19,6 +19,7 @@ import { usuariosDeEmpresa } from "@/infrastructure/persistence/empresa-usuarios
 import { dateUtils } from "@/lib/shared/utils/date";
 import { nombreCompleto } from "@/lib/shared/utils/nombre";
 import { codigoComercialStand } from "@/lib/shared/utils/stand-codigo";
+import { esCodigoSolicitud, prefijoIdDesdeCodigo } from "@/lib/shared/utils/codigo-solicitud";
 import { esSolicitudConAuspicios, rutaBandejaSolicitud } from "@/lib/shared/utils/tipo-solicitud";
 
 type SolicitudConRelaciones = Prisma.SolicitudGetPayload<{
@@ -571,6 +572,8 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
       const userIds = usuarios.map((u) => u.userId);
       and.push({
         OR: [
+          /* Codigo corto de la solicitud (prefijo del id, el mismo del Exportar). */
+          ...(esCodigoSolicitud(q) ? [{ id: { startsWith: prefijoIdDesdeCodigo(q) } }] : []),
           { email: { contains: q, mode: "insensitive" } },
           { iimpContrato: { contains: q, mode: "insensitive" } },
           { iimpClienteCodigo: { contains: q, mode: "insensitive" } },

@@ -19,6 +19,7 @@ import { uploadService } from "@/lib/client/api/services/upload-service";
 import { ESTADOS_STAND, MAX_PRE_RESERVA_LOTE, UI_SENTINEL } from "@/lib/shared/constants";
 import { estadoStandBadge } from "@/lib/shared/utils/estado-stand";
 import { dateUtils } from "@/lib/shared/utils/date";
+import { resolverPrecioComercialStand } from "@/lib/shared/utils/precio-stand";
 import { exportarTablaCsv, exportarTablaExcel, nombreArchivoExport, type ColumnaExportacion } from "@/lib/shared/utils/export-tabla";
 import type { GessStandDTO } from "@/types/dto/gess";
 import type { EmpresaAccesoDTO } from "@/types/dto/usuarios/usuario.dto";
@@ -345,6 +346,7 @@ export function PreReservasManager({ eventoId, tipoEvento, codigoEvento }: Props
           planoCodigo: filtros.pabellon === UI_SENTINEL.TODOS || filtros.pabellon === SIN_PABELLON ? undefined : pabellonSel?.codigo,
           sinPabellon: filtros.pabellon === SIN_PABELLON,
           soloVinculados: true,
+          conSolicitudes: true,
         });
         acumulados.push(...respuesta.data);
         totalPaginas = respuesta.pagination.total_pages;
@@ -362,7 +364,9 @@ export function PreReservasManager({ eventoId, tipoEvento, codigoEvento }: Props
         { encabezado: "Bloque 3D", valor: (r) => r.bloqueId ?? "" },
         { encabezado: "Pabellon", valor: (r) => pabellonDe(r) },
         { encabezado: "Tipo", valor: (r) => r.tipoStand ?? "" },
+        { encabezado: "Precio comercial (US$)", valor: (r) => resolverPrecioComercialStand(r) },
         { encabezado: "Estado", valor: (r) => estadoStandBadge(r.estado)?.texto ?? r.estado ?? "" },
+        { encabezado: "Código solicitud", valor: (r) => (r.solicitudCodigos ?? []).join(", ") },
         { encabezado: "Empresa / Titulo", valor: (r) => r.empresa ?? r.preReservaRazonSocial ?? r.preReservaTitulo ?? "" },
         { encabezado: "RUC", valor: (r) => r.preReservaRuc ?? "" },
         { encabezado: "SIE", valor: (r) => r.preReservaSie ?? "" },

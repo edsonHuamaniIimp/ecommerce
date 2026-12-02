@@ -45,6 +45,21 @@ export function computeEstadoSolicitud(
   return ESTADOS_SOLICITUD.PENDIENTE;
 }
 
+/**
+ * true si la solicitud quedo rechazada: por sus revisiones locales o por un rechazo del SGC
+ * que no admite subsanacion. Una solicitud con estado de pago nunca cuenta como rechazada.
+ */
+export function solicitudRechazada(
+  estadoPersistido: string | null,
+  revisiones: RevisionEstado[],
+  sgc: SgcEstadoSolicitud | null | undefined,
+  sgcEnabled: boolean,
+): boolean {
+  if (estadoPersistido === ESTADOS_SOLICITUD.PENDIENTE_PAGO || estadoPersistido === ESTADOS_SOLICITUD.PAGADO) return false;
+  if (sgc?.lifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED && sgc.devolucionRequiereCambio === false) return true;
+  return estadoSolicitudConSgc(estadoPersistido, revisiones, sgc, sgcEnabled) === ESTADOS_SOLICITUD.RECHAZADO;
+}
+
 /** Estado persistido de pago manda; si no existe, se usa el estado calculado. */
 export function estadoSolicitudConSgc(
   estadoPersistido: string | null,

@@ -36,6 +36,8 @@ export interface GessStandDTO {
   preReservaNota?: string | null;
   preReservaPor?: string | null;
   preReservaAt?: string | null;
+  /** Codigos cortos de las solicitudes vigentes del stand (solo staff, con `conSolicitudes=true`). */
+  solicitudCodigos?: string[];
   createdAt: string;
   updatedAt: string;
 }

@@ -55,6 +55,8 @@ export interface IGessRepository {
   datosEmpresaPorStands(standIds: string[]): Promise<Map<string, DatosReservaStand>>;
   /** IDs de stands con una solicitud local vigente (pendiente o aprobada, no rechazada). */
   standsConSolicitudActiva(standIds: string[]): Promise<Set<string>>;
+  /** Solicitudes activas y no rechazadas (rechazo calculado por revisiones/SGC) de cada stand: id de gess_stand → ids de solicitud, de la mas antigua a la mas nueva. */
+  solicitudesActivasPorStands(standIds: string[]): Promise<Map<string, string[]>>;
   /** Registra un cambio de estado de un stand para auditoria del sync. */
   registrarHistorialEstado(data: GessStandEstadoHistorialInput): Promise<void>;
   create(data: Partial<GessStandEntity>): Promise<GessStandEntity>;

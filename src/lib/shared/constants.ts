@@ -1183,6 +1183,12 @@ export const SOLICITUDES_ORDEN_LABELS: Record<SolicitudesOrden, string> = {
 /** Limite de filas para exportar la bandeja filtrada (CSV/Excel). */
 export const SOLICITUDES_EXPORT_MAX_FILAS = 2000;
 
+/**
+ * Codigo corto de una solicitud: primeros caracteres de su id, en mayusculas. Es el mismo
+ * sufijo del codigo de expediente SGC (`STAND-622-E731B1A3`) y se busca en la bandeja.
+ */
+export const SOLICITUD_CODIGO_LONGITUD = 8;
+
 export const ESTADOS_SOLICITUD_MAESTRA_ID: Record<string, number> = {
   [ESTADOS_SOLICITUD.PENDIENTE]: 1,
   [ESTADOS_SOLICITUD.EN_PROCESO]: 2,
