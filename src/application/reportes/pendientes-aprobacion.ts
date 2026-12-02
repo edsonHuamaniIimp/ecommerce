@@ -1,14 +1,10 @@
 import {
   API_ERROR_CODES,
-  ESTADOS_PAGO_SOLICITUD,
   ESTADOS_REVISION,
-  ESTADOS_SOLICITUD,
   ETAPAS_APROBACION_ORDEN,
   ETAPAS_APROBACION_SOLICITUD,
   PERMISSIONS,
   RESPONSABLE_POR_ETAPA,
-  REVISION_AREAS,
-  SGC_LIFECYCLE_STATUSES,
   SOLICITUDES_FILTRO_TIPO,
   SOLICITUDES_FILTRO_TIPO_LABELS,
   TRAMOS_DIAS_SIN_MOVIMIENTO,
@@ -20,9 +16,7 @@ import {
 import { DomainError } from "@/lib/server/router";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { convertirNeto } from "@/lib/shared/utils/moneda";
-import { areasRevisionLocal } from "@/lib/shared/utils/revision-areas";
-import { contratoClientePendienteFirma } from "@/lib/shared/utils/solicitud-documentos";
-import { sgcAprobado } from "@/lib/shared/utils/sgc-estado";
+import { etapaAprobacionSolicitud } from "@/lib/shared/utils/etapa-solicitud";
 import type { SolicitudRow } from "@/domain/models/entities";
 import type { ISolicitudesRepository } from "@/domain/ports/solicitudes-repository";
 import type { MontoMoneda, PendienteAprobacionFila, ReportePendientesAprobacion } from "@/domain/models/reportes";
@@ -36,48 +30,7 @@ const MONEDA_DEFECTO = "USD";
 
 const redondear = (valor: number): number => Math.round((valor + Number.EPSILON) * 100) / 100;
 
-/** true si la solicitud ya entro a Facturacion (orden de pago generada o pago cerrado). */
-function yaEnFacturacion(row: SolicitudRow): boolean {
-  return (
-    row.tieneFacturacion ||
-    row.estadoPago === ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO ||
-    row.estadoPago === ESTADOS_PAGO_SOLICITUD.PAGADO ||
-    row.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE_PAGO ||
-    row.estadoSolicitud === ESTADOS_SOLICITUD.PAGADO
-  );
-}
-
-/**
- * Etapa de aprobacion de una solicitud que aun no llega a Facturacion; null si ya tiene orden de pago.
- * Usa las mismas reglas que la bandeja: estado calculado, revisiones locales, firma del contrato y SGC.
- */
-export function etapaAprobacionSolicitud(row: SolicitudRow): EtapaAprobacionSolicitud | null {
-  if (yaEnFacturacion(row)) return null;
-  const sgcDevuelto =
-    row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.OBSERVED || row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED;
-
-  if (row.estadoSolicitud === ESTADOS_SOLICITUD.RECHAZADO) return ETAPAS_APROBACION_SOLICITUD.RECHAZADA;
-  /* Rechazo del SGC que no admite subsanacion: cierre definitivo. */
-  if (row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED && row.sgcDevolucionRequiereCambio === false) {
-    return ETAPAS_APROBACION_SOLICITUD.RECHAZADA;
-  }
-  if (row.estadoSolicitud === ESTADOS_SOLICITUD.OBSERVADO) {
-    return sgcDevuelto ? ETAPAS_APROBACION_SOLICITUD.OBSERVADA_SGC : ETAPAS_APROBACION_SOLICITUD.OBSERVADA_REVISION;
-  }
-  if (contratoClientePendienteFirma(row)) return ETAPAS_APROBACION_SOLICITUD.CONTRATO_POR_FIRMAR;
-
-  for (const area of areasRevisionLocal(row.revisiones, { sgcEnabled: row.sgcEnabled })) {
-    const revision = row.revisiones.find((r) => r.area === area);
-    if (!revision || revision.estado === ESTADOS_REVISION.PENDIENTE) {
-      return area === REVISION_AREAS.LEGAL ? ETAPAS_APROBACION_SOLICITUD.REVISION_LEGAL : ETAPAS_APROBACION_SOLICITUD.REVISION_ASOCIADO;
-    }
-  }
-
-  if (row.sgcEstadoEnvio) {
-    return sgcAprobado(row.sgcLifecycleStatus) ? ETAPAS_APROBACION_SOLICITUD.APROBADA_SIN_ORDEN : ETAPAS_APROBACION_SOLICITUD.EN_SGC;
-  }
-  return row.sgcEnabled ? ETAPAS_APROBACION_SOLICITUD.POR_ENVIAR_SGC : ETAPAS_APROBACION_SOLICITUD.APROBADA_SIN_ORDEN;
-}
+export { etapaAprobacionSolicitud };
 
 /** Monto de la solicitud: plan de cuotas (lo que pasa a Facturacion) o, sin plan, el precio neto convertido. */
 function montoSolicitud(row: SolicitudRow): Pick<PendienteAprobacionFila, "moneda" | "monto" | "montoOrigen"> {

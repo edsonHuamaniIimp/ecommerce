@@ -11,9 +11,10 @@ import { Pagination } from "@/components/shared/pagination";
 import { StatsCard } from "@/components/dashboard/stats-card";
 import { authService } from "@/lib/client/api/services/auth-service";
 import { maestraService } from "@/lib/client/api/services/maestra-service";
-import { MAESTRA_TABLAS, ESTADOS_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_PAGO_SOLICITUD_LABELS, RESULTADOS_APROBACION, REVISION_AREAS, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD_MAESTRA_ID, ESTADOS_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, RESULTADOS_APROBACION_LABELS, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_SGC_LABELS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_CONTRATO_LABELS, BANDEJAS_SOLICITUD, SOLICITUDES_ORDEN, SOLICITUDES_ORDEN_LABELS, SOLICITUDES_EXPORT_MAX_FILAS, SOLICITUDES_FILTRO_DD, BADGE_STYLES, PERMISSIONS, SGC_LIFECYCLE_STATUSES, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD } from "@/lib/shared/constants";
+import { MAESTRA_TABLAS, ESTADOS_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_PAGO_SOLICITUD_LABELS, RESULTADOS_APROBACION, REVISION_AREAS, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD_MAESTRA_ID, ESTADOS_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, RESULTADOS_APROBACION_LABELS, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_SGC_LABELS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_CONTRATO_LABELS, BANDEJAS_SOLICITUD, SOLICITUDES_ORDEN, SOLICITUDES_ORDEN_LABELS, SOLICITUDES_EXPORT_MAX_FILAS, SOLICITUDES_FILTRO_DD, BADGE_STYLES, PERMISSIONS, SGC_LIFECYCLE_STATUSES, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS, RESPONSABLE_SEGUIMIENTO_LABELS } from "@/lib/shared/constants";
 import { areasRevisionLocal, legalDelegadaAlSgc, origenesObservacion } from "@/lib/shared/utils/revision-areas";
 import { anexosBloqueantesFaltantes } from "@/lib/shared/utils/solicitud-documentos";
+import { etapaSeguimientoSolicitud } from "@/lib/shared/utils/etapa-solicitud";
 import { formatearPrecioSolicitud } from "@/lib/shared/utils/moneda";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
 import { solicitudesService } from "@/lib/client/api/services/solicitudes-service";
@@ -85,26 +86,34 @@ const SOLICITUDES_EXPORT_COLUMNAS = [
   "Correo",
   "Tipo stand",
   "Precio",
-  "Estado",
-  "Revision Asociado",
-  "Revision Legal",
-  "SGC envio",
-  "SGC estado",
+  "Etapa",
+  "Quién debe actuar",
   "Docs totales",
   "Docs observados",
   "Creada",
   "Actualizada",
 ] as const;
 
-function filaExportacion(row: SolicitudRow, estadoLabels: Record<string, string>): Array<string | number> {
-  const estadoRev = (area: string) => {
-    const rev = row.revisiones?.find((r) => r.area === area);
-    const estado = rev?.estado ?? RESULTADOS_APROBACION.PENDIENTE;
-    return RESULTADOS_APROBACION_LABELS[estado as keyof typeof RESULTADOS_APROBACION_LABELS] ?? estado;
-  };
-  const estado = row.estadoSolicitud as keyof typeof ESTADOS_SOLICITUD_LABELS;
+/** Hoja "Info tecnica" del Excel: estados internos y del SGC, solo para soporte. */
+const SOLICITUDES_EXPORT_COLUMNAS_TECNICAS = [
+  "Stand(s)",
+  "Empresa",
+  "Estado interno",
+  "Revision Asociado",
+  "Revision Legal (local)",
+  "SGC envio",
+  "SGC estado",
+  "SGC etapa",
+] as const;
+
+function standsExportacion(row: SolicitudRow): string {
+  return row.standCodes?.length ? row.standCodes.join(", ") : row.standCode;
+}
+
+function filaExportacion(row: SolicitudRow): Array<string | number> {
+  const etapa = etapaSeguimientoSolicitud(row);
   return [
-    row.standCodes?.length ? row.standCodes.join(", ") : row.standCode,
+    standsExportacion(row),
     row.bloqueId ?? "",
     row.empresa ?? "",
     row.ruc ?? "",
@@ -113,15 +122,31 @@ function filaExportacion(row: SolicitudRow, estadoLabels: Record<string, string>
     row.email ?? "",
     row.tipoStand ?? "",
     formatearPrecioSolicitud(row.precio, row.moneda, row.tipoCambio),
+    ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS[etapa],
+    RESPONSABLE_SEGUIMIENTO_LABELS[etapa],
+    (row.docsAdjuntosCount ?? 0) + ((row.documentos as string[])?.length ?? 0),
+    (row.docsAdjuntos ?? []).filter((d) => d.estado === ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO).length,
+    dateUtils.formatDateTime(row.createdAt),
+    dateUtils.formatDateTime(row.updatedAt),
+  ];
+}
+
+function filaExportacionTecnica(row: SolicitudRow, estadoLabels: Record<string, string>): string[] {
+  const estadoRev = (area: string) => {
+    const rev = row.revisiones?.find((r) => r.area === area);
+    const estado = rev?.estado ?? RESULTADOS_APROBACION.PENDIENTE;
+    return RESULTADOS_APROBACION_LABELS[estado as keyof typeof RESULTADOS_APROBACION_LABELS] ?? estado;
+  };
+  const estado = row.estadoSolicitud as keyof typeof ESTADOS_SOLICITUD_LABELS;
+  return [
+    standsExportacion(row),
+    row.empresa ?? "",
     estadoLabels[row.estadoSolicitud] ?? ESTADOS_SOLICITUD_LABELS[estado] ?? row.estadoSolicitud,
     estadoRev(REVISION_AREAS.ASOCIADO),
     estadoRev(REVISION_AREAS.LEGAL),
     row.sgcEstadoEnvio ?? "",
     row.sgcLifecycleStatus ?? "",
-    (row.docsAdjuntosCount ?? 0) + ((row.documentos as string[])?.length ?? 0),
-    (row.docsAdjuntos ?? []).filter((d) => d.estado === ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO).length,
-    dateUtils.formatDateTime(row.createdAt),
-    dateUtils.formatDateTime(row.updatedAt),
+    row.sgcStage ?? "",
   ];
 }
 
@@ -431,7 +456,7 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
         toast.error("No hay solicitudes para exportar con los filtros actuales");
         return;
       }
-      const datos = seleccion.map((row) => filaExportacion(row, solicitudEstadoLabels));
+      const datos = seleccion.map((row) => filaExportacion(row));
 
       if (formato === "csv") {
         const contenido = [SOLICITUDES_EXPORT_COLUMNAS.map(csvCelda).join(",")]
@@ -450,6 +475,14 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
         }));
         ws.addRows(datos);
         ws.getRow(1).font = { bold: true };
+        const wsTecnica = wb.addWorksheet("Info técnica");
+        wsTecnica.columns = SOLICITUDES_EXPORT_COLUMNAS_TECNICAS.map((titulo) => ({
+          header: titulo,
+          key: titulo,
+          width: Math.max(14, titulo.length + 4),
+        }));
+        wsTecnica.addRows(seleccion.map((row) => filaExportacionTecnica(row, solicitudEstadoLabels)));
+        wsTecnica.getRow(1).font = { bold: true };
         const buffer = await wb.xlsx.writeBuffer();
         const blob = new Blob([buffer as ArrayBuffer], {
           type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
