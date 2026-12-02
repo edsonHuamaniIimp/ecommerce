@@ -291,7 +291,16 @@ async function sembrar(c) {
 
 (async () => {
   const url = process.env.DATABASE_URL ?? "";
-  if (!/@(localhost|127\.0\.0\.1)(:\d+)?\//.test(url)) throw new Error("Solo para la BD local (DATABASE_URL debe apuntar a localhost).");
+  /*
+   * Triple candado para que la data ficticia NUNCA llegue a QA ni a prod:
+   * 1) QA y prod corren con NODE_ENV=production (docker-compose.prod / ECS) -> se rechaza.
+   * 2) La BD debe estar en localhost (QA puede tener Postgres local en el EC2, por eso no basta solo).
+   * 3) Debe ser el puerto del docker de desarrollo (5433), no el 5432 de un servidor.
+   */
+  if (process.env.NODE_ENV === "production") throw new Error("Bloqueado: NODE_ENV=production (QA/prod). Este seed es solo para desarrollo local.");
+  if (!/@(localhost|127\.0\.0\.1):5433\//.test(url)) {
+    throw new Error("Bloqueado: DATABASE_URL debe ser la BD de desarrollo local (localhost:5433).");
+  }
   const c = new Client({ connectionString: url });
   await c.connect();
   try {
