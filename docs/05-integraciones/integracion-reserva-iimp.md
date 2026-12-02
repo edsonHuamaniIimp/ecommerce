@@ -36,7 +36,7 @@ POST /api/pagos/solicitar-factura  ─────────►  POST /auth/lo
   SolicitarFacturaApplicationService            POST /stands/reserva
     solicitud + empresa del usuario  ────────►    ├─ stands → RESERVADO (todo o nada)
     persiste contrato/cuenta ◄───────────────    └─ contrato + cuenta corriente (sin comprobante)
-                                                  El IIMP factura cada cuota en su Fecha.
+                                                  `Fecha` = vencimiento de la cuota (el SIE pone la emision).
   POST /api/pagos/archivos-agregar  ─────────►  POST /stands/archivos (OC/HES/detraccion/diferencia)
 ```
 
@@ -94,8 +94,10 @@ teléfono, contacto y correo. **No se exige registrar la empresa en Empresas** p
 
 - **Factura (`01`) solo a RUC (`6`)**. Boleta (`03`) a persona (DNI `1`, CE `4`, pasaporte `7`)
   o empresa extranjera (`0`).
-- Cuotas: 1 a 9, porcentajes enteros > 0 que **suman 100**; la `Fecha` de cada cuota es la
-  fecha en que el IIMP emite su factura (v2: ya no se emite ninguna al reservar).
+- Cuotas: 1 a 9, porcentajes enteros > 0 que **suman 100**; la `Fecha` de cada cuota es su
+  **fecha de vencimiento** (la configurada en la solicitud). ContratosStands **no envia fecha de emision**: el SIE
+  pone como emision el dia en que se registra la solicitud de factura (en stands asi se vio en prod: contratos 63 y 67;
+  en auspicios el SIE lo corrigio el 02-12-2026, antes emitia en `Fecha`). Ya no se emite ninguna factura al reservar (v2).
 - Archivos de cuenta corriente: `OC` y `HES` con cuota opcional (con cuota son **por cuota**:
   cada cuota puede tener los suyos); `DETRACCION` y `DIFERENCIA` con `Cuota` obligatoria (1 a n);
   `PAGO_TOTAL` (v4) con cuota opcional (sin cuota = total de la cuenta; con cuota = total de esa

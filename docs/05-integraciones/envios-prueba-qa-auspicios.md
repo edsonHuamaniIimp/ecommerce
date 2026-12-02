@@ -57,6 +57,7 @@ Formato «enviado / registrado» (tolerancia 0.02). ✔ = coincide.
 **Observaciones**
 
 - Los 4 contratos se registraron con los importes que enviamos (el SIE valida y guarda, no recalcula) y ninguna cuota trae documento: lo emite SAP.
+- **Nota (02-12-2026):** en estas pruebas el SIE emitia en la `Fecha` de la cuota («lo emite SAP en la fecha» en las tablas de arriba). El SIE ya cambio esa regla: la emision es el dia de la solicitud y `Fecha` queda como fecha de vencimiento. Las tablas son el registro historico de las pruebas.
 - La respuesta del SIE de `/stands/reserva` que lee ContratosStands incluye contrato, cuenta corriente, cuotas, base, IGV y total. **Todavía no leemos** `Auspicios` ni `Estado` por cuota
   (PROGRAMADA / SIN_SOLICITAR) de la respuesta; queda pendiente de nuestro lado leerlos de la respuesta.
 - Caso 11: 409 por la regla de auspicio repetido; para repetir la prueba hay que usar un auspicio distinto (otro código) o que el SIE libere el contrato 0000000036.
