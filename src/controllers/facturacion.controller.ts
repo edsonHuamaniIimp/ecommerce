@@ -7,6 +7,8 @@ import { getSession } from "@/lib/server/auth";
 import { services } from "@/lib/server/services";
 import { facturacionRepo } from "@/infrastructure/persistence/facturacion-repository";
 import { FacturacionEstadisticasApplicationService } from "@/application/facturacion/facturacion-estadisticas";
+import { FacturacionPendientesApplicationService } from "@/application/facturacion/facturacion-pendientes";
+import { construirExcelPendientesFacturacion } from "@/lib/server/facturacion-pendientes-excel";
 import { adjuntarComprobanteFiscalSchema, correosCopiaSchema, documentosCuotaSchema, enviarRecordatoriosSchema } from "@/validators/facturacion.validator";
 import type { RequisitosFacturacionInput } from "@/application/facturacion-iimp/solicitar-factura-service";
 import type { ReservaIimpArchivoInput } from "@/domain/ports/reserva-iimp-client";
@@ -14,6 +16,7 @@ import type { AdjuntarComprobanteFiscalRequestDTO, EnviarRecordatoriosRequestDTO
 
 const service = services.facturacion;
 const estadisticasService = new FacturacionEstadisticasApplicationService(facturacionRepo, services.facturacionProgramada);
+const pendientesService = new FacturacionPendientesApplicationService(facturacionRepo);
 
 const REGEX_DIA = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 
@@ -70,6 +73,31 @@ export const facturacionController = {
     }
     const resultado = await estadisticasService.obtener({ vista, eventoId: searchParams.get("eventoId") ?? undefined, desde, hasta });
     return success(resultado);
+  },
+
+  /** Excel "Pendientes de facturar" de una vista (resumen por empresa, cuotas, proximas a vencer, sin orden de pago). */
+  async exportarPendientes(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    const { searchParams } = new URL(request.url);
+    const vista = leerVista(searchParams);
+    if (!vista) return error(API_ERROR_CODES.VALIDATION, "vista requerida (regular | pabellones_internacionales | auspicios)", 400);
+    const desde = searchParams.get("desde") ?? undefined;
+    const hasta = searchParams.get("hasta") ?? undefined;
+    if ((desde && !REGEX_DIA.test(desde)) || (hasta && !REGEX_DIA.test(hasta))) {
+      return error(API_ERROR_CODES.VALIDATION, "desde/hasta deben ser fechas AAAA-MM-DD", 400);
+    }
+    const data = await pendientesService.obtener({ vista, eventoId: searchParams.get("eventoId") ?? undefined, desde, hasta });
+    const archivo = await construirExcelPendientesFacturacion(data);
+    const fecha = data.generadoEn.toISOString().slice(0, 10);
+    return new NextResponse(new Uint8Array(archivo), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="pendientes-facturar-${vista}-${fecha}.xlsx"`,
+        "Cache-Control": "no-store",
+      },
+    });
   },
 
   async detalle(request: Request): Promise<NextResponse> {

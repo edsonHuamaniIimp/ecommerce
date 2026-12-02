@@ -269,6 +269,8 @@ export interface SolicitudRow {
   empresa: string | null;
   /** Pais ISO alpha-2 de la empresa vinculada. */
   pais?: string | null;
+  /** RUC/documento del cliente: el de la facturacion de la solicitud o, si no hay, el de la empresa vinculada. */
+  ruc?: string | null;
   email: string | null;
   userId: string | null;
   /** Tipo de solicitud (`reserva_empresa`); null para el flujo regular. */

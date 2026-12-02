@@ -56,6 +56,8 @@ export interface FacturacionRow {
   comprobanteSolicitado?: string | null;
   /** Tipo de documento del cliente facturado en el snapshot (6 RUC, 0 empresa extranjera, ...). */
   tipoDocumentoFacturacion?: string | null;
+  /** Numero de documento (RUC, DNI...) del cliente facturado en el snapshot; null si no hay. */
+  rucFacturacion?: string | null;
   createdAt: string;
   cuotas: Array<{
     id: string;
@@ -156,6 +158,17 @@ export interface RecordatorioCandidatoRow {
   iimpCuentaCorriente: string | null;
 }
 
+/** Solicitud activa con todas sus revisiones aprobadas que aun no tiene orden de pago (facturacion). */
+export interface SolicitudSinOrdenPagoRow {
+  solicitudId: string;
+  empresa: string | null;
+  ruc: string | null;
+  standCode: string;
+  correo: string | null;
+  moneda: string | null;
+  createdAt: string;
+}
+
 /** Notificacion del sistema de facturacion externo: nombre del documento + estado de pago. */
 export interface NotificacionFacturaExterna {
   documento: string;
@@ -166,6 +179,8 @@ export interface NotificacionFacturaExterna {
 
 export interface IFacturacionRepository {
   listar(params: FacturacionListParams): Promise<FacturacionListResult>;
+  /** Solicitudes aprobadas de la vista sin orden de pago (sin facturacion activa). */
+  listarSinOrdenPago(params: Pick<FacturacionListParams, "eventoId" | "vista">): Promise<SolicitudSinOrdenPagoRow[]>;
   /** Facturaciones cuya solicitud pertenece al cliente (userId o email). */
   listarPorCliente(params: FacturacionClienteParams): Promise<FacturacionListResult>;
   detalle(id: string): Promise<FacturacionRow | null>;

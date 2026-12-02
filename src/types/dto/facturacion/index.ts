@@ -11,6 +11,10 @@ export type {
   FacturacionEstadisticasEmpresaDTO,
   FacturacionEstadisticasSemanaDTO,
   FacturacionEstadisticasPabellonesDTO,
+  FacturacionEstadisticasPlanDTO,
+  FacturacionEstadisticasNumeroCuotaDTO,
+  FacturacionEstadisticasProximaTramoDTO,
+  FacturacionEstadisticasProximaDTO,
   TramoVencidaFacturacion,
 } from "./facturacion-estadisticas-response.dto";
 export type { RecordatorioCandidatoDTO } from "./recordatorio-candidato.dto";

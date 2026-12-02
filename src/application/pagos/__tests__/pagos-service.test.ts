@@ -15,6 +15,7 @@ vi.mock("@/lib/server/router", () => ({
 function mockRepo(): IFacturacionRepository {
   return {
     listar: vi.fn(),
+    listarSinOrdenPago: vi.fn(),
     listarPorCliente: vi.fn(),
     detalle: vi.fn(),
     agregarCuota: vi.fn(),

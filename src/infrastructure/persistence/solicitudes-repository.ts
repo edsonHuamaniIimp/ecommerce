@@ -334,6 +334,7 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
     const solicitudUserId = row.userId;
     let nombreUsuario: string | null = null;
     let paisEmpresa: string | null = null;
+    let ruc: string | null = (row.datosFacturacion as { numeroDocumento?: string | null } | null)?.numeroDocumento?.trim() || null;
     if (solicitudUserId) {
       const userRole = await prisma.userRole.findFirst({
         where: { userId: solicitudUserId },
@@ -343,9 +344,10 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
       if (userRole?.empresaId) {
         const empresaVinculada = await prisma.empresa.findUnique({
           where: { id: userRole.empresaId },
-          select: { pais: true },
+          select: { pais: true, ruc: true },
         });
         paisEmpresa = empresaVinculada?.pais ?? null;
+        if (!ruc) ruc = empresaVinculada?.ruc?.trim() || null;
       }
       nombreUsuario = nombreCompleto(userRole?.nombre, userRole?.apellidos);
     }
@@ -355,9 +357,10 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
      * en user_role o el stand no trae empresa, se resuelve la ficha por el documento
      * embebido en el correo (razon social y representante legal).
      */
-    if (!empresa || !nombreUsuario) {
+    if (!empresa || !nombreUsuario || !ruc) {
       const documento = documentoDesdeEmailProvisional(row.email);
-      if (documento) {
+      if (documento && !ruc) ruc = documento;
+      if (documento && (!empresa || !nombreUsuario)) {
         const empresaProvisional = await prisma.empresa.findFirst({
           where: { ruc: documento },
           select: { razonSocial: true, representanteLegalNombre: true, pais: true },
@@ -394,6 +397,7 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
     medidas,
     empresa,
     pais: paisEmpresa,
+    ruc,
     email: row.email,
     userId: row.userId,
     tipo: row.tipo ?? null,

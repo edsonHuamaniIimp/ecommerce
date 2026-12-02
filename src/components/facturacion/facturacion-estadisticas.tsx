@@ -8,14 +8,15 @@ import { StatsCard } from "@/components/dashboard/stats-card";
 import { internalApi } from "@/lib/client/api/services/internal-api";
 import { authService } from "@/lib/client/api/services/auth-service";
 import { numberUtils } from "@/lib/shared/utils/number";
-import { REQUERIMIENTOS_FACTURACION, VISTAS_FACTURACION, type VistaFacturacion } from "@/lib/shared/constants";
+import { dateUtils } from "@/lib/shared/utils/date";
+import { REQUERIMIENTOS_FACTURACION, TRAMOS_CUOTAS_PROXIMAS, VISTAS_FACTURACION, type VistaFacturacion } from "@/lib/shared/constants";
 import type { FacturacionEstadisticasDTO, FacturacionEstadisticasMontosDTO, TramoVencidaFacturacion } from "@/types/dto/facturacion";
 
 /*
  * Colores de los graficos (paleta categorica validada con el validador de dataviz en claro y oscuro):
  * serie 1 azul, serie 2 naranja. El resto de la interfaz usa los tokens del tema.
  */
-const ESTILO_VIZ = `
+export const ESTILO_VIZ = `
 .fact-viz {
   --viz-1: #2a78d6; --viz-2: #eb6834;
   --viz-text: #52514e; --viz-muted: #898781; --viz-grid: #e1e0d9; --viz-axis: #c3c2b7; --viz-surface: #fcfcfb;
@@ -53,7 +54,7 @@ interface FacturacionEstadisticasProps {
 }
 
 /** Tooltip con swatch de color y valores formateados. */
-function TooltipViz({
+export function TooltipViz({
   active,
   payload,
   label,
@@ -80,7 +81,7 @@ function TooltipViz({
 }
 
 /** Tarjeta de grafico con alternativa en tabla (accesibilidad y lectura exacta). */
-function GraficoCard({
+export function GraficoCard({
   titulo,
   descripcion,
   cabeceras,
@@ -148,7 +149,7 @@ function GraficoCard({
   );
 }
 
-const EJE = { fontSize: 11, fill: "var(--viz-text)" } as const;
+export const EJE = { fontSize: 11, fill: "var(--viz-text)" } as const;
 
 /** Montos en una sola linea, con tipografia de cifras tabulares y tamano que escala con el ancho de la tarjeta. */
 const VALOR_KPI = "whitespace-nowrap text-xl tabular-nums sm:text-2xl";
@@ -213,6 +214,32 @@ export function FacturacionEstadisticas({ vista, onVerBandeja }: FacturacionEsta
   const top = (datos?.topEmpresas ?? []).filter((t) => t.moneda === moneda);
   const semanas = datos?.solicitudesPorSemana ?? [];
   const tiposPago = datos?.tiposPago ?? [];
+  /* Avance en % (suma 100) de pagado / facturado sin pagar / por facturar. */
+  const repartir = (pagado: number, facturado: number, total: number) => {
+    const pPagado = numberUtils.porcentaje(pagado, total);
+    const pFacturado = numberUtils.porcentaje(facturado, total);
+    return { pPagado, pFacturado, pPorFacturar: total > 0 ? Math.max(0, Math.round((100 - pPagado - pFacturado) * 10) / 10) : 0 };
+  };
+  const planes = (datos?.avancePorPlan ?? [])
+    .filter((p) => p.moneda === moneda)
+    .map((p) => ({
+      ...p,
+      etiqueta: p.cuotasPlan === 1 ? "1 cuota" : `${p.cuotasPlan} cuotas`,
+      ...repartir(p.pagado, p.facturadoSinPagar, p.contratado),
+    }));
+  const numerosCuota = (datos?.avancePorNumeroCuota ?? [])
+    .filter((n) => n.moneda === moneda)
+    .map((n) => ({
+      ...n,
+      etiqueta: `Cuota ${n.numero}`,
+      ...repartir(n.pagadas, n.facturadasSinPagar, n.cuotas),
+    }));
+  const proximasTramos = TRAMOS_CUOTAS_PROXIMAS.map(({ tramo, etiqueta }) => {
+    const fila = datos?.proximasVencer.tramos.find((t) => t.tramo === tramo && t.moneda === moneda);
+    return { etiqueta, cuotas: fila?.cuotas ?? 0, monto: fila?.monto ?? 0 };
+  });
+  const proximasDetalle = (datos?.proximasVencer.detalle ?? []).filter((p) => p.moneda === moneda);
+  const formatoPorcentaje = (v: number) => `${v}%`;
   const porcentajeFacturado = montos ? numberUtils.porcentaje(montos.facturado, montos.contratado) : 0;
   const porcentajeCobrado = montos ? numberUtils.porcentaje(montos.cobrado, montos.contratado) : 0;
 
@@ -272,6 +299,108 @@ export function FacturacionEstadisticas({ vista, onVerBandeja }: FacturacionEsta
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
+            <GraficoCard
+              titulo={`Avance por plan de cuotas (${moneda})`}
+              descripcion="% del monto contratado de las solicitudes con 1, 2, 3... cuotas"
+              cabeceras={["Plan", "Solicitudes", "Contratado", "% pagado", "% facturado sin pagar", "% por facturar"]}
+              filas={planes.map((p) => [p.etiqueta, p.solicitudes, dinero(p.contratado), `${p.pPagado}%`, `${p.pFacturado}%`, `${p.pPorFacturar}%`])}
+              vacio={planes.length === 0}
+            >
+              <ResponsiveContainer width="100%" height={Math.max(180, planes.length * 44 + 70)}>
+                <BarChart data={planes} layout="vertical" margin={{ left: 8, right: 24 }} accessibilityLayer>
+                  <CartesianGrid horizontal={false} stroke="var(--viz-grid)" />
+                  <XAxis type="number" domain={[0, 100]} tickFormatter={formatoPorcentaje} tick={EJE} stroke="var(--viz-axis)" />
+                  <YAxis type="category" dataKey="etiqueta" width={70} tick={EJE} stroke="var(--viz-axis)" />
+                  <Tooltip content={<TooltipViz formato={formatoPorcentaje} />} cursor={{ fill: "var(--viz-grid)", opacity: 0.4 }} />
+                  <Legend wrapperStyle={{ fontSize: 11, color: "var(--viz-text)" }} />
+                  <Bar dataKey="pPagado" name="Pagado" stackId="p" fill="var(--viz-1)" stroke="var(--viz-surface)" strokeWidth={2} maxBarSize={28} label={{ position: "insideLeft", fontSize: 11, fill: "#fff", formatter: (v: unknown) => (Number(v) >= 8 ? `${Number(v)}%` : "") }} />
+                  <Bar dataKey="pFacturado" name="Facturado sin pagar" stackId="p" fill="var(--viz-1)" fillOpacity={0.45} stroke="var(--viz-surface)" strokeWidth={2} maxBarSize={28} />
+                  <Bar dataKey="pPorFacturar" name="Por facturar" stackId="p" fill="var(--viz-2)" stroke="var(--viz-surface)" strokeWidth={2} radius={[0, 4, 4, 0]} maxBarSize={28} />
+                </BarChart>
+              </ResponsiveContainer>
+            </GraficoCard>
+
+            <GraficoCard
+              titulo="Avance por número de cuota"
+              descripcion="% de cuotas pagadas: 1ra, 2da, 3ra... de todas las solicitudes"
+              cabeceras={["Cuota", "Cuotas", "Pagadas", "% pagadas", "% facturadas sin pagar", "% por facturar", "Monto pagado"]}
+              filas={numerosCuota.map((n) => [n.etiqueta, n.cuotas, n.pagadas, `${n.pPagado}%`, `${n.pFacturado}%`, `${n.pPorFacturar}%`, `${dinero(n.montoPagado)} de ${dinero(n.monto)}`])}
+              vacio={numerosCuota.length === 0}
+            >
+              <ResponsiveContainer width="100%" height={240}>
+                <BarChart data={numerosCuota} margin={{ left: 0, right: 8 }} accessibilityLayer>
+                  <CartesianGrid vertical={false} stroke="var(--viz-grid)" />
+                  <XAxis dataKey="etiqueta" tick={EJE} stroke="var(--viz-axis)" />
+                  <YAxis domain={[0, 100]} tickFormatter={formatoPorcentaje} tick={EJE} stroke="var(--viz-axis)" width={40} />
+                  <Tooltip content={<TooltipViz formato={formatoPorcentaje} />} cursor={{ fill: "var(--viz-grid)", opacity: 0.4 }} />
+                  <Legend wrapperStyle={{ fontSize: 11, color: "var(--viz-text)" }} />
+                  <Bar dataKey="pPagado" name="Pagadas" stackId="n" fill="var(--viz-1)" stroke="var(--viz-surface)" strokeWidth={2} maxBarSize={48} label={{ position: "insideTop", fontSize: 11, fill: "#fff", formatter: (v: unknown) => (Number(v) >= 8 ? `${Number(v)}%` : "") }} />
+                  <Bar dataKey="pFacturado" name="Facturadas sin pagar" stackId="n" fill="var(--viz-1)" fillOpacity={0.45} stroke="var(--viz-surface)" strokeWidth={2} maxBarSize={48} />
+                  <Bar dataKey="pPorFacturar" name="Por facturar" stackId="n" fill="var(--viz-2)" stroke="var(--viz-surface)" strokeWidth={2} radius={[4, 4, 0, 0]} maxBarSize={48} />
+                </BarChart>
+              </ResponsiveContainer>
+            </GraficoCard>
+
+            <GraficoCard
+              titulo={`Cuotas próximas a vencer sin pagar (${moneda})`}
+              descripcion="Vencen en los próximos 30 días (hora de Perú)"
+              cabeceras={["Vence", "Cuotas", "Monto"]}
+              filas={proximasTramos.map((t) => [t.etiqueta, t.cuotas, dinero(t.monto)])}
+              vacio={proximasTramos.every((t) => t.cuotas === 0)}
+            >
+              <ResponsiveContainer width="100%" height={240}>
+                <BarChart data={proximasTramos} margin={{ left: 0, right: 8, top: 16 }} accessibilityLayer>
+                  <CartesianGrid vertical={false} stroke="var(--viz-grid)" />
+                  <XAxis dataKey="etiqueta" tick={EJE} stroke="var(--viz-axis)" />
+                  <YAxis tickFormatter={(v: number) => numberUtils.compacto(v)} tick={EJE} stroke="var(--viz-axis)" width={48} />
+                  <Tooltip content={<TooltipViz formato={(v) => dinero(v)} />} cursor={{ fill: "var(--viz-grid)", opacity: 0.4 }} />
+                  <Bar dataKey="monto" name="Monto por vencer" fill="var(--viz-2)" radius={[4, 4, 0, 0]} maxBarSize={56} label={{ position: "top", fontSize: 11, fill: "var(--viz-text)", formatter: (v: unknown) => numberUtils.compacto(Number(v)) }} />
+                </BarChart>
+              </ResponsiveContainer>
+            </GraficoCard>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">
+                  Próximas a vencer: detalle
+                  <span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">
+                    {proximasDetalle.length > 0 ? `${proximasDetalle.length} cuota(s) sin pagar, de la más próxima a la más lejana` : "Sin cuotas por vencer en 30 días"}
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {proximasDetalle.length > 0 && (
+                  <div className="max-h-72 overflow-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="text-xs">Empresa</TableHead>
+                          <TableHead className="text-xs">RUC</TableHead>
+                          <TableHead className="text-xs">Cuota</TableHead>
+                          <TableHead className="text-right text-xs">Monto</TableHead>
+                          <TableHead className="text-xs">Vence</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {proximasDetalle.map((p) => (
+                          <TableRow key={`${p.facturacionId}-${p.numero}`}>
+                            <TableCell className="max-w-[180px] truncate text-xs" title={`${p.empresa} · Stand ${p.standCode}`}>{p.empresa}</TableCell>
+                            <TableCell className="text-xs tabular-nums">{p.ruc ?? "—"}</TableCell>
+                            <TableCell className="text-xs">{p.numero} de {p.totalCuotas}{p.facturada ? " · facturada" : ""}</TableCell>
+                            <TableCell className="text-right text-xs tabular-nums">{dinero(p.monto)}</TableCell>
+                            <TableCell className="whitespace-nowrap text-xs">
+                              {dateUtils.format(p.fechaVencimiento)}
+                              <span className="text-muted-foreground"> · {p.dias === 0 ? "hoy" : `en ${p.dias} d`}</span>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
             <GraficoCard
               titulo="Embudo de la solicitud de factura"
               descripcion={onVerBandeja ? "Clic en una barra para verla en la bandeja" : undefined}

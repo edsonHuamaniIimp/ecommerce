@@ -45,3 +45,9 @@ export interface MapaPabellonesReporteDTO {
   pabellones: PabellonMapaReporteDTO[];
   bloques: BloqueMapaReporteDTO[];
 }
+
+/** Response de `GET /api/reportes/pendientes-aprobacion`. */
+export type {
+  ReportePendientesAprobacion as PendientesAprobacionReporteDTO,
+  PendienteAprobacionFila as PendienteAprobacionFilaDTO,
+} from "@/domain/models/reportes";

@@ -1417,6 +1417,63 @@ paths:
                       properties:
                         tipo: { type: string }
                         solicitudes: { type: integer }
+                  avancePorPlan:
+                    type: array
+                    description: Avance de cobranza agrupado por cuantas cuotas tiene el plan de la solicitud (por moneda)
+                    items:
+                      type: object
+                      properties:
+                        cuotasPlan: { type: integer }
+                        moneda: { type: string }
+                        solicitudes: { type: integer }
+                        contratado: { type: number }
+                        pagado: { type: number }
+                        facturadoSinPagar: { type: number }
+                        porFacturar: { type: number }
+                  avancePorNumeroCuota:
+                    type: array
+                    description: Avance de la 1ra, 2da, 3ra... cuota de todas las solicitudes (por moneda)
+                    items:
+                      type: object
+                      properties:
+                        numero: { type: integer }
+                        moneda: { type: string }
+                        cuotas: { type: integer }
+                        pagadas: { type: integer }
+                        facturadasSinPagar: { type: integer }
+                        monto: { type: number }
+                        montoPagado: { type: number }
+                  proximasVencer:
+                    type: object
+                    description: Cuotas sin pagar que vencen en los proximos 30 dias (hora de Peru)
+                    properties:
+                      tramos:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            tramo: { type: string, enum: ["0-7", "8-15", "16-30"] }
+                            moneda: { type: string }
+                            cuotas: { type: integer }
+                            monto: { type: number }
+                      detalle:
+                        type: array
+                        description: Ordenadas por vencimiento (maximo 50)
+                        items:
+                          type: object
+                          properties:
+                            facturacionId: { type: string }
+                            solicitudId: { type: string }
+                            empresa: { type: string }
+                            ruc: { type: string, nullable: true }
+                            standCode: { type: string }
+                            numero: { type: integer }
+                            totalCuotas: { type: integer }
+                            monto: { type: number }
+                            moneda: { type: string }
+                            fechaVencimiento: { type: string, format: date }
+                            dias: { type: integer }
+                            facturada: { type: boolean }
                   pabellones:
                     type: object
                     description: Solo en la vista pabellones_internacionales
@@ -1433,6 +1490,34 @@ paths:
                         properties:
                           pendientes: { type: integer }
                           conError: { type: integer }
+        "400":
+          description: vista requerida o invalida, o desde/hasta con formato incorrecto
+        "401":
+          description: Sin sesion
+  /facturacion/exportar-pendientes:
+    get:
+      tags: [Facturacion]
+      summary: Excel "Pendientes de facturar" de una vista de Facturacion
+      description: >
+        Genera un .xlsx con las hojas Resumen por empresa (RUC, moneda, contratado, facturado, por facturar, cobrado,
+        % de avance, cuotas vencidas y proximo vencimiento), Detalle por cuota (etapa: por facturar, facturada sin pagar
+        o pagada; comprobante y fecha de emision), Proximas a vencer (sin pagar, proximos 30 dias), Sin orden de pago
+        (solicitudes activas con todas sus revisiones aprobadas y sin facturacion) e Info. Mismos filtros que las
+        estadisticas. Requiere sesion con permiso de facturacion.
+      parameters:
+        - name: vista
+          in: query
+          required: true
+          schema: { type: string, enum: [regular, pabellones_internacionales, auspicios] }
+        - { name: eventoId, in: query, schema: { type: string } }
+        - { name: desde, in: query, description: "AAAA-MM-DD inclusive", schema: { type: string, format: date } }
+        - { name: hasta, in: query, description: "AAAA-MM-DD inclusive", schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Archivo Excel (attachment pendientes-facturar-<vista>-<fecha>.xlsx)
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
         "400":
           description: vista requerida o invalida, o desde/hasta con formato incorrecto
         "401":
@@ -3035,6 +3120,96 @@ paths:
                         items:
                           type: object
                           additionalProperties: true
+        "401":
+          description: Sin sesion
+        "403":
+          description: Sin permiso para ver reportes
+  /reportes/pendientes-aprobacion:
+    get:
+      tags: [Reportes]
+      summary: Solicitudes activas sin orden de pago, por etapa de aprobacion
+      description: >
+        Clasifica cada solicitud activa del evento que aun no llega a Facturacion en una etapa (revision Asociado,
+        observada en revision, contrato por firmar, revision Legal, por enviar a SGC, en SGC, observada por SGC,
+        aprobada sin orden de pago o rechazada) con quien debe actuar (IIMP, cliente, SGC), monto en juego
+        (plan de cuotas con IGV o precio neto) y dias sin movimiento. Devuelve agregados por etapa, responsable y
+        antiguedad (0-7, 8-15, 16-30, 31+ dias). Requiere permiso de reportes.
+      parameters:
+        - { name: eventoId, in: query, required: true, schema: { type: string, format: uuid } }
+        - name: tipo
+          in: query
+          required: false
+          schema: { type: string, enum: [regular, reserva_empresa, reserva_empresa_auspicio] }
+      responses:
+        "200":
+          description: Reporte de pendientes de aprobacion
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  generadoEn: { type: string, format: date-time }
+                  totalPendientes: { type: integer }
+                  totalRechazadas: { type: integer }
+                  montos:
+                    type: array
+                    items: { type: object, properties: { moneda: { type: string }, monto: { type: number } } }
+                  etapas:
+                    type: array
+                    items: { type: object, additionalProperties: true }
+                  responsables:
+                    type: array
+                    items: { type: object, additionalProperties: true }
+                  antiguedad:
+                    type: array
+                    items: { type: object, properties: { tramo: { type: string, enum: ["0-7", "8-15", "16-30", "31+"] }, solicitudes: { type: integer } } }
+                  filas:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        solicitudId: { type: string }
+                        tipo: { type: string }
+                        empresa: { type: string, nullable: true }
+                        ruc: { type: string, nullable: true }
+                        pais: { type: string, nullable: true }
+                        standCodes: { type: string }
+                        moneda: { type: string }
+                        monto: { type: number }
+                        montoOrigen: { type: string, enum: [plan, precio] }
+                        etapa: { type: string }
+                        responsable: { type: string, nullable: true, enum: [iimp, cliente, sgc, iimp_cliente, null] }
+                        diasSinMovimiento: { type: integer }
+                        diasDesdeCreacion: { type: integer }
+                        creada: { type: string, format: date-time }
+                        actualizada: { type: string, format: date-time }
+                        observacion: { type: string, nullable: true }
+                        correo: { type: string, nullable: true }
+                        usuario: { type: string, nullable: true }
+        "400":
+          description: eventoId requerido o tipo invalido
+        "401":
+          description: Sin sesion
+        "403":
+          description: Sin permiso para ver reportes
+  /reportes/exportar-pendientes-aprobacion:
+    get:
+      tags: [Reportes]
+      summary: Excel de pendientes de aprobacion (detalle, resumen por etapa/responsable/antiguedad e info)
+      parameters:
+        - { name: eventoId, in: query, required: true, schema: { type: string, format: uuid } }
+        - name: tipo
+          in: query
+          required: false
+          schema: { type: string, enum: [regular, reserva_empresa, reserva_empresa_auspicio] }
+      responses:
+        "200":
+          description: Archivo Excel (attachment pendientes-aprobacion-<fecha>.xlsx)
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "400":
+          description: eventoId requerido o tipo invalido
         "401":
           description: Sin sesion
         "403":

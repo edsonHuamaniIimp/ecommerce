@@ -19,7 +19,8 @@ function siNo(valor: boolean): string {
   return valor ? "SI" : "NO";
 }
 
-function agregarHoja(
+/** Hoja con cabecera fija, estilo corporativo y autofiltro. */
+export function agregarHoja(
   workbook: ExcelJS.Workbook,
   nombre: string,
   columnas: Array<{ header: string; key: string; width?: number }>,

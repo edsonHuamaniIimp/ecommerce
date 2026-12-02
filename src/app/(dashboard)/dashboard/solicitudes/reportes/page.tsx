@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { PaginaDashboard } from "@/components/dashboard/pagina-dashboard";
 import { MapaMundialPaises } from "@/components/reportes/mapa-mundial-paises";
 import { MapaPabellonesReporte } from "@/components/reportes/mapa-pabellones-reporte";
+import { PendientesAprobacionReporte } from "@/components/reportes/pendientes-aprobacion-reporte";
 import { useSesion } from "@/hooks/use-sesion";
 import { useConfirm } from "@/hooks/use-confirm";
 import { internalApi } from "@/lib/client/api/services/internal-api";
@@ -302,9 +303,20 @@ export default function ReportesSolicitudesPage() {
         >
           Mapa de pabellones 2D
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={vista === REPORTES_VISTAS.PENDIENTES_APROBACION}
+          onClick={() => setVista(REPORTES_VISTAS.PENDIENTES_APROBACION)}
+          className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${vista === REPORTES_VISTAS.PENDIENTES_APROBACION ? "bg-background text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+        >
+          Pendientes de aprobación
+        </button>
       </div>
 
-      {vista === REPORTES_VISTAS.PAISES ? (
+      {vista === REPORTES_VISTAS.PENDIENTES_APROBACION ? (
+        <PendientesAprobacionReporte eventoId={session?.eventoId} />
+      ) : vista === REPORTES_VISTAS.PAISES ? (
         <>
       <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>

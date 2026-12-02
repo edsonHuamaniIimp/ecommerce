@@ -38,6 +38,7 @@ import { EmpresaPrismaRepository } from "@/infrastructure/persistence/empresa-re
 import { EmpresaApplicationService } from "@/application/empresas/empresa-service";
 import { ReportesSolicitudesPrismaRepository } from "@/infrastructure/persistence/reportes-solicitudes-repository";
 import { ReportesSolicitudesApplicationService } from "@/application/reportes/reportes-solicitudes-service";
+import { PendientesAprobacionApplicationService } from "@/application/reportes/pendientes-aprobacion";
 import { UsuarioPrismaRepository } from "@/infrastructure/persistence/usuario-repository";
 import { UsuariosApplicationService } from "@/application/usuarios/usuarios-service";
 import { facturacionRepo } from "@/infrastructure/persistence/facturacion-repository";
@@ -143,6 +144,7 @@ export const services = {
   planos: new PlanoApplicationService(planoRepo),
   empresas: new EmpresaApplicationService(empresaRepo, authRepo, roleRepo, personaClient, empresaClient, consultaDocumentoClient),
   reportesSolicitudes: new ReportesSolicitudesApplicationService(reportesSolicitudesRepo),
+  pendientesAprobacion: new PendientesAprobacionApplicationService(solicitudesRepo),
   facturacion: new FacturacionApplicationService(facturacionRepo, authRepo, solicitudesRepo, empresaRepo, reservaIimpClient),
   recordatoriosFacturacion: new RecordatoriosFacturacionApplicationService(facturacionRepo, reservaIimpClient, authRepo),
   solicitarFactura: solicitarFacturaApp,

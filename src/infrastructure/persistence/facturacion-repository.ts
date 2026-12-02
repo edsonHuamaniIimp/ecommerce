@@ -3,7 +3,7 @@ import 'server-only';
 
 import { prisma } from "@/lib/server/db";
 import { usuariosDeEmpresa } from "@/infrastructure/persistence/empresa-usuarios";
-import { ACCIONES_FACTURACION, AUTORES_SISTEMA, ESTADOS_FACTURACION, ESTADOS_CUOTA, ESTADOS_PAGO_EXTERNO, ESTADOS_PAGO_SOLICITUD, REQUERIMIENTOS_FACTURACION, VISTA_FACTURACION_TIPO } from "@/lib/shared/constants";
+import { ACCIONES_FACTURACION, AUTORES_SISTEMA, ESTADOS_FACTURACION, ESTADOS_CUOTA, ESTADOS_PAGO_EXTERNO, ESTADOS_PAGO_SOLICITUD, ESTADOS_REVISION, REQUERIMIENTOS_FACTURACION, VISTA_FACTURACION_TIPO } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
 import type { DivisionFacturaCuota } from "@/lib/shared/utils/division-factura-cuota";
 import type {
@@ -17,6 +17,7 @@ import type {
   DatosComprobanteFiscal,
   DivisionFacturaCuotaRow,
   RecordatorioCandidatoRow,
+  SolicitudSinOrdenPagoRow,
 } from "@/domain/ports/facturacion-repository";
 
 /** Forma cruda (Prisma) de una facturacion con cuotas + solicitud. */
@@ -124,6 +125,7 @@ function toRow(r: FacturacionRaw, empresasPorUsuario: ReadonlyMap<string, string
     tipoSolicitud: r.solicitud.tipo ?? null,
     comprobanteSolicitado: (r.solicitud.datosFacturacion as { tipoComprobante?: string | null } | null)?.tipoComprobante ?? null,
     tipoDocumentoFacturacion: (r.solicitud.datosFacturacion as { tipoDocumento?: string | null } | null)?.tipoDocumento ?? null,
+    rucFacturacion: (r.solicitud.datosFacturacion as { numeroDocumento?: string | null } | null)?.numeroDocumento?.trim() || null,
     createdAt: r.createdAt.toISOString(),
     cuotas: r.cuotas.map((c) => ({
       id: c.id, numero: c.numero, monto: Number(c.monto),
@@ -157,7 +159,64 @@ function identOr(ident: ClienteIdent): Record<string, unknown>[] {
   return or.length > 0 ? or : [{ id: "__sin_identidad__" }];
 }
 
+/** Filtro de solicitud por evento: stand unico, varios stands o auspicios (par tipo/codigo de KBServicios). */
+async function condicionEventoSolicitud(eventoId: string): Promise<Record<string, unknown>> {
+  const evento = await prisma.evento.findUnique({
+    where: { id: eventoId },
+    select: { tipoEvento: true, codigoEvento: true },
+  });
+  return {
+    OR: [
+      { gessStand: { eventoId } },
+      { stands: { some: { gessStand: { eventoId } } } },
+      ...(evento
+        ? [{ auspicios: { some: { tipoEvento: evento.tipoEvento, codigoEvento: evento.codigoEvento, flgActivo: true } } }]
+        : []),
+    ],
+  };
+}
+
 export class FacturacionPrismaRepository implements IFacturacionRepository {
+  async listarSinOrdenPago(params: Pick<FacturacionListParams, "eventoId" | "vista">): Promise<SolicitudSinOrdenPagoRow[]> {
+    const condiciones: Record<string, unknown>[] = [
+      { flgActivo: true },
+      { tipo: VISTA_FACTURACION_TIPO[params.vista] },
+      /* Sin orden de pago: ninguna facturacion activa. */
+      { facturaciones: { none: { flgActivo: true } } },
+      /* Aprobada: tiene revisiones y ninguna quedo distinta de aprobado. */
+      { revisiones: { some: {} } },
+      { revisiones: { none: { estado: { not: ESTADOS_REVISION.APROBADO } } } },
+    ];
+    if (params.eventoId) condiciones.push(await condicionEventoSolicitud(params.eventoId));
+    const rows = await prisma.solicitud.findMany({
+      where: { AND: condiciones } as never,
+      select: {
+        id: true,
+        email: true,
+        moneda: true,
+        createdAt: true,
+        datosFacturacion: true,
+        gessStand: { select: { standCode: true, empresa: true } },
+        stands: { select: { gessStand: { select: { standCode: true, empresa: true } } } },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map((r) => {
+      const snapshot = r.datosFacturacion as { razonSocial?: string | null; numeroDocumento?: string | null } | null;
+      const codigos = r.gessStand ? [r.gessStand.standCode] : r.stands.map((s) => s.gessStand.standCode);
+      const empresaStand = r.gessStand?.empresa ?? r.stands.map((s) => s.gessStand.empresa).find(Boolean) ?? null;
+      return {
+        solicitudId: r.id,
+        empresa: snapshot?.razonSocial?.trim() || empresaStand?.trim() || null,
+        ruc: snapshot?.numeroDocumento?.trim() || null,
+        standCode: codigos.join(", ") || "—",
+        correo: r.email,
+        moneda: r.moneda,
+        createdAt: r.createdAt.toISOString(),
+      };
+    });
+  }
+
   async listar(params: FacturacionListParams): Promise<FacturacionListResult> {
     const where: Record<string, unknown> = { flgActivo: true };
     if (params.estado) where.estado = params.estado;
@@ -181,22 +240,7 @@ export class FacturacionPrismaRepository implements IFacturacionRepository {
     }
 
     const condicionesSolicitud: Record<string, unknown>[] = [];
-    if (params.eventoId) {
-      /* Los auspicios no cuelgan de un stand: su evento es el par (tipo, codigo) de KBServicios. */
-      const evento = await prisma.evento.findUnique({
-        where: { id: params.eventoId },
-        select: { tipoEvento: true, codigoEvento: true },
-      });
-      condicionesSolicitud.push({
-        OR: [
-          { gessStand: { eventoId: params.eventoId } },
-          { stands: { some: { gessStand: { eventoId: params.eventoId } } } },
-          ...(evento
-            ? [{ auspicios: { some: { tipoEvento: evento.tipoEvento, codigoEvento: evento.codigoEvento, flgActivo: true } } }]
-            : []),
-        ],
-      });
-    }
+    if (params.eventoId) condicionesSolicitud.push(await condicionEventoSolicitud(params.eventoId));
     /* Sin solicitud de factura: la reserva aun no se registro en el IIMP. */
     if (params.requerimiento === REQUERIMIENTOS_FACTURACION.SIN_SOLICITUD) {
       condicionesSolicitud.push({ iimpContrato: null });

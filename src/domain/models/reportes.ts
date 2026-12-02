@@ -1,3 +1,5 @@
+import type { EtapaAprobacionSolicitud, ResponsableEtapa, TramoDiasSinMovimiento } from "@/lib/shared/constants";
+
 export interface ResumenPaisSolicitudes {
   pais: string | null;
   empresas: number;
@@ -108,3 +110,48 @@ export interface ReporteStandRegistro {
 }
 
 export type ReporteSolicitudesPreReservas = ReporteStandRegistro[];
+
+/** Una solicitud que aun no llega a Facturacion, con su etapa y quien debe actuar. */
+export interface PendienteAprobacionFila {
+  solicitudId: string;
+  /** Etiqueta del tipo de solicitud (alquiler regular, reserva administrativa...). */
+  tipo: string;
+  empresa: string | null;
+  ruc: string | null;
+  pais: string | null;
+  standCodes: string;
+  moneda: string;
+  monto: number;
+  /** `plan` = suma del plan de cuotas (con IGV); `precio` = precio neto convertido (sin IGV). */
+  montoOrigen: "plan" | "precio";
+  etapa: EtapaAprobacionSolicitud;
+  /** null en las rechazadas (no cuentan como pendientes). */
+  responsable: ResponsableEtapa | null;
+  diasSinMovimiento: number;
+  diasDesdeCreacion: number;
+  creada: string;
+  actualizada: string;
+  /** Ultima observacion (revisor o SGC) o motivo de rechazo. */
+  observacion: string | null;
+  correo: string | null;
+  usuario: string | null;
+}
+
+export interface MontoMoneda {
+  moneda: string;
+  monto: number;
+}
+
+/** Reporte "Pendientes de aprobacion": solicitudes activas que aun no tienen orden de pago. */
+export interface ReportePendientesAprobacion {
+  generadoEn: string;
+  /** Pendientes (sin rechazadas). */
+  totalPendientes: number;
+  totalRechazadas: number;
+  montos: MontoMoneda[];
+  etapas: Array<{ etapa: EtapaAprobacionSolicitud; solicitudes: number; montos: MontoMoneda[] }>;
+  responsables: Array<{ responsable: ResponsableEtapa; solicitudes: number; montos: MontoMoneda[] }>;
+  antiguedad: Array<{ tramo: TramoDiasSinMovimiento; solicitudes: number }>;
+  /** Pendientes primero (por etapa del flujo y mas dias sin movimiento), luego rechazadas. */
+  filas: PendienteAprobacionFila[];
+}

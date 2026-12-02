@@ -55,6 +55,8 @@ export interface SolicitudDTO {
   empresa: string | null;
   /** Pais ISO alpha-2 de la empresa vinculada. */
   pais?: string | null;
+  /** RUC/documento del cliente (facturacion de la solicitud o empresa vinculada). */
+  ruc?: string | null;
   email: string | null;
   userId: string | null;
   /** Tipo de solicitud (`reserva_empresa`); null para el flujo regular. */

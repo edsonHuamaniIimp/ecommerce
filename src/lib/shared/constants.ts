@@ -713,9 +713,91 @@ export const REPORTES_TIPOS_REGISTRO_LABELS: Record<ReporteTipoRegistro, string>
 export const REPORTES_VISTAS = {
   PAISES: "paises",
   PABELLONES: "pabellones",
+  PENDIENTES_APROBACION: "pendientes_aprobacion",
 } as const;
 
 export type ReporteVista = (typeof REPORTES_VISTAS)[keyof typeof REPORTES_VISTAS];
+
+/**
+ * Etapa de una solicitud ANTES de llegar a Facturacion (la orden de pago se genera al aprobar el SGC).
+ * Orden del flujo: revision Asociado -> firma del contrato -> revision Legal -> envio y aprobacion SGC.
+ */
+export const ETAPAS_APROBACION_SOLICITUD = {
+  REVISION_ASOCIADO: "revision_asociado",
+  OBSERVADA_REVISION: "observada_revision",
+  CONTRATO_POR_FIRMAR: "contrato_por_firmar",
+  REVISION_LEGAL: "revision_legal",
+  POR_ENVIAR_SGC: "por_enviar_sgc",
+  EN_SGC: "en_sgc",
+  OBSERVADA_SGC: "observada_sgc",
+  /** Aprobada (local o SGC) pero sin orden de pago generada. */
+  APROBADA_SIN_ORDEN: "aprobada_sin_orden",
+  RECHAZADA: "rechazada",
+} as const;
+export type EtapaAprobacionSolicitud = (typeof ETAPAS_APROBACION_SOLICITUD)[keyof typeof ETAPAS_APROBACION_SOLICITUD];
+
+export const ETAPAS_APROBACION_SOLICITUD_LABELS: Record<EtapaAprobacionSolicitud, string> = {
+  [ETAPAS_APROBACION_SOLICITUD.REVISION_ASOCIADO]: "Revisión Asociado pendiente",
+  [ETAPAS_APROBACION_SOLICITUD.OBSERVADA_REVISION]: "Observada en revisión (documentos)",
+  [ETAPAS_APROBACION_SOLICITUD.CONTRATO_POR_FIRMAR]: "Contrato por firmar",
+  [ETAPAS_APROBACION_SOLICITUD.REVISION_LEGAL]: "Revisión Legal pendiente",
+  [ETAPAS_APROBACION_SOLICITUD.POR_ENVIAR_SGC]: "Por enviar a SGC",
+  [ETAPAS_APROBACION_SOLICITUD.EN_SGC]: "En SGC, en aprobación",
+  [ETAPAS_APROBACION_SOLICITUD.OBSERVADA_SGC]: "Observada por SGC",
+  [ETAPAS_APROBACION_SOLICITUD.APROBADA_SIN_ORDEN]: "Aprobada sin orden de pago",
+  [ETAPAS_APROBACION_SOLICITUD.RECHAZADA]: "Rechazada",
+};
+
+/** Etapas en el orden del flujo (graficos y orden del Excel). */
+export const ETAPAS_APROBACION_ORDEN: readonly EtapaAprobacionSolicitud[] = [
+  ETAPAS_APROBACION_SOLICITUD.REVISION_ASOCIADO,
+  ETAPAS_APROBACION_SOLICITUD.OBSERVADA_REVISION,
+  ETAPAS_APROBACION_SOLICITUD.CONTRATO_POR_FIRMAR,
+  ETAPAS_APROBACION_SOLICITUD.REVISION_LEGAL,
+  ETAPAS_APROBACION_SOLICITUD.POR_ENVIAR_SGC,
+  ETAPAS_APROBACION_SOLICITUD.EN_SGC,
+  ETAPAS_APROBACION_SOLICITUD.OBSERVADA_SGC,
+  ETAPAS_APROBACION_SOLICITUD.APROBADA_SIN_ORDEN,
+  ETAPAS_APROBACION_SOLICITUD.RECHAZADA,
+];
+
+/** Quien debe actuar para que la solicitud avance. */
+export const RESPONSABLES_ETAPA = {
+  IIMP: "iimp",
+  CLIENTE: "cliente",
+  SGC: "sgc",
+  IIMP_CLIENTE: "iimp_cliente",
+} as const;
+export type ResponsableEtapa = (typeof RESPONSABLES_ETAPA)[keyof typeof RESPONSABLES_ETAPA];
+
+export const RESPONSABLES_ETAPA_LABELS: Record<ResponsableEtapa, string> = {
+  [RESPONSABLES_ETAPA.IIMP]: "IIMP",
+  [RESPONSABLES_ETAPA.CLIENTE]: "Cliente",
+  [RESPONSABLES_ETAPA.SGC]: "SGC",
+  [RESPONSABLES_ETAPA.IIMP_CLIENTE]: "IIMP / Cliente",
+};
+
+/** Responsable de cada etapa pendiente (la rechazada no tiene: no cuenta como pendiente). */
+export const RESPONSABLE_POR_ETAPA: Record<EtapaAprobacionSolicitud, ResponsableEtapa | null> = {
+  [ETAPAS_APROBACION_SOLICITUD.REVISION_ASOCIADO]: RESPONSABLES_ETAPA.IIMP,
+  [ETAPAS_APROBACION_SOLICITUD.OBSERVADA_REVISION]: RESPONSABLES_ETAPA.CLIENTE,
+  [ETAPAS_APROBACION_SOLICITUD.CONTRATO_POR_FIRMAR]: RESPONSABLES_ETAPA.CLIENTE,
+  [ETAPAS_APROBACION_SOLICITUD.REVISION_LEGAL]: RESPONSABLES_ETAPA.IIMP,
+  [ETAPAS_APROBACION_SOLICITUD.POR_ENVIAR_SGC]: RESPONSABLES_ETAPA.IIMP,
+  [ETAPAS_APROBACION_SOLICITUD.EN_SGC]: RESPONSABLES_ETAPA.SGC,
+  [ETAPAS_APROBACION_SOLICITUD.OBSERVADA_SGC]: RESPONSABLES_ETAPA.IIMP_CLIENTE,
+  [ETAPAS_APROBACION_SOLICITUD.APROBADA_SIN_ORDEN]: RESPONSABLES_ETAPA.IIMP,
+  [ETAPAS_APROBACION_SOLICITUD.RECHAZADA]: null,
+};
+
+/** Tramos de dias sin movimiento de una solicitud pendiente de aprobacion (`hasta` inclusive; null = sin tope). */
+export const TRAMOS_DIAS_SIN_MOVIMIENTO = [
+  { tramo: "0-7", hasta: 7, etiqueta: "0 a 7 días" },
+  { tramo: "8-15", hasta: 15, etiqueta: "8 a 15 días" },
+  { tramo: "16-30", hasta: 30, etiqueta: "16 a 30 días" },
+  { tramo: "31+", hasta: null, etiqueta: "Más de 30 días" },
+] as const;
+export type TramoDiasSinMovimiento = (typeof TRAMOS_DIAS_SIN_MOVIMIENTO)[number]["tramo"];
 
 /* ================================================================
    Flujo de revisión (Solicitudes de alquiler)
@@ -832,6 +914,33 @@ export const ESTADO_CUOTA_LABELS: Record<string, string> = {
   [ESTADOS_CUOTA.PAGADO]: "Pagado",
   [ESTADOS_CUOTA.VENCIDO]: "Vencido",
 };
+
+/** Etapa de cobranza de una cuota (estadisticas y reporte de pendientes de Facturacion). */
+export const ETAPAS_COBRANZA_CUOTA = {
+  /** Sin factura/boleta vigente y sin pago. */
+  POR_FACTURAR: "por_facturar",
+  /** Con factura/boleta vigente, aun sin pagar. */
+  FACTURADA_SIN_PAGAR: "facturada_sin_pagar",
+  PAGADA: "pagada",
+} as const;
+export type EtapaCobranzaCuota = (typeof ETAPAS_COBRANZA_CUOTA)[keyof typeof ETAPAS_COBRANZA_CUOTA];
+
+export const ETAPAS_COBRANZA_CUOTA_LABELS: Record<EtapaCobranzaCuota, string> = {
+  [ETAPAS_COBRANZA_CUOTA.POR_FACTURAR]: "Por facturar",
+  [ETAPAS_COBRANZA_CUOTA.FACTURADA_SIN_PAGAR]: "Facturada, sin pagar",
+  [ETAPAS_COBRANZA_CUOTA.PAGADA]: "Pagada",
+};
+
+/** Ventana (dias desde hoy, hora de Peru) de las cuotas proximas a vencer sin pagar. */
+export const DIAS_CUOTAS_PROXIMAS_VENCER = 30;
+
+/** Tramos de las cuotas proximas a vencer: hasta `hasta` dias desde hoy (inclusive). */
+export const TRAMOS_CUOTAS_PROXIMAS = [
+  { tramo: "0-7", hasta: 7, etiqueta: "En 7 días" },
+  { tramo: "8-15", hasta: 15, etiqueta: "8 a 15 días" },
+  { tramo: "16-30", hasta: DIAS_CUOTAS_PROXIMAS_VENCER, etiqueta: "16 a 30 días" },
+] as const;
+export type TramoCuotaProxima = (typeof TRAMOS_CUOTAS_PROXIMAS)[number]["tramo"];
 
 export const REVISION_STEPS = {
   ASOCIADO: 0,
