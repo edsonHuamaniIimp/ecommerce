@@ -17,6 +17,7 @@ import { anexosBloqueantesFaltantes } from "@/lib/shared/utils/solicitud-documen
 import { etapaSeguimientoSolicitud } from "@/lib/shared/utils/etapa-solicitud";
 import { codigoSolicitud } from "@/lib/shared/utils/codigo-solicitud";
 import { formatearPrecioSolicitud } from "@/lib/shared/utils/moneda";
+import { resumenTiposStand } from "@/lib/shared/utils/tipo-stand";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
 import { solicitudesService } from "@/lib/client/api/services/solicitudes-service";
 import type { SolicitudesListFiltros } from "@/lib/client/api/services/solicitudes-service";
@@ -124,7 +125,7 @@ function filaExportacion(row: SolicitudRow): Array<string | number> {
     row.pais ? nombrePais(row.pais) : "",
     row.nombreUsuario ?? "",
     row.email ?? "",
-    row.tipoStand ?? "",
+    resumenTiposStand(row) ?? "",
     formatearPrecioSolicitud(row.precio, row.moneda, row.tipoCambio),
     ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS[etapa],
     RESPONSABLE_SEGUIMIENTO_LABELS[etapa],
@@ -1169,7 +1170,7 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div><span className="text-muted-foreground">Stand:</span> <span className="font-mono font-medium">{detailRow.standCode}</span>{detailRow.standCodes?.length > 1 && <span className="text-[10px] text-muted-foreground ml-1">({detailRow.standCodes.length} stands: {detailRow.standCodes.join(", ")})</span>}</div>
                   <div><span className="text-muted-foreground">Bloque:</span> <span className="font-mono">{detailRow.bloqueId ?? "—"}</span></div>
-                  <div><span className="text-muted-foreground">Tipo:</span> <span>{detailRow.tipoStand ?? "—"}</span></div>
+                  <div><span className="text-muted-foreground">Tipo:</span> <span>{resumenTiposStand(detailRow) ?? "—"}</span></div>
                   <div><span className="text-muted-foreground">Precio:</span> <span>{formatearPrecioSolicitud(detailRow.precio, detailRow.moneda, detailRow.tipoCambio)}</span></div>
                   <div className="col-span-2"><span className="text-muted-foreground">Empresa:</span> <span>{detailRow.empresa ?? "—"}</span></div>
                   <div className="col-span-2"><span className="text-muted-foreground">Estado:</span>{" "}

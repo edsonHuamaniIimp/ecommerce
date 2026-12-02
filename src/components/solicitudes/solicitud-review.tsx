@@ -43,6 +43,7 @@ import { SgcExpedientePanel } from "@/components/sgc/sgc-expediente-panel";
 import { SgcDocumentoUpload } from "@/components/sgc/sgc-documento-upload";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { stringUtils } from "@/lib/shared/utils/string";
+import { resumenTiposStand } from "@/lib/shared/utils/tipo-stand";
 import { puedeGenerarOrdenPago, sgcAprobado, sgcEnRevisionLegal } from "@/lib/shared/utils/sgc-estado";
 
 type SolicitudRow = SolicitudDTO;
@@ -545,10 +546,10 @@ export function SolicitudReview({
                 <span>{row.bloqueId}</span>
               </span>
             )}
-            {row.tipoStand && (
+            {resumenTiposStand(row) && (
               <span className="flex items-center gap-2">
                 <span className="text-muted-foreground/50">·</span>
-                <span>{row.tipoStand}</span>
+                <span>{resumenTiposStand(row)}</span>
               </span>
             )}
             {row.empresa && (

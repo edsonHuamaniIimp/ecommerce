@@ -30,6 +30,7 @@ import { RecortePlano, type RecortePlanoHandle } from "@/components/plano/recort
 import { RESULTADOS_APROBACION, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_SOLICITUD, ESTADOS_REEVALUACION, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, MAESTRA_TABLAS, BADGE_STYLES, SGC_LIFECYCLE_STATUSES, SGC_OBSERVACION_ESTADOS, NIUBIZ_HABILITADO, TIPOS_DOCUMENTO_SOLICITUD, VISTAS_BANDEJA, PERMISSIONS } from "@/lib/shared/constants";
 import { areasRevisionLocal, legalDelegadaAlSgc } from "@/lib/shared/utils/revision-areas";
 import { formatearPrecioSolicitud } from "@/lib/shared/utils/moneda";
+import { resumenTiposStand } from "@/lib/shared/utils/tipo-stand";
 import { anexosBloqueantesFaltantes, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, devolucionSgcSinDetalle, enVentanaContratoReserva, enVentanaLegalSgc, enVentanaDocumentosSgc, enVentanaSubsanacionSgc, esperandoContratoCorregidoSgc, esObservacionSgcAnexo, esObservacionSgcContrato, estadoCorreccionSgc, observacionContratoSgcPendiente, observacionesSgcSubsanadas, requiereDocsReevaluacion, sgcObservacionesAbiertas, textoArchivosPendientesSgc, textoObservacionSgc, tieneObservacionSgcAnexos, tieneObservacionSgcContrato } from "@/lib/shared/utils/solicitud-documentos";
 import { casosManualSolicitud } from "@/lib/shared/utils/manual-casos";
 import { ManualCasosBoton } from "@/components/manual/manual-casos-dialog";
@@ -585,7 +586,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                         <span className="font-mono text-sm font-bold text-primary">
                           {row.standCodes?.length > 1 ? `${row.standCodes.length} stands` : row.standCode}
                         </span>
-                        <span className="text-xs text-muted-foreground">{row.tipoStand ?? "-"}</span>
+                        <span className="text-xs text-muted-foreground">{resumenTiposStand(row) ?? "-"}</span>
                         <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                           <CalendarDays className="h-3.5 w-3.5" />
                           {dateUtils.formatDateTime(row.createdAt)}
@@ -618,7 +619,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                         <Dato label="Documentos" valor={`${(row.docsAdjuntosCount ?? 0) + ((row.documentos as string[])?.length ?? 0)}`} />
                         <Dato label="Coordenadas (X,Y)" valor={row.pabellon} />
                         <Dato label="Ubicación" valor={row.ubicacion} />
-                        <Dato label="Tipo" valor={row.tipoStand} />
+                        <Dato label="Tipo" valor={resumenTiposStand(row)} />
                       </div>
 
                       {Array.isArray(row.imagenes) && row.imagenes.length > 0 && (
@@ -883,7 +884,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                             <span className="ml-1 font-normal text-muted-foreground">({row.standCodes.join(", ")})</span>
                           )}
                         </TableCell>
-                        <TableCell className="hidden max-w-[140px] truncate text-xs lg:table-cell">{row.tipoStand ?? "-"}</TableCell>
+                        <TableCell className="hidden max-w-[140px] truncate text-xs lg:table-cell">{resumenTiposStand(row) ?? "-"}</TableCell>
                         <TableCell className="hidden max-w-[160px] truncate text-xs lg:table-cell">{row.empresa ?? "-"}</TableCell>
                         <TableCell className="hidden whitespace-nowrap text-xs lg:table-cell">{formatearPrecioSolicitud(row.precio, row.moneda, row.tipoCambio)}</TableCell>
                         <TableCell className="hidden lg:table-cell"><FlujoRevision row={row} /></TableCell>
@@ -1113,7 +1114,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                   </div>
                   <div className="rounded-lg bg-muted/40 p-2.5">
                     <span className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Tipo</span>
-                    <span className="mt-0.5 block truncate text-xs font-medium text-foreground">{detailRow.tipoStand ?? "-"}</span>
+                    <span className="mt-0.5 block truncate text-xs font-medium text-foreground">{resumenTiposStand(detailRow) ?? "-"}</span>
                   </div>
                   <div className="rounded-lg bg-muted/40 p-2.5">
                     <span className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Empresa</span>

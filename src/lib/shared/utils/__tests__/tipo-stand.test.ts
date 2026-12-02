@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaComercialStand, claveTipoStand, labelTipoStand, normalizarTipoStand } from "../tipo-stand";
+import { areaComercialStand, resumenTiposStand, claveTipoStand, labelTipoStand, normalizarTipoStand } from "../tipo-stand";
 
 describe("normalizarTipoStand", () => {
   it("repara los caracteres CP437 que llegan del API externo", () => {
@@ -60,5 +60,26 @@ describe("areaComercialStand", () => {
   it("devuelve null si ninguna fuente trae el area", () => {
     expect(areaComercialStand({ rawData: { area: "" }, tipoStand: "Preferencial" })).toBeNull();
     expect(areaComercialStand({})).toBeNull();
+  });
+});
+
+describe("resumenTiposStand", () => {
+  it("con tipos mezclados cuenta cada tipo en el orden de los stands", () => {
+    expect(resumenTiposStand({
+      tipoStand: "ESQUINERO 16MT2",
+      standsDetalle: [{ tipoStand: "ESQUINERO 16MT2" }, { tipoStand: "ESTÁNDAR 6MT2" }, { tipoStand: "ESTÁNDAR 6MT2" }],
+    })).toBe("1 ESQUINERO 16MT2 · 2 ESTÁNDAR 6MT2");
+  });
+
+  it("con un solo tipo devuelve ese tipo sin conteo", () => {
+    expect(resumenTiposStand({
+      tipoStand: "ESTÁNDAR 50MT2",
+      standsDetalle: [{ tipoStand: "ESTÁNDAR 50MT2" }, { tipoStand: "ESTÁNDAR 50MT2" }],
+    })).toBe("ESTÁNDAR 50MT2");
+  });
+
+  it("sin detalle de stands usa el tipo de la solicitud", () => {
+    expect(resumenTiposStand({ tipoStand: "Preferencial" })).toBe("Preferencial");
+    expect(resumenTiposStand({ tipoStand: null, standsDetalle: [] })).toBeNull();
   });
 });

@@ -30,6 +30,26 @@ export function labelTipoStand(tipo: string | null | undefined): string | null {
 }
 
 /**
+ * Tipo(s) de stand de una solicitud para mostrar en bandejas y detalles.
+ * Con un solo tipo devuelve ese tipo; con tipos mezclados cuenta cada uno en el
+ * orden en que aparecen ("1 ESQUINERO 16MT2 · 2 ESTÁNDAR 6MT2"). El `tipoStand`
+ * de la solicitud (tipo del primer stand) queda como respaldo.
+ */
+export function resumenTiposStand(solicitud: {
+  tipoStand?: string | null;
+  standsDetalle?: Array<{ tipoStand?: string | null }> | null;
+}): string | null {
+  const conteo = new Map<string, number>();
+  for (const stand of solicitud.standsDetalle ?? []) {
+    const tipo = normalizarTipoStand(stand.tipoStand);
+    if (tipo) conteo.set(tipo, (conteo.get(tipo) ?? 0) + 1);
+  }
+  if (conteo.size === 0) return normalizarTipoStand(solicitud.tipoStand);
+  if (conteo.size === 1) return [...conteo.keys()][0] ?? null;
+  return [...conteo.entries()].map(([tipo, cantidad]) => `${cantidad} ${tipo}`).join(" · ");
+}
+
+/**
  * Area comercial del stand en m2 (fuente de verdad del metraje del contrato):
  *  1. `rawData.area` del API comercial del IIMP ("16.00").
  *  2. El area del nombre del tipo comercial ("ESQUINERO 16MT2" -> 16).
