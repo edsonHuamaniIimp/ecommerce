@@ -37,7 +37,7 @@ import { construirSvgRecorte } from "@/lib/shared/utils/recorte-plano";
 import { ANCHO_SALIDA_OPERADOR, renderizarMacroConSecciones } from "@/lib/server/macro-plano";
 import { numberUtils } from "@/lib/shared/utils/number";
 import { nombrePais } from "@/lib/shared/utils/pais";
-import { labelTipoStand } from "@/lib/shared/utils/tipo-stand";
+import { areaComercialStand, labelTipoStand } from "@/lib/shared/utils/tipo-stand";
 import { codigoComercialStand } from "@/lib/shared/utils/stand-codigo";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { puedeClienteSubirDocumentos } from "@/lib/shared/utils/solicitud-documentos";
@@ -360,6 +360,7 @@ export class ContratoApplicationService {
           /* Tipo de CADA stand (en una reserva multiple pueden ser distintos); el
              `detalle.tipoStand` de la solicitud es el del primer stand. */
           tipoStand: s.tipoStand ?? detalle.tipoStand,
+          area: s.area ?? null,
           pabellon: detalle.pabellon ?? null,
         }))
       : (detalle.bloqueId ? [detalle.bloqueId] : [...(detalle.standCodes ?? [])]).map((bloqueId) => ({
@@ -651,7 +652,13 @@ export class ContratoApplicationService {
       throw new DomainError("Algun stand seleccionado ya no esta disponible.", API_ERROR_CODES.CONFLICT, 409);
     }
     const { modulos, gruposPabellon } = await this.construirModulos(
-      stands.map((s) => ({ bloqueId: s.bloqueId ?? s.standCode, codigoComercial: s.standCode, tipoStand: s.tipoStand, pabellon: null })),
+      stands.map((s) => ({
+        bloqueId: s.bloqueId ?? s.standCode,
+        codigoComercial: s.standCode,
+        tipoStand: s.tipoStand,
+        area: areaComercialStand(s),
+        pabellon: null,
+      })),
     );
     const moneda: MonedaContrato = input.moneda ?? MONEDAS_CONTRATO.USD;
     let tipoCambio = 1;
@@ -895,7 +902,7 @@ export class ContratoApplicationService {
 
   /** Modulos del Anexo 1 + grupos por pabellon (items del plano para el recorte). */
   private async construirModulos(
-    refs: Array<{ bloqueId: string; codigoComercial?: string | null; tipoStand: string | null; pabellon: string | null }>,
+    refs: Array<{ bloqueId: string; codigoComercial?: string | null; tipoStand: string | null; area?: number | null; pabellon: string | null }>,
   ): Promise<{
     modulos: Array<{ modulo: string; zona: string; tipo: string; metraje: string; frente: string; fondo: string }>;
     gruposPabellon: Map<string, { nombre: string; planoId: string; objetivos: string[]; items: PlanoItem[]; etiquetas: Record<string, string>; codigos: Record<string, string> }>;
@@ -915,6 +922,7 @@ export class ContratoApplicationService {
         }
         const plano = planosPorCodigo.get(codigo) ?? null;
         const tipo = plano?.tipos.find((t) => t.codigo === ubicacion.bloque.tipoCodigo);
+        /* Frente y fondo: medidas del bloque en el plano 3D. */
         if (tipo) {
           frente = String(tipo.w);
           fondo = String(tipo.d);
@@ -934,6 +942,8 @@ export class ContratoApplicationService {
           gruposPabellon.set(codigo, grupo);
         }
       }
+      /* Metraje: manda el area comercial (API del IIMP); el calculo del 3D solo es respaldo. */
+      if (ref.area && ref.area > 0) metraje = String(Math.round(ref.area * 100) / 100);
       modulos.push({
         modulo: codigoComercialStand(ref.codigoComercial ?? ref.bloqueId),
         zona: ubicacion?.plano.nombre ?? ref.pabellon ?? "",

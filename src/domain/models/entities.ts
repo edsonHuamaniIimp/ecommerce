@@ -259,6 +259,8 @@ export interface SolicitudRow {
     /** Precio comercial unitario en USD. */
     precio?: number;
     tipoStand?: string | null;
+    /** Area comercial en m2 (API del IIMP): es el metraje del Anexo 1 del contrato. */
+    area?: number | null;
   }>;
   /** Identificador del stand en el API externo (para integraciones M2M). */
   standApiId?: string | null;

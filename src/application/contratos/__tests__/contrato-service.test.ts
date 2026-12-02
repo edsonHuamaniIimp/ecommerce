@@ -738,8 +738,8 @@ describe("ContratoApplicationService.generar (RF-11)", () => {
   });
 
   it("Anexo 1: cada modulo lleva el tipo de SU stand, no el del primer stand (tipos mezclados)", async () => {
-    const stand = (standCode: string, tipoStand: string, precio: number) => ({
-      standCode, bloqueId: `BLOQUE-${standCode}`, planoId: null, planoCodigo: null, planoNombre: null, precio, tipoStand,
+    const stand = (standCode: string, tipoStand: string, precio: number, area: number) => ({
+      standCode, bloqueId: `BLOQUE-${standCode}`, planoId: null, planoCodigo: null, planoNombre: null, precio, tipoStand, area,
     });
     const { svc, storage } = build({
       detalle: {
@@ -749,9 +749,9 @@ describe("ContratoApplicationService.generar (RF-11)", () => {
         precio: 29880,
         standCodes: ["26", "27", "25"],
         standsDetalle: [
-          stand("26", "ESQUINERO 16MT2", 15000),
-          stand("27", "ESTÁNDAR 6MT2", 7440),
-          stand("25", "ESTÁNDAR 6MT2", 7440),
+          stand("26", "ESQUINERO 16MT2", 15000, 16),
+          stand("27", "ESTÁNDAR 6MT2", 7440, 6),
+          stand("25", "ESTÁNDAR 6MT2", 7440, 6),
         ],
       },
     });
@@ -766,7 +766,31 @@ describe("ContratoApplicationService.generar (RF-11)", () => {
     const texto = textoDocx(vi.mocked(storage.upload).mock.calls[0]?.[0] as Buffer);
     expect(texto.match(/ESQUINERO 16MT2/g) ?? []).toHaveLength(1);
     expect(texto.match(/ESTÁNDAR 6MT2/g) ?? []).toHaveLength(2);
+    /* Metraje = area comercial; frente y fondo = bloque del plano 3D (mock 3 x 3). */
+    expect(texto).toContain("ESQUINERO 16MT21633");
+    expect(texto).toContain("ESTÁNDAR 6MT2633");
     expect(texto).toContain("35,258.40"); // 29,880 + IGV 18%
+  });
+
+  it("Anexo 1: sin area comercial el metraje cae al calculo del plano 3D (frente x fondo)", async () => {
+    const { svc, storage } = build({
+      detalle: {
+        standsDetalle: [{
+          standCode: "EXT-DER-03", bloqueId: "EXT-DER-03", planoId: null, planoCodigo: null, planoNombre: null,
+          precio: 2000, tipoStand: "Preferencial", area: null,
+        }],
+      },
+    });
+
+    await svc.generar({
+      solicitudId: "11111111-1111-4111-8111-111111111111",
+      cuotas: cuotasFijas(1),
+      userSub: "user-1",
+      userPermissions: [],
+    });
+
+    const texto = textoDocx(vi.mocked(storage.upload).mock.calls[0]?.[0] as Buffer);
+    expect(texto).toContain("Preferencial933"); // 3 x 3 del bloque del mock
   });
 
   it("permite al admin editar el descuento individual por stand y persiste el snapshot", async () => {

@@ -11,6 +11,7 @@ import { observadaPorArea } from "@/lib/shared/utils/revision-areas";
 import { estadoSolicitudConSgc } from "@/lib/shared/utils/estado-solicitud";
 import { isSgcEnabled } from "@/lib/server/sgc-config";
 import { resolverPrecioStand } from "@/lib/shared/utils/precio-stand";
+import { areaComercialStand } from "@/lib/shared/utils/tipo-stand";
 import { sumarMontos } from "@/lib/shared/utils/importes";
 import { validarPlanFacturacion } from "@/lib/shared/utils/cuotas";
 import { convertirNeto, simboloMoneda } from "@/lib/shared/utils/moneda";
@@ -119,6 +120,7 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
     planoNombre: string | null;
     precio?: number;
     tipoStand?: string | null;
+    area?: number | null;
   }> = [];
   let tipoStand: string | null = null;
   let medidas: string | null = null;
@@ -151,6 +153,7 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
         planoNombre: null,
         precio: resolverPrecioStand(stand),
         tipoStand: stand.tipoStand,
+        area: areaComercialStand(stand),
       }];
       standApiId = stand.standApiId;
       empresaMontajistaId = stand.montajistaId;
@@ -181,6 +184,7 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
       planoNombre: null,
       precio: resolverPrecioStand(s.gessStand),
       tipoStand: s.gessStand.tipoStand,
+      area: areaComercialStand(s.gessStand),
     }));
     /* Plano (pabellon) de cada bloque, para agrupar ubicaciones por pabellon. */
     const bloquesReserva = standsDetalle.map((s) => s.bloqueId).filter((v): v is string => Boolean(v));

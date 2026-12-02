@@ -29,6 +29,21 @@ export function labelTipoStand(tipo: string | null | undefined): string | null {
   return TIPOS_STAND_CATALOGO.find((t) => t.key === clave)?.label ?? clave;
 }
 
+/**
+ * Area comercial del stand en m2 (fuente de verdad del metraje del contrato):
+ *  1. `rawData.area` del API comercial del IIMP ("16.00").
+ *  2. El area del nombre del tipo comercial ("ESQUINERO 16MT2" -> 16).
+ * null si ninguna fuente la trae (el contrato cae al calculo del plano 3D).
+ */
+export function areaComercialStand(stand: { rawData?: unknown; tipoStand?: string | null }): number | null {
+  const raw = stand.rawData && typeof stand.rawData === "object" ? (stand.rawData as Record<string, unknown>) : null;
+  const desdeApi = Number.parseFloat(String(raw?.area ?? "").replace(",", "."));
+  if (Number.isFinite(desdeApi) && desdeApi > 0) return desdeApi;
+  const match = /(\d+(?:[.,]\d+)?)\s*MT2/i.exec(String(stand.tipoStand ?? ""));
+  const desdeTipo = Number.parseFloat(match?.[1]?.replace(",", ".") ?? "");
+  return Number.isFinite(desdeTipo) && desdeTipo > 0 ? desdeTipo : null;
+}
+
 /** Area declarada en el tipo de stand ("ESQUINERO 16MT2" -> "16 m2"); null si no se puede inferir. */
 export function areaDesdeTipoStand(tipo: string | null | undefined): string | null {
   const match = /(\d+(?:[.,]\d+)?)\s*MT2/i.exec(String(tipo ?? ""));

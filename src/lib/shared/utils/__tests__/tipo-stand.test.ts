@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claveTipoStand, labelTipoStand, normalizarTipoStand } from "../tipo-stand";
+import { areaComercialStand, claveTipoStand, labelTipoStand, normalizarTipoStand } from "../tipo-stand";
 
 describe("normalizarTipoStand", () => {
   it("repara los caracteres CP437 que llegan del API externo", () => {
@@ -43,5 +43,22 @@ describe("labelTipoStand", () => {
 
   it("devuelve la clave si no esta en el catalogo", () => {
     expect(labelTipoStand("PREMIUM")).toBe("PREMIUM");
+  });
+});
+
+describe("areaComercialStand", () => {
+  it("usa el area del API comercial (rawData.area)", () => {
+    expect(areaComercialStand({ rawData: { area: "16.00" }, tipoStand: "ESQUINERO 16MT2" })).toBe(16);
+    expect(areaComercialStand({ rawData: { area: "6.00" }, tipoStand: "ESQUINERO 16MT2" })).toBe(6);
+  });
+
+  it("sin area en el API, la toma del nombre del tipo comercial", () => {
+    expect(areaComercialStand({ rawData: {}, tipoStand: "ESQUINERO 16MT2" })).toBe(16);
+    expect(areaComercialStand({ rawData: null, tipoStand: "ESTÁNDAR 6MT2" })).toBe(6);
+  });
+
+  it("devuelve null si ninguna fuente trae el area", () => {
+    expect(areaComercialStand({ rawData: { area: "" }, tipoStand: "Preferencial" })).toBeNull();
+    expect(areaComercialStand({})).toBeNull();
   });
 });
