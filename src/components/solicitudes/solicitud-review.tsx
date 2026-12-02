@@ -24,8 +24,11 @@ import {
   MAESTRA_TABLAS,
   ANEXOS_REQUERIDOS,
   ORIGENES_DOCUMENTO,
+  SOLICITUDES_DD_APTITUD,
+  SOLICITUDES_DD_MENSAJES,
   type ResultadoAprobacion,
 } from "@/lib/shared/constants";
+import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { useMaestraLabels } from "@/hooks/use-maestra-labels";
 import { areasRevisionLocal, legalDelegadaAlSgc } from "@/lib/shared/utils/revision-areas";
 import { anexosBloqueantesFaltantes, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, contratoFirmadoSubidoPorAsociado, esObservacionSgcContrato, hayContratoAdminNuevoParaFirmar, hayFirmadoPosteriorAlContratoCorregido, modoSubsanacionEfectivo, sgcObservacionesAbiertas } from "@/lib/shared/utils/solicitud-documentos";
@@ -137,14 +140,13 @@ export function SolicitudReview({
     return () => { activo = false; };
   }, [row.id]);
 
-  const ddBloqueado = !ddCargando && (!ddEstado || !ddEstado.aptoParaContratar);
-  const ddPendienteDeclaracion = ddEstado?.requiereDeclaracionVigencia === true;
+  /* Misma regla APTO / NO APTO que la bandeja; sin evaluacion queda NO APTO. */
+  const ddBloqueado = !ddCargando && ddUtils.aptitudSolicitud(ddEstado) !== SOLICITUDES_DD_APTITUD.APTO;
   const isAdmin = userPermissions.includes(PERMISSIONS.ADMIN_FULL);
   const esReservaEmpresa = esSolicitudAdministrativa(row.tipo);
   const firmaSubidaAsociado = esReservaEmpresa && contratoFirmadoSubidoPorAsociado(row);
   /* La reserva administrativa no pasa por Debida Diligencia: el admin ya valido la empresa. */
   const ddAccionesBloqueadas = !esReservaEmpresa && (ddCargando || (ddBloqueado && !isAdmin));
-  const ddMensaje = ddEstado?.mensaje ?? (ddCargando ? null : "No se pudo verificar la Debida Diligencia de la empresa. La revisión permanece bloqueada.");
 
   const contratoPendienteFirma = esReservaEmpresa && contratoClientePendienteFirma(row);
   const contratoFirmadoVigente = row.docsAdjuntos.some(
@@ -583,12 +585,8 @@ export function SolicitudReview({
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>
-              <span className="block text-xs font-semibold">
-                {ddPendienteDeclaracion
-                  ? "DD APTA pendiente de declaración de vigencia"
-                  : "Revisión bloqueada por Debida Diligencia"}
-              </span>
-              <span className="mt-1 block text-xs leading-relaxed">{ddMensaje}</span>
+              <span className="block text-xs font-semibold">{SOLICITUDES_DD_MENSAJES.TITULO_NO_APTA}</span>
+              <span className="mt-1 block text-xs leading-relaxed">{SOLICITUDES_DD_MENSAJES.NO_APTA}</span>
               {isAdmin && (
                 <span className="mt-1 block text-[11px] font-semibold">
                   Bypass de administrador habilitado: puedes revisar y decidir igualmente.

@@ -29,6 +29,7 @@
   DD_VIGENCIA_MESES,
   DD_VINCULO_LABELS,
   DD_VINCULOS,
+  SOLICITUDES_DD_APTITUD,
   type DdDocumentoTipo,
   type DdEstado,
   type DdEstadoEvaluacion,
@@ -36,6 +37,7 @@
   type DdReputacionResultado,
   type DdReputacionTipo,
   type DdResultado,
+  type SolicitudDdAptitud,
 } from "@/lib/shared/constants";
 import {
   esEmpresaVinculada,
@@ -729,6 +731,16 @@ export const ddUtils = {
   pasoInicialFormulario(params: { enSubsanacion: boolean; pasosConObservacion: readonly number[] }): number {
     if (!params.enSubsanacion) return DD_PASO.CONSENTIMIENTOS;
     return params.pasosConObservacion[0] ?? DD_PASO.DOCUMENTOS;
+  },
+
+  /**
+   * Aptitud que ve la bandeja de solicitudes: APTO solo si la empresa puede contratar
+   * (misma regla que desbloquea la revision). Sin evaluacion (error o sin DD) = NO APTO.
+   */
+  aptitudSolicitud(ddEstado: { aptoParaContratar?: boolean } | null | undefined): SolicitudDdAptitud {
+    return ddEstado?.aptoParaContratar === true
+      ? SOLICITUDES_DD_APTITUD.APTO
+      : SOLICITUDES_DD_APTITUD.NO_APTO;
   },
 };
 

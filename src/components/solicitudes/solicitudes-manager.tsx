@@ -11,7 +11,7 @@ import { Pagination } from "@/components/shared/pagination";
 import { StatsCard } from "@/components/dashboard/stats-card";
 import { authService } from "@/lib/client/api/services/auth-service";
 import { maestraService } from "@/lib/client/api/services/maestra-service";
-import { MAESTRA_TABLAS, ESTADOS_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_PAGO_SOLICITUD_LABELS, RESULTADOS_APROBACION, REVISION_AREAS, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD_MAESTRA_ID, ESTADOS_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, RESULTADOS_APROBACION_LABELS, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_SGC_LABELS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_CONTRATO_LABELS, BANDEJAS_SOLICITUD, SOLICITUDES_ORDEN, SOLICITUDES_ORDEN_LABELS, SOLICITUDES_EXPORT_MAX_FILAS, SOLICITUDES_FILTRO_DD, BADGE_STYLES, PERMISSIONS, SGC_LIFECYCLE_STATUSES, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS, RESPONSABLE_SEGUIMIENTO_LABELS } from "@/lib/shared/constants";
+import { MAESTRA_TABLAS, ESTADOS_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_PAGO_SOLICITUD_LABELS, RESULTADOS_APROBACION, REVISION_AREAS, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD_MAESTRA_ID, ESTADOS_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, RESULTADOS_APROBACION_LABELS, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_SGC_LABELS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_CONTRATO_LABELS, BANDEJAS_SOLICITUD, SOLICITUDES_ORDEN, SOLICITUDES_ORDEN_LABELS, SOLICITUDES_EXPORT_MAX_FILAS, SOLICITUDES_FILTRO_DD, SOLICITUDES_DD_APTITUD, SOLICITUDES_DD_APTITUD_LABELS, SOLICITUDES_DD_MENSAJES, BADGE_STYLES, PERMISSIONS, SGC_LIFECYCLE_STATUSES, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS, RESPONSABLE_SEGUIMIENTO_LABELS } from "@/lib/shared/constants";
 import { areasRevisionLocal, legalDelegadaAlSgc, origenesObservacion } from "@/lib/shared/utils/revision-areas";
 import { anexosBloqueantesFaltantes } from "@/lib/shared/utils/solicitud-documentos";
 import { etapaSeguimientoSolicitud } from "@/lib/shared/utils/etapa-solicitud";
@@ -24,7 +24,7 @@ import type { SolicitudesListFiltros } from "@/lib/client/api/services/solicitud
 import type { SolicitudesFiltroTipo } from "@/lib/shared/constants";
 import type { SolicitudDTO } from "@/types/dto/solicitudes/solicitudes-response.dto";
 import { TableSkeleton } from "@/components/shared/table-skeleton";
-import { DdEstadoBadge } from "@/components/debida-diligencia/dd-estado-badge";
+import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { DdPaisBandera } from "@/components/debida-diligencia/dd-pais-bandera";
 import { PaisSelect } from "@/components/shared/pais-select";
 import { nombrePais } from "@/lib/shared/utils/pais";
@@ -61,8 +61,8 @@ function puedeEditarPlan(row: SolicitudRow) {
     !row.docsAdjuntos?.some((doc) => doc.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO);
 }
 function tieneReevaluacionPendiente(row: SolicitudRow) { return row.reevaluaciones?.some((r) => r.estado === ESTADOS_REEVALUACION.PENDIENTE) ?? false; }
-function ddPendienteValidacion(row: SolicitudRow) { return row.ddEstado?.requiereDeclaracionVigencia === true; }
-function ddApta(row: SolicitudRow) { return row.ddEstado?.aptoParaContratar === true; }
+/** La bandeja solo muestra APTO / NO APTO: misma regla que desbloquea la revision. */
+function ddApta(row: SolicitudRow) { return ddUtils.aptitudSolicitud(row.ddEstado) === SOLICITUDES_DD_APTITUD.APTO; }
 
 /** Areas que dejaron la solicitud en observado (local o SGC). */
 function areasObservadas(row: SolicitudRow): string[] {
@@ -208,7 +208,7 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
   const [exporting, setExporting] = useState<"csv" | "xlsx" | null>(null);
   const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 0 });
   const [resumen, setResumen] = useState({ pendientes: 0, enRevision: 0, observadasAsociado: 0, observadasLegal: 0, aprobadas: 0 });
-  const [ddResumen, setDdResumen] = useState({ aptas: 0, noAptas: 0, pendientesValidacion: 0 });
+  const [ddResumen, setDdResumen] = useState({ aptas: 0, noAptas: 0 });
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailRow, setDetailRow] = useState<SolicitudRow | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -329,19 +329,16 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
       let totalPages = 1;
       let aptas = 0;
       let noAptas = 0;
-      let pendientesValidacion = 0;
       do {
         const data = await solicitudesService.listar(eventoId, page, 500, undefined, undefined, { tipo });
         for (const row of data.data ?? []) {
-          const pendienteDeclaracion = ddPendienteValidacion(row);
-          if (ddApta(row) && !pendienteDeclaracion) aptas += 1;
+          if (ddApta(row)) aptas += 1;
           else noAptas += 1;
-          if (pendienteDeclaracion) pendientesValidacion += 1;
         }
         totalPages = data.totalPages;
         page += 1;
       } while (page <= totalPages);
-      setDdResumen({ aptas, noAptas, pendientesValidacion });
+      setDdResumen({ aptas, noAptas });
     } catch {
       /* El resumen DD es informativo; no bloquea la bandeja. */
     }
@@ -644,7 +641,7 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
         <StatsCard title="Observadas por Legal" value={resumen.observadasLegal} icon={<AlertTriangle className="h-4 w-4" />} chip={{ texto: "SGC / Legal", variante: "gold" }} onClick={() => alternarObservadoPor("legal")} active={filters.observadoPor === "legal"} />
         <StatsCard title="Aprobadas" value={resumen.aprobadas} icon={<CheckCircle2 className="h-4 w-4" />} chip={{ texto: "Listas para continuar", variante: "primary" }} onClick={() => alternarEstado(ESTADOS_SOLICITUD.APROBADO)} active={filters.estado === ESTADOS_SOLICITUD.APROBADO} />
         <StatsCard title="DD APTAS" value={ddResumen.aptas} icon={<CheckCircle2 className="h-4 w-4" />} chip={{ texto: "Aptas para contratar", variante: "primary" }} onClick={() => alternarDd(SOLICITUDES_FILTRO_DD.APTAS)} active={filters.dd === SOLICITUDES_FILTRO_DD.APTAS} />
-        <StatsCard title="DD NO APTAS" value={ddResumen.noAptas} icon={<XCircle className="h-4 w-4" />} chip={{ texto: ddResumen.pendientesValidacion > 0 ? `${ddResumen.pendientesValidacion} por declaracion` : "No aptas o pendientes", variante: "gold" }} onClick={() => alternarDd(SOLICITUDES_FILTRO_DD.NO_APTAS)} active={filters.dd === SOLICITUDES_FILTRO_DD.NO_APTAS} />
+        <StatsCard title="DD NO APTAS" value={ddResumen.noAptas} icon={<XCircle className="h-4 w-4" />} chip={{ texto: SOLICITUDES_DD_MENSAJES.CHIP_NO_APTAS, variante: "gold" }} onClick={() => alternarDd(SOLICITUDES_FILTRO_DD.NO_APTAS)} active={filters.dd === SOLICITUDES_FILTRO_DD.NO_APTAS} />
       </div>
 
       <Card className="overflow-hidden">
@@ -925,15 +922,21 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
                           </TableCell>
                           <TableCell className="hidden w-[126px] max-w-[126px] align-top md:table-cell">
                             <div className="space-y-1">
-                              {ddPendienteValidacion(row) ? (
-                                <Badge className={`pointer-events-none text-[9px] ${BADGE_STYLES.WARNING}`}>
-                                  <span>Declaración de vigencia pendiente</span>
+                              {ddApta(row) ? (
+                                <Badge className={`pointer-events-none gap-1 text-[10px] ${BADGE_STYLES.SUCCESS}`}>
+                                  <CheckCircle2 className="h-2.5 w-2.5" />
+                                  <span>{SOLICITUDES_DD_APTITUD_LABELS[SOLICITUDES_DD_APTITUD.APTO]}</span>
                                 </Badge>
                               ) : (
-                                <DdEstadoBadge
-                                  estado={row.ddEstado?.estado ?? null}
-                                  declaracionVigenciaEstado={row.ddEstado?.declaracionVigenciaEstado ?? null}
-                                />
+                                <>
+                                  <Badge className={`pointer-events-none gap-1 text-[10px] ${BADGE_STYLES.DESTRUCTIVE}`}>
+                                    <XCircle className="h-2.5 w-2.5" />
+                                    <span>{SOLICITUDES_DD_APTITUD_LABELS[SOLICITUDES_DD_APTITUD.NO_APTO]}</span>
+                                  </Badge>
+                                  <span className="block text-[10px] leading-snug text-muted-foreground">
+                                    {SOLICITUDES_DD_MENSAJES.CONTACTAR_DD}
+                                  </span>
+                                </>
                               )}
                             </div>
                           </TableCell>

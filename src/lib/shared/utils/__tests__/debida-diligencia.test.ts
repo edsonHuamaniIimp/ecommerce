@@ -15,6 +15,7 @@ import {
   DD_REPUTACION_TIPOS,
   DD_RESULTADOS,
   DD_VINCULOS,
+  SOLICITUDES_DD_APTITUD,
 } from "@/lib/shared/constants";
 import { DD_VIGENCIAS, ddUtils } from "@/lib/shared/utils/debida-diligencia";
 
@@ -675,5 +676,21 @@ describe("observaciones del cliente: todos los tipos de SIG y Legal", () => {
       docs,
     );
     expect(abiertas).toHaveLength(0);
+  });
+});
+
+describe("ddUtils.aptitudSolicitud - bandeja de solicitudes", () => {
+  it("APTO solo cuando la empresa puede contratar", () => {
+    expect(ddUtils.aptitudSolicitud({ aptoParaContratar: true })).toBe(SOLICITUDES_DD_APTITUD.APTO);
+  });
+
+  it("NO APTO si no puede contratar (en proceso, vencida, sin declaracion, rechazada)", () => {
+    expect(ddUtils.aptitudSolicitud({ aptoParaContratar: false })).toBe(SOLICITUDES_DD_APTITUD.NO_APTO);
+  });
+
+  it("NO APTO sin evaluacion (sin DD o error al consultar)", () => {
+    expect(ddUtils.aptitudSolicitud(null)).toBe(SOLICITUDES_DD_APTITUD.NO_APTO);
+    expect(ddUtils.aptitudSolicitud(undefined)).toBe(SOLICITUDES_DD_APTITUD.NO_APTO);
+    expect(ddUtils.aptitudSolicitud({})).toBe(SOLICITUDES_DD_APTITUD.NO_APTO);
   });
 });

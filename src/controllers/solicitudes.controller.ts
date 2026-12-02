@@ -8,10 +8,11 @@ import type { SolicitudRow } from "@/domain/models/entities";
 import type { SolicitudDdEstadoDTO } from "@/types/dto/solicitudes/solicitud-dd-estado.dto";
 import { getSession } from "@/lib/server/auth";
 import { solicitudesListarSchema, solicitudesPaisesSchema, solicitudesDetalleSchema, solicitudesCambiarMonedaSchema, solicitudesRevisarSchema, solicitudesNotificarSchema, solicitudesReenviarObservacionSchema, solicitudesHabilitarContratoSchema, uploadDocumentoSchema, solicitudesRecortePlanoSchema } from "@/validators/solicitudes.validator";
-import { REVISION_AREA_LABELS, REVISION_AREA_PERMISSIONS, RESULTADOS_APROBACION, ESTADOS_REEVALUACION, ESTADOS_REVISION, PERMISSIONS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_DD, VER_COMO } from "@/lib/shared/constants";
+import { REVISION_AREA_LABELS, REVISION_AREA_PERMISSIONS, RESULTADOS_APROBACION, ESTADOS_REEVALUACION, ESTADOS_REVISION, PERMISSIONS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_DD_APTITUD, SOLICITUDES_DD_MENSAJES, SOLICITUDES_FILTRO_DD, VER_COMO } from "@/lib/shared/constants";
 import { areasRevisionLocal } from "@/lib/shared/utils/revision-areas";
 import { tieneObservacionSgcContrato } from "@/lib/shared/utils/solicitud-documentos";
 import { mapDdEvaluacionSolicitudToDTO } from "@/lib/shared/mappers/debida-diligencia";
+import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { isSgcEnabled } from "@/lib/server/sgc-config";
 import { sgcAprobado } from "@/lib/shared/utils/sgc-estado";
 import { requestMetadata } from "@/lib/server/request-metadata";
@@ -221,11 +222,10 @@ export const solicitudesController = {
       } while (currentPage <= totalPages);
 
       const evaluated = await evaluarDdSolicitudes(allRows, parsed.eventoId);
-      const filtered = evaluated.filter((row) =>
-        parsed.dd === SOLICITUDES_FILTRO_DD.APTAS
-          ? row.ddEstado?.aptoParaContratar === true
-          : row.ddEstado?.aptoParaContratar !== true,
-      );
+      const filtered = evaluated.filter((row) => {
+        const apta = ddUtils.aptitudSolicitud(row.ddEstado) === SOLICITUDES_DD_APTITUD.APTO;
+        return parsed.dd === SOLICITUDES_FILTRO_DD.APTAS ? apta : !apta;
+      });
       const start = (parsed.page - 1) * parsed.per_page;
       const data = filtered.slice(start, start + parsed.per_page);
       const response = success({
@@ -376,11 +376,7 @@ export const solicitudesController = {
     const ddBypassAdmin = !evaluacionDd.aptoParaContratar && session.permissions.includes(PERMISSIONS.ADMIN_FULL);
     const esReservaEmpresa = esSolicitudAdministrativa(solicitud.tipo);
     if (!esReservaEmpresa && !evaluacionDd.aptoParaContratar && !ddBypassAdmin) {
-      return error(
-        API_ERROR_CODES.CONFLICT,
-        evaluacionDd.mensaje ?? "La empresa no cuenta con una Debida Diligencia APTA y vigente",
-        409,
-      );
+      return error(API_ERROR_CODES.CONFLICT, SOLICITUDES_DD_MENSAJES.NO_APTA, 409);
     }
 
     const revision = await services.solicitudes.revisar({ ...body, reviewerEmail: session.email });

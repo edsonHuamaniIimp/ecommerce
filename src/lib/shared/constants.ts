@@ -1096,6 +1096,34 @@ export const SOLICITUDES_FILTRO_DD = {
   NO_APTAS: "no_aptas",
 } as const;
 
+/**
+ * Aptitud DD que ve la bandeja de solicitudes: solo APTO / NO APTO, sin terminos del proceso DD.
+ * APTO = la empresa puede contratar (misma regla que desbloquea la revision).
+ */
+export const SOLICITUDES_DD_APTITUD = {
+  APTO: "apto",
+  NO_APTO: "no_apto",
+} as const;
+
+export type SolicitudDdAptitud = (typeof SOLICITUDES_DD_APTITUD)[keyof typeof SOLICITUDES_DD_APTITUD];
+
+export const SOLICITUDES_DD_APTITUD_LABELS: Record<SolicitudDdAptitud, string> = {
+  [SOLICITUDES_DD_APTITUD.APTO]: "APTO",
+  [SOLICITUDES_DD_APTITUD.NO_APTO]: "NO APTO",
+};
+
+/** Textos de aptitud DD en la bandeja y la revision de solicitudes. */
+export const SOLICITUDES_DD_MENSAJES = {
+  /** Ayuda bajo el NO APTO de la bandeja. */
+  CONTACTAR_DD: "Comunícate con el encargado de Debida Diligencia.",
+  /** Titulo del aviso de la revision. */
+  TITULO_NO_APTA: "Empresa NO APTA",
+  /** Aviso de la revision y error del servidor al intentar revisar sin DD APTA. */
+  NO_APTA: "La empresa no está APTA para contratar. Comunícate con el encargado de Debida Diligencia.",
+  /** Chip de la tarjeta DD NO APTAS. */
+  CHIP_NO_APTAS: "No aptas para contratar",
+} as const;
+
 /** Filtro por origen de la solicitud en la bandeja administrativa. */
 export const SOLICITUDES_FILTRO_TIPO = {
   REGULAR: "regular",
