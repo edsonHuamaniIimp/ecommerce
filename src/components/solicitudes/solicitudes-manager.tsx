@@ -1,6 +1,7 @@
 "use client";
 
 import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
+import { numeroSolicitudIImp } from "@/lib/shared/utils/numero-solicitud";
 import Image from "next/image";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -1175,6 +1176,7 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
                   <div><span className="text-muted-foreground">Bloque:</span> <span className="font-mono">{detailRow.bloqueId ?? "—"}</span></div>
                   <div><span className="text-muted-foreground">Tipo:</span> <span>{resumenTiposStand(detailRow) ?? "—"}</span></div>
                   <div><span className="text-muted-foreground">Precio:</span> <span>{formatearPrecioSolicitud(detailRow.precio, detailRow.moneda, detailRow.tipoCambio)}</span></div>
+                  <div className="col-span-2"><span className="text-muted-foreground">Código de solicitud:</span> <span className="select-all font-mono font-medium">{numeroSolicitudIImp(detailRow.id)}</span></div>
                   <div className="col-span-2"><span className="text-muted-foreground">Empresa:</span> <span>{detailRow.empresa ?? "—"}</span></div>
                   <div className="col-span-2"><span className="text-muted-foreground">Estado:</span>{" "}
                     <Badge className={`text-[10px] ${

@@ -1,6 +1,7 @@
 "use client";
 
 import { esSolicitudAdministrativa, esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
+import { numeroSolicitudIImp } from "@/lib/shared/utils/numero-solicitud";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, Badge, Button, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@nrivera-iimp/ui-kit-iimp";
 import { CreditCard, CheckCircle2, Clock, Download, ExternalLink, Eye, Info, Loader2, Check, Plus, Search, Pencil, Trash2, X, Upload, FileText, Archive, Receipt, XCircle, Bell } from "lucide-react";
@@ -939,6 +940,11 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
             {detailRow && (
               <p className="mt-0.5 truncate text-xs text-muted-foreground">
                 {detailRow.empresaFacturacion ?? "Sin empresa"} · {detailRow.correoSolicitante ?? "sin correo"}
+              </p>
+            )}
+            {detailRow && (
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Código de solicitud: <span className="select-all font-mono text-foreground">{numeroSolicitudIImp(detailRow.solicitudId)}</span>
               </p>
             )}
           </div>
