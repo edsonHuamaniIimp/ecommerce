@@ -803,7 +803,7 @@ export type EtapaSeguimientoSolicitud = (typeof ETAPAS_SEGUIMIENTO_SOLICITUD)[ke
 
 /** Etiquetas en lenguaje simple para el usuario (sin codigos internos ni del SGC). */
 export const ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS: Record<EtapaSeguimientoSolicitud, string> = {
-  [ETAPAS_SEGUIMIENTO_SOLICITUD.REVISION_ASOCIADO]: "En revisión del asociado",
+  [ETAPAS_SEGUIMIENTO_SOLICITUD.REVISION_ASOCIADO]: "En revisión por el área de asociado",
   [ETAPAS_SEGUIMIENTO_SOLICITUD.OBSERVADA_REVISION]: "Observada: el cliente debe corregir documentos",
   [ETAPAS_SEGUIMIENTO_SOLICITUD.CONTRATO_POR_FIRMAR]: "Contrato por firmar",
   [ETAPAS_SEGUIMIENTO_SOLICITUD.REVISION_LEGAL]: "En revisión legal",

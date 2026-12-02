@@ -128,7 +128,7 @@ paths:
           in: query
           description: >-
             Solo en `GET /api/gess/listar`. Con `true` cada stand trae `solicitudCodigos`
-            (códigos cortos de sus solicitudes vigentes). Se ignora si la sesión no tiene
+            (códigos cortos de sus solicitudes vigentes) y `solicitudEtapas` (etapa de seguimiento de cada una). Se ignora si la sesión no tiene
             `admin:full`, `stands:manage`, `stands:pre_reservar` ni `solicitudes:view`.
           schema: { type: boolean }
       responses:
@@ -4664,6 +4664,12 @@ components:
           type: array
           items: { type: string, example: "E731B1A3" }
           description: "Códigos cortos (8 caracteres del id) de las solicitudes vigentes del stand; solo con conSolicitudes=true y staff."
+        solicitudEtapas:
+          type: array
+          items:
+            type: string
+            enum: [revision_asociado, observada_revision, contrato_por_firmar, revision_legal, por_enviar_sgc, en_sgc, observada_sgc, aprobada_sin_orden, rechazada, en_facturacion, pagada]
+          description: "Etapa de seguimiento de cada solicitud vigente, mismo orden que solicitudCodigos; solo con conSolicitudes=true y staff."
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     GessSyncResult:

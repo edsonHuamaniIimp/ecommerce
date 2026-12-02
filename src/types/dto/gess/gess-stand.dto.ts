@@ -38,6 +38,8 @@ export interface GessStandDTO {
   preReservaAt?: string | null;
   /** Codigos cortos de las solicitudes vigentes del stand (solo staff, con `conSolicitudes=true`). */
   solicitudCodigos?: string[];
+  /** Etapa de seguimiento (ETAPAS_SEGUIMIENTO_SOLICITUD) de cada solicitud, mismo orden que `solicitudCodigos`. */
+  solicitudEtapas?: string[];
   createdAt: string;
   updatedAt: string;
 }

@@ -1,4 +1,4 @@
-import type { Rol, TipoDescuento, TipoDescuentoGlobal } from "@/lib/shared/constants";
+import type { EtapaSeguimientoSolicitud, Rol, TipoDescuento, TipoDescuentoGlobal } from "@/lib/shared/constants";
 import type { SolicitudAuspicioEntity } from "./solicitud-auspicio";
 
 /** Observacion del SGC sobre un documento (campo OPCIONAL de la integracion; puede no venir). */
@@ -135,6 +135,8 @@ export interface GessStandEntity {
   preReservaAt?: Date | null;
   /** Codigos cortos de las solicitudes vigentes del stand (solo si se piden: Exportar de pre-reservas). */
   solicitudCodigos?: string[];
+  /** Etapa de seguimiento de cada solicitud vigente del stand (mismo orden que `solicitudCodigos`). */
+  solicitudEtapas?: EtapaSeguimientoSolicitud[];
 }
 
 export interface RoleEntity {

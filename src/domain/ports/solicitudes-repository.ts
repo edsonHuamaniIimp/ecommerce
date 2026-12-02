@@ -58,6 +58,8 @@ export interface ISolicitudesRepository {
   /** Conteo por pais para ordenar el filtro sin alterar la paginacion de la bandeja. */
   paisesConteo?(params: { eventoId: string; incluirInactivas?: boolean; tipo?: SolicitudesFiltroTipo }): Promise<PaisConteo[]>;
   detalle(solicitudId: string): Promise<SolicitudRow | null>;
+  /** Filas completas (como la bandeja) de varias solicitudes, en el orden de `ids`; omite las que no existen. */
+  listarPorIds(ids: string[]): Promise<SolicitudRow[]>;
   crearOActualizarRevision(data: {
     solicitudId: string;
     area: string;

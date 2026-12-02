@@ -4,12 +4,15 @@ import type { IPlanogessClient } from "@/domain/ports/planogess-client";
 import type { IPlanoRepository } from "@/domain/ports/plano-repository";
 import type { ITipoStandImagenRepository } from "@/domain/ports/tipo-stand-imagen-repository";
 import type { StandEventPublisher } from "@/domain/ports/stand-events";
+import type { ISolicitudesRepository } from "@/domain/ports/solicitudes-repository";
 import type { GessStandEntity } from "@/domain/models/entities";
 import { DomainError } from "@/lib/server/router";
 import { API_ERROR_CODES, ESTADOS_STAND, GESS_ESTADO_HISTORIAL_ORIGENES } from "@/lib/shared/constants";
 import { esStandComercialVinculable, precioTextoDesdeTipo } from "@/lib/shared/utils/precio-stand";
 import { normalizarPabellon } from "@/lib/shared/utils/pabellon";
 import { codigoSolicitud } from "@/lib/shared/utils/codigo-solicitud";
+import { etapaSeguimientoSolicitud } from "@/lib/shared/utils/etapa-solicitud";
+import type { EtapaSeguimientoSolicitud } from "@/lib/shared/constants";
 import { claveTipoStand, normalizarTipoStand } from "@/lib/shared/utils/tipo-stand";
 import { esEmpresaDuenaPreReserva } from "@/lib/shared/utils/estado-stand";
 import type { EmpresaViewer } from "@/lib/shared/utils/estado-stand";
@@ -34,7 +37,17 @@ export class GessApplicationService {
     private readonly planoRepo: IPlanoRepository,
     private readonly tiposImagenRepo: ITipoStandImagenRepository,
     private readonly standEvents?: StandEventPublisher,
+    private readonly solicitudesRepo?: Pick<ISolicitudesRepository, "listarPorIds">,
   ) {}
+
+  /** Etapa de seguimiento por solicitud (misma regla que el Exportar de la bandeja de solicitudes). */
+  private async etapasPorSolicitud(solicitudIds: string[]): Promise<Map<string, EtapaSeguimientoSolicitud>> {
+    const etapas = new Map<string, EtapaSeguimientoSolicitud>();
+    if (!this.solicitudesRepo || solicitudIds.length === 0) return etapas;
+    const filas = await this.solicitudesRepo.listarPorIds(solicitudIds);
+    for (const fila of filas) etapas.set(fila.id, etapaSeguimientoSolicitud(fila));
+    return etapas;
+  }
 
   /** Mapa clave canonica del tipo → imagen referencial del evento (pisa la global). */
   private async imagenesPorTipo(eventoId: string): Promise<Map<string, string>> {
@@ -78,7 +91,15 @@ export class GessApplicationService {
     /* Exportar de pre-reservas (solo staff): codigo de la solicitud en la que esta cada stand. */
     if (conSolicitudes && result.data.length > 0) {
       const porStand = await this.repo.solicitudesActivasPorStands(result.data.map((d) => d.id));
-      result.data = result.data.map((d) => ({ ...d, solicitudCodigos: (porStand.get(d.id) ?? []).map(codigoSolicitud) }));
+      const etapas = await this.etapasPorSolicitud([...new Set([...porStand.values()].flat())]);
+      result.data = result.data.map((d) => {
+        const ids = porStand.get(d.id) ?? [];
+        return {
+          ...d,
+          solicitudCodigos: ids.map(codigoSolicitud),
+          solicitudEtapas: ids.map((id) => etapas.get(id)).filter((e): e is EtapaSeguimientoSolicitud => Boolean(e)),
+        };
+      });
     }
 
     /*

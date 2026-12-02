@@ -16,7 +16,7 @@ import { useConfirm } from "@/hooks/use-confirm";
 import { gessService } from "@/lib/client/api/services/gess-service";
 import { planosService } from "@/lib/client/api/services/planos-service";
 import { uploadService } from "@/lib/client/api/services/upload-service";
-import { ESTADOS_STAND, MAX_PRE_RESERVA_LOTE, UI_SENTINEL } from "@/lib/shared/constants";
+import { ESTADOS_STAND, ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS, MAX_PRE_RESERVA_LOTE, RESPONSABLE_SEGUIMIENTO_LABELS, UI_SENTINEL, type EtapaSeguimientoSolicitud } from "@/lib/shared/constants";
 import { estadoStandBadge } from "@/lib/shared/utils/estado-stand";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { resolverPrecioComercialStand } from "@/lib/shared/utils/precio-stand";
@@ -34,6 +34,14 @@ const EXPORT_MAX_FILAS = 2000;
 
 /** Etiqueta para stands sin pabellon resoluble (plano o nombre). */
 const SIN_PABELLON = "Sin pabellon";
+
+/** Texto de la etapa (o de quien debe actuar) de las solicitudes del stand, en el orden de sus codigos. */
+function textoPorEtapa(stand: GessStandDTO, etiquetas: Record<EtapaSeguimientoSolicitud, string>): string {
+  return (stand.solicitudEtapas ?? [])
+    .map((etapa) => etiquetas[etapa as EtapaSeguimientoSolicitud] ?? "")
+    .filter(Boolean)
+    .join(" | ");
+}
 
 /** Algunos stand guardan coordenadas ("-10,-11") en `pabellon`; no son nombres. */
 function esCoordenada(valor: string): boolean {
@@ -367,6 +375,8 @@ export function PreReservasManager({ eventoId, tipoEvento, codigoEvento }: Props
         { encabezado: "Precio comercial (US$)", valor: (r) => resolverPrecioComercialStand(r) },
         { encabezado: "Estado", valor: (r) => estadoStandBadge(r.estado)?.texto ?? r.estado ?? "" },
         { encabezado: "Código solicitud", valor: (r) => (r.solicitudCodigos ?? []).join(", ") },
+        { encabezado: "Etapa", valor: (r) => textoPorEtapa(r, ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS) },
+        { encabezado: "Quién debe actuar", valor: (r) => textoPorEtapa(r, RESPONSABLE_SEGUIMIENTO_LABELS) },
         { encabezado: "Empresa / Titulo", valor: (r) => r.empresa ?? r.preReservaRazonSocial ?? r.preReservaTitulo ?? "" },
         { encabezado: "RUC", valor: (r) => r.preReservaRuc ?? "" },
         { encabezado: "SIE", valor: (r) => r.preReservaSie ?? "" },

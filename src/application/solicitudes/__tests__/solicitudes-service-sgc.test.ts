@@ -48,7 +48,7 @@ function revision(
 function repoMock(area: string, estado: string): ISolicitudesRepository {
   return {
     listar: vi.fn(),
-    detalle: vi.fn().mockResolvedValue(null),
+    detalle: vi.fn().mockResolvedValue(null), listarPorIds: vi.fn().mockResolvedValue([]),
     crearOActualizarRevision: vi.fn().mockResolvedValue(revision(area, estado)),
     crearRevisionInicial: vi.fn(),
     crearSolicitud: vi.fn(),

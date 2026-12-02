@@ -156,7 +156,7 @@ function solicitudRepoMock(
 ): ISolicitudesRepository {
   return {
     listar: vi.fn(),
-    detalle: vi.fn().mockResolvedValue(row),
+    detalle: vi.fn().mockResolvedValue(row), listarPorIds: vi.fn().mockResolvedValue([]),
     crearOActualizarRevision: vi.fn(),
     crearRevisionInicial: vi.fn(),
     crearSolicitud: vi.fn(),

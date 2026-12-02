@@ -803,6 +803,27 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
     return filas.map((fila) => fila.id);
   }
 
+  async listarPorIds(ids: string[]): Promise<SolicitudRow[]> {
+    const unicos = [...new Set(ids.filter(Boolean))];
+    if (unicos.length === 0) return [];
+    const rows = await prisma.solicitud.findMany({
+      where: { id: { in: unicos } },
+      include: {
+        gessStand: true,
+        revisiones: true,
+        reevaluaciones: { orderBy: { createdAt: "desc" } },
+        docsAdjuntos: { where: { flgActivo: true } },
+        facturaciones: { where: { flgActivo: true } },
+        sgcExpediente: { include: { _count: { select: { documentos: true } } } },
+        _count: { select: { docsAdjuntos: { where: { flgActivo: true } } } },
+      },
+    });
+    const porId = new Map(rows.map((r) => [r.id, r]));
+    return Promise.all(
+      unicos.map((id) => porId.get(id)).filter((r): r is NonNullable<typeof r> => Boolean(r)).map((r) => mapRow(r)),
+    );
+  }
+
   async detalle(solicitudId: string): Promise<SolicitudRow | null> {
     const row = await prisma.solicitud.findUnique({
       where: { id: solicitudId },

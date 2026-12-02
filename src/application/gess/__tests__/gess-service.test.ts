@@ -4,8 +4,8 @@ import type { IGessRepository, GessPaginatedResult } from "@/domain/ports/gess-r
 import type { IPlanogessClient } from "@/domain/ports/planogess-client";
 import type { IPlanoRepository } from "@/domain/ports/plano-repository";
 import type { ITipoStandImagenRepository } from "@/domain/ports/tipo-stand-imagen-repository";
-import type { GessStandEntity } from "@/domain/models/entities";
-import { GESS_ESTADO_HISTORIAL_ORIGENES } from "@/lib/shared/constants";
+import type { GessStandEntity, SolicitudRow } from "@/domain/models/entities";
+import { ESTADOS_PAGO_SOLICITUD, ESTADOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD, GESS_ESTADO_HISTORIAL_ORIGENES } from "@/lib/shared/constants";
 
 vi.mock("@/lib/server/router", () => ({
   DomainError: class DomainError extends Error {
@@ -93,6 +93,27 @@ describe("GessApplicationService.listar (RF-09)", () => {
     expect(repo.findAllPaginated).toHaveBeenCalledWith("ev1", expect.not.objectContaining({ conSolicitudes: true }));
     expect(r.data[0]?.solicitudCodigos).toEqual(["E731B1A3", "7168C784"]);
     expect(r.data[1]?.solicitudCodigos).toEqual([]);
+  });
+
+  it("con conSolicitudes agrega la etapa de seguimiento de cada solicitud del stand", async () => {
+    const repo = mockRepo();
+    vi.mocked(repo.findAllPaginated).mockResolvedValue(pagina([stand()]));
+    vi.mocked(repo.datosEmpresaPorStands).mockResolvedValue(new Map());
+    vi.mocked(repo.solicitudesActivasPorStands).mockResolvedValue(new Map([["g1", ["s-pagada", "s-facturacion"]]]));
+    const fila = (id: string, extra: Record<string, unknown>) =>
+      ({ id, estadoSolicitud: ESTADOS_SOLICITUD.EN_PROCESO, tieneFacturacion: false, revisiones: [], ...extra }) as unknown as SolicitudRow;
+    const solicitudesRepo = {
+      listarPorIds: vi.fn().mockResolvedValue([
+        fila("s-facturacion", { tieneFacturacion: true }),
+        fila("s-pagada", { estadoPago: ESTADOS_PAGO_SOLICITUD.PAGADO }),
+      ]),
+    };
+    const svc = new GessApplicationService(repo, api, planoRepo, catalogo, undefined, solicitudesRepo);
+
+    const r = await svc.listar("ev1", { page: 1, perPage: 10, conSolicitudes: true });
+
+    expect(solicitudesRepo.listarPorIds).toHaveBeenCalledWith(["s-pagada", "s-facturacion"]);
+    expect(r.data[0]?.solicitudEtapas).toEqual([ETAPAS_SEGUIMIENTO_SOLICITUD.PAGADA, ETAPAS_SEGUIMIENTO_SOLICITUD.EN_FACTURACION]);
   });
 
   it("sin conSolicitudes no consulta solicitudes por stand", async () => {

@@ -23,7 +23,7 @@ vi.mock("@/lib/server/idioma", () => ({
 function repoMock(): ISolicitudesRepository {
   return {
     listar: vi.fn(),
-    detalle: vi.fn(),
+    detalle: vi.fn(), listarPorIds: vi.fn().mockResolvedValue([]),
     crearOActualizarRevision: vi.fn(),
     crearRevisionInicial: vi.fn(),
     crearSolicitud: vi.fn(),
