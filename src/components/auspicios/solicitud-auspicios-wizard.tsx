@@ -147,7 +147,7 @@ export function SolicitudAuspiciosWizard() {
   const total = resumen.importes.total;
 
   const cuotas = filasCuotas.map((fila) => ({ porcentaje: Number(fila.porcentaje), fechaVencimiento: fila.fecha }));
-  const cuotasValidas = validarFilasCuotas(filasCuotas) && cuotas.length > 0;
+  const cuotasValidas = validarFilasCuotas(filasCuotas, resumen.importes.valorVenta) && cuotas.length > 0;
   const hayItems = standsElegidos.size + auspiciosElegidos.length > 0;
 
   const pasoValido = [
@@ -360,6 +360,7 @@ export function SolicitudAuspiciosWizard() {
                 filasCuotas={filasCuotas}
                 onFilasCuotas={setFilasCuotas}
                 total={total}
+                montoNeto={resumen.importes.valorVenta}
                 moneda={monedaPago}
                 disabled={guardando}
                 ayudaCronograma={AYUDA_CRONOGRAMA}

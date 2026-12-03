@@ -12,7 +12,7 @@ import type { StorageAdapter } from "@/lib/server/storage";
 import type { SolicitudRow, RevisionEntity, ReevaluacionEntity } from "@/domain/models/entities";
 import type { EmpresaEntity } from "@/domain/models/empresa";
 import { PERMISSIONS, MODOS_PAGO, TIPOS_COMPROBANTE, TIPOS_CONTRATO } from "@/lib/shared/constants";
-import { cuotasPredeterminadas } from "@/lib/shared/utils/cuotas";
+import { calcularCuotasPorMonto, cuotasPredeterminadas } from "@/lib/shared/utils/cuotas";
 import { dateUtils } from "@/lib/shared/utils/date";
 
 const HOY = "2026-10-19";
@@ -1520,5 +1520,79 @@ describe("ContratoApplicationService.generar — contrato posterior", () => {
       "11111111-1111-4111-8111-111111111111",
       expect.objectContaining({ moneda: "PEN", tipoCambio: 3.75 }),
     );
+  });
+});
+
+describe("ContratoApplicationService.generar — cuotas por monto exacto (stands y auspicios)", () => {
+  /* Excel del cliente: 146,120.00 sin IGV repartido en 48,500 / 48,810 / 48,810. */
+  const NETOS = [48500, 48810, 48810];
+  const FECHAS = ["2026-11-15", "2027-01-15", "2027-03-15"];
+  const TOTAL_CON_IGV = 172421.6;
+  const porMonto = calcularCuotasPorMonto(NETOS, 146120, TOTAL_CON_IGV);
+  const cuotasPorMonto = porMonto.porcentajes.map((porcentaje, i) => ({ porcentaje, fechaVencimiento: FECHAS[i] as string }));
+  const detalleAuspicio = (tipo: string) => ({
+    tipo,
+    precio: 100000,
+    standsDetalle: [{ standCode: "A-1", bloqueId: "A-1", planoId: null, planoCodigo: null, planoNombre: null, precio: 100000, tipoStand: "Estandar" }],
+    auspicios: [{ codAuspicio: 5, nombre: "EFECTIVO - ORO", tipo: "EFECTIVO", importeContrato: 46120 }],
+  } as unknown as Partial<SolicitudRow>);
+
+  it("el porcentaje de 8 decimales reproduce los montos exactos al regenerar el plan de un auspicio", async () => {
+    const { svc, solicitudes } = build({ detalle: detalleAuspicio("reserva_empresa_auspicio") });
+
+    await svc.generar({
+      solicitudId: "11111111-1111-4111-8111-111111111111",
+      cuotas: cuotasPorMonto,
+      userSub: "admin",
+      userPermissions: [PERMISSIONS.ADMIN_FULL],
+    });
+
+    const guardado = vi.mocked(solicitudes.guardarPlanCuotas).mock.calls[0]?.[1];
+    expect(guardado?.total).toBe(TOTAL_CON_IGV);
+    expect(guardado?.cuotas.map((c) => c.monto)).toEqual([57230, 57595.8, 57595.8]);
+    expect(guardado?.cuotas.reduce((s, c) => s + Math.round(c.monto * 100), 0)).toBe(Math.round(TOTAL_CON_IGV * 100));
+    expect(guardado?.cuotas.map((c) => c.porcentaje)).toEqual(porMonto.porcentajes);
+  });
+
+  it("regenerar sin enviar cuotas conserva los montos del plan persistido", async () => {
+    const { svc, solicitudes } = build({
+      detalle: {
+        ...detalleAuspicio("reserva_empresa_auspicio"),
+        planCuotas: {
+          modalidad: MODOS_PAGO.PERSONALIZADO,
+          cuotas: cuotasPorMonto.map((c, i) => ({
+            numero: i + 1,
+            porcentaje: c.porcentaje,
+            monto: porMonto.montos[i] as number,
+            fechaVencimiento: c.fechaVencimiento,
+          })),
+        },
+      },
+    });
+
+    await svc.generar({
+      solicitudId: "11111111-1111-4111-8111-111111111111",
+      userSub: "admin",
+      userPermissions: [PERMISSIONS.ADMIN_FULL],
+    });
+
+    const guardado = vi.mocked(solicitudes.guardarPlanCuotas).mock.calls[0]?.[1];
+    expect(guardado?.cuotas.map((c) => c.monto)).toEqual([57230, 57595.8, 57595.8]);
+  });
+
+  it("solicitudes regulares y de pabellones siguen limitadas a 2 decimales en el porcentaje", async () => {
+    for (const tipo of [undefined, "reserva_empresa"]) {
+      const { svc, solicitudes, storage } = build({ detalle: tipo ? { tipo } : {} });
+      await expect(
+        svc.generar({
+          solicitudId: "11111111-1111-4111-8111-111111111111",
+          cuotas: cuotasPorMonto,
+          userSub: "admin",
+          userPermissions: [PERMISSIONS.ADMIN_FULL],
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(solicitudes.guardarPlanCuotas).not.toHaveBeenCalled();
+      expect(storage.upload).not.toHaveBeenCalled();
+    }
   });
 });

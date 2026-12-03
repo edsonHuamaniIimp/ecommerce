@@ -6,7 +6,6 @@ import { CircleHelp, Plus, Trash2 } from "lucide-react";
 import { CUOTAS_PORCENTAJE_PASO, CUOTAS_PORCENTAJE_TOTAL, MAX_CUOTAS_PERSONALIZADAS } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
 import {
-  configCuotasValida,
   montoCuotaDesdePorcentaje,
   planCuotasConFechas,
   porcentajeCuotaDesdeMonto,
@@ -15,13 +14,11 @@ import {
   sumarPorcentajes,
 } from "@/lib/shared/utils/cuotas";
 import { sumarMontos } from "@/lib/shared/utils/importes";
+import { CuotasEditorMontos } from "@/components/shared/cuotas-editor-montos";
+import { validarFilasCuotas, type CuotaFila } from "@/components/shared/cuotas-editor-filas";
 import { etiquetaMoneda, formatearMonto } from "@/lib/shared/utils/moneda";
 
-export interface CuotaFila {
-  fecha: string;
-  porcentaje: string;
-  monto: string;
-}
+export { crearCuotaFilaInicial, validarFilasCuotas, type CuotaFila } from "@/components/shared/cuotas-editor-filas";
 
 function montoEditable(total: number, porcentaje: number): string {
   const monto = montoCuotaDesdePorcentaje(total, porcentaje);
@@ -33,27 +30,7 @@ function porcentajeEditable(total: number, monto: number): string {
   return porcentaje > 0 ? porcentaje.toFixed(2) : "";
 }
 
-export function crearCuotaFilaInicial(total = 0): CuotaFila[] {
-  return [
-    {
-      fecha: dateUtils.inputValue(dateUtils.addMonths(new Date(), 1)),
-      porcentaje: String(CUOTAS_PORCENTAJE_TOTAL),
-      monto: total > 0 ? total.toFixed(2) : "",
-    },
-  ];
-}
-
-export function validarFilasCuotas(filas: CuotaFila[]): boolean {
-  const fechas = filas.map((fila) => fila.fecha);
-  const porcentajes = filas.map((fila) => Number(fila.porcentaje));
-  return configCuotasValida(
-    { maxCuotas: filas.length, fechas, porcentajes },
-    dateUtils.todayLimaInputValue(),
-    true,
-  );
-}
-
-export function CuotasEditor({ filas, onChange, montoTotal, moneda = "USD", disabled = false, ayuda }: {
+interface CuotasEditorProps {
   filas: CuotaFila[];
   onChange: (filas: CuotaFila[]) => void;
   montoTotal: number;
@@ -61,7 +38,31 @@ export function CuotasEditor({ filas, onChange, montoTotal, moneda = "USD", disa
   disabled?: boolean;
   /** Texto de ayuda opcional que se muestra al pulsar el icono "?". */
   ayuda?: string;
-}) {
+  /**
+   * Neto (sin IGV) del contrato. Si se indica, las cuotas se fijan por MONTO exacto (stands y auspicios); si se omite,
+   * el editor por porcentaje de siempre (pabellones internacionales y regular).
+   */
+  montoNeto?: number;
+}
+
+export function CuotasEditor({ montoNeto, ...props }: CuotasEditorProps) {
+  if (montoNeto !== undefined) {
+    return (
+      <CuotasEditorMontos
+        filas={props.filas}
+        onChange={props.onChange}
+        montoTotal={props.montoTotal}
+        montoNeto={montoNeto}
+        moneda={props.moneda ?? "USD"}
+        disabled={props.disabled ?? false}
+        ayuda={props.ayuda}
+      />
+    );
+  }
+  return <CuotasEditorPorcentaje {...props} />;
+}
+
+function CuotasEditorPorcentaje({ filas, onChange, montoTotal, moneda = "USD", disabled = false, ayuda }: Omit<CuotasEditorProps, "montoNeto">) {
   const hoy = dateUtils.todayLimaInputValue();
   const fechas = filas.map((fila) => fila.fecha);
   const porcentajes = filas.map((fila) => Number(fila.porcentaje));

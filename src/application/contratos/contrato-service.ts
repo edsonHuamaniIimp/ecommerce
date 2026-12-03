@@ -25,14 +25,15 @@ import type { DatosContrato, PlanCuotasSolicitud } from "@/domain/models/entitie
 import type { PlanoItem } from "@/lib/shared/planos/registry";
 import type { StorageAdapter } from "@/lib/server/storage";
 import { DomainError } from "@/lib/server/router";
-import { API_ERROR_CODES, CUOTA_MONTO_MINIMO, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD, IDIOMAS, MAX_CUOTAS_PAGO, MAX_CUOTAS_PERSONALIZADAS, MODOS_PAGO, ORIGENES_DOCUMENTO, PERMISSIONS, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_PERSONA, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_CONTRATO, TIPOS_DOCUMENTO_SOLICITUD, type Idioma, type TipoContrato, type TipoDescuentoGlobal } from "@/lib/shared/constants";
+import { API_ERROR_CODES, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR, CUOTA_MONTO_MINIMO, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD, IDIOMAS, MAX_CUOTAS_PAGO, MAX_CUOTAS_PERSONALIZADAS, MODOS_PAGO, ORIGENES_DOCUMENTO, PERMISSIONS, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_PERSONA, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_CONTRATO, TIPOS_DOCUMENTO_SOLICITUD, type Idioma, type TipoContrato, type TipoDescuentoGlobal } from "@/lib/shared/constants";
 import { esContratoOperador, resolverTipoContrato } from "@/lib/shared/utils/tipo-contrato";
+import { esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
 import { ALERTA_CLAVES } from "@/lib/shared/alert-templates";
 import { resolverIdiomaDestinatario } from "@/application/idioma/resolver-idioma";
 import { aplicarDescuentoMonto, aplicarDescuentoNeto, calcularImportes, descuentoMontoValido, descuentoPorcentajeValido, redondear2 } from "@/lib/shared/utils/importes";
 import { convertirNeto, esMonedaContrato, etiquetaMoneda, simboloMoneda, tipoCambioValido, CUENTAS_CONTRATO, MONEDAS_CONTRATO, type MonedaContrato } from "@/lib/shared/utils/moneda";
 import { resolverPrecioStand } from "@/lib/shared/utils/precio-stand";
-import { configCuotasValida, cronogramaValido, cuotasCoincidenConfig, etiquetaModalidad, fechasCuotasEstructuralmenteValidas, modalidadDeCuotas, planCuotasConFechas, porcentajesValidos, type ConfigCuotasEmpresa } from "@/lib/shared/utils/cuotas";
+import { configCuotasValida, cronogramaValido, cuotasCoincidenConfig, etiquetaModalidad, fechasCuotasEstructuralmenteValidas, modalidadDeCuotas, planCuotasConFechas, tieneDecimalesMaximos, porcentajesValidos, porcentajeVisible, type ConfigCuotasEmpresa } from "@/lib/shared/utils/cuotas";
 import { construirSvgRecorte } from "@/lib/shared/utils/recorte-plano";
 import { ANCHO_SALIDA_OPERADOR, renderizarMacroConSecciones } from "@/lib/server/macro-plano";
 import { numberUtils } from "@/lib/shared/utils/number";
@@ -375,6 +376,14 @@ export class ContratoApplicationService {
     const cuotasPersistidas = detalle.planCuotas?.cuotas.map((c) => ({ porcentaje: c.porcentaje, fechaVencimiento: c.fechaVencimiento ?? "" }));
     const usandoPlanPersistido = !input.cuotas || input.cuotas.length === 0;
     const cuotasSolicitadas = usandoPlanPersistido ? cuotasPersistidas : input.cuotas;
+    /* Solo las cuotas por monto exacto (stands y auspicios) llevan mas de 2 decimales; en el resto se mantiene el paso de 0.01. */
+    if (
+      !usandoPlanPersistido &&
+      !esSolicitudConAuspicios(detalle.tipo) &&
+      input.cuotas?.some((c) => !tieneDecimalesMaximos(c.porcentaje, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR))
+    ) {
+      throw new DomainError("El porcentaje admite hasta 2 decimales", API_ERROR_CODES.VALIDATION, 400);
+    }
     const configCuotasEmpresa = empresa?.configCuotas
       ?? (emailPropietario ? (await this.auth.findPerfilByEmail(emailPropietario).catch(() => null))?.empresa?.configCuotas : null)
       ?? null;
@@ -558,7 +567,7 @@ export class ContratoApplicationService {
       await this.solicitudes.upsertContratoSistema(
         input.solicitudId,
         urlContrato,
-        `${etiquetaContrato} (${porcentajes.map((c) => `${c}%`).join(" / ")}).${generado.pdfUrl ? "pdf" : "docx"}`,
+        `${etiquetaContrato} (${porcentajes.map((c) => `${porcentajeVisible(c)}%`).join(" / ")}).${generado.pdfUrl ? "pdf" : "docx"}`,
       );
     }
 
@@ -1209,7 +1218,7 @@ export class ContratoApplicationService {
     const cuotasPorComponente = (totalCents: number) =>
       repartirPorPorcentajes(totalCents, plan.map((c) => c.porcentaje)).map((cents, indice) => ({
         numero: plan[indice]?.numero,
-        porcentaje: plan[indice]?.porcentaje,
+        porcentaje: porcentajeVisible(plan[indice]?.porcentaje ?? 0),
         monto: monto(cents / 100),
         fecha: fechaCorta(plan[indice]?.fechaVencimiento ?? null),
         simbolo: simboloMoneda(params.moneda),
@@ -1285,7 +1294,7 @@ export class ContratoApplicationService {
       modalidad_pago: etiquetaModalidad(params.modalidad),
       cuotas_contrato: plan.map((c) => ({
         numero: c.numero,
-        porcentaje: c.porcentaje,
+        porcentaje: porcentajeVisible(c.porcentaje),
         monto: monto(c.monto),
         fecha: fechaCorta(c.fechaVencimiento),
         simbolo: simboloMoneda(params.moneda),

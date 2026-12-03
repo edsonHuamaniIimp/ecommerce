@@ -1,6 +1,7 @@
 import { API_ERROR_CODES, CONCEPTOS_FACTURA_CUOTA, MONEDAS, TIPOS_DESCUENTO, TIPOS_SOLICITUD, type ConceptoFacturaCuota } from "@/lib/shared/constants";
 import { DomainError } from "@/lib/server/router";
 import { convertirNeto } from "@/lib/shared/utils/moneda";
+import { porcentajeVisible } from "@/lib/shared/utils/cuotas";
 import type { PlanCuotasSolicitud } from "@/domain/models/entities";
 import type {
   ReservaIimpComercial,
@@ -403,7 +404,7 @@ export function extensionAuspicios(ctx: ContextoExtensionAuspicios): Partial<Res
     /* Como en pabellones internacionales: la base de cada cuota debe corresponder a su porcentaje (el SIE tolera 0.05). */
     if (Math.abs(baseCuotaC - (baseC * c.porcentaje) / 100) > TOLERANCIA_CUOTA_C) {
       throw invalido(
-        `La cuota ${i + 1} (${c.porcentaje} %) no es proporcional a su monto; el SIE exige que la base corresponda al porcentaje. Ajusta el plan de cuotas.`,
+        `La cuota ${i + 1} (${porcentajeVisible(c.porcentaje)} %) no es proporcional a su monto; el SIE exige que la base corresponda al porcentaje. Ajusta el plan de cuotas.`,
       );
     }
     const pedidos = ctx.divisionesPorCuota.get(i + 1) ?? [];

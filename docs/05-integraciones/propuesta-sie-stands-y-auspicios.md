@@ -53,7 +53,7 @@ Cómo se garantiza que no se rompe nada:
 - Todos los campos nuevos (`TipoEnvio`, `Auspicios[]`, `Cuotas[].Conceptos[]`) son **opcionales** y solo los envía el tipo nuevo.
 - Los campos que reutiliza (`Comercial`, importes por cuota, `Modalidad`, `Requisitos`, `Origen`, `Archivos`) son los **ya acordados**
   para pabellones internacionales ([propuesta anterior](./propuesta-reserva-sie-moneda-descuentos-requisitos.md)).
-- Reglas existentes que se mantienen: `NumeroSolicitud` único (409 si se repite), porcentajes enteros que suman 100,
+- Reglas existentes que se mantienen: `NumeroSolicitud` único (409 si se repite), porcentajes que suman 100 (enteros, salvo el tipo nuevo: ver §3.3),
   factura `01` a RUC y boleta `03` a DNI, `TextoLibre` ≤ 100.
 
 ### 1.1 Qué tiene de distinto el tipo nuevo
@@ -118,7 +118,7 @@ Importes: **string decimal con punto y 2 decimales**, en la moneda del contrato 
 
 | Campo | Ejemplo | Descripción |
 |---|---|---|
-| `Porcentaje`, `Fecha`, `TextoLibre` | `50`, `"2027-01-10"` | **Sin cambios.** Porcentajes enteros que suman 100. |
+| `Porcentaje`, `Fecha`, `TextoLibre` | `50`, `"2027-01-10"` | `Fecha` y `TextoLibre` sin cambios. **`Porcentaje`**: si todos son enteros se envían enteros (como hoy). Si el cliente fija las cuotas por **monto exacto** (p. ej. 48 500 / 48 810 / 48 810 sobre 146 120), el porcentaje no es entero: se envía como número con hasta **6 decimales** (`33.191897`, `33.404051`, `33.404052`) y siempre suma 100. Ver pregunta 10 del §9. |
 | `BaseImponible`, `Igv`, `Monto` | `"50000.00"`, `"9000.00"`, `"59000.00"` | Importes de la cuota (ya acordados para internas). |
 | `Conceptos[]` | ver §3.4 | **Nuevo.** Líneas de la factura de la cuota, una por concepto de servicio; suman exactamente `Monto`. Se omite si aún no se solicitó la factura de esa cuota (§3.5). |
 
@@ -284,6 +284,10 @@ pendiente de nuestro lado en la recepción.
   siempre sumando la cuota) y los requisitos habituales (OC, HES, plataforma, valorización, otros, archivos). Al enviar,
   primero se guardan las líneas y luego se arma el envío.
 - La cuota se solicita **una sola vez**, completa; con la factura ya solicitada el modal no permite repetirla.
+- El cronograma de cuotas del wizard de auspicios se puede fijar **por monto exacto** (monto sin IGV por cuota; el
+  porcentaje y el monto con IGV se calculan, la última cuota recibe lo que falta). Los porcentajes se guardan con 8
+  decimales y al SIE viajan con 6 (§3.3). Los planes con porcentajes enteros y los demás tipos de solicitud no cambian.
+  **`SIE_AUSPICIOS_HABILITADO` debe seguir apagada hasta que el SIE confirme la pregunta 10.**
 - Mientras `SIE_AUSPICIOS_HABILITADO` ≠ `true`, la solicitud **no se envía al SIE**: se registra en la web (líneas
   `pendiente_sie`, requisitos y archivos). Con la bandera encendida, la primera solicitud arma y envía el payload de este
   documento; las de otras cuotas quedan registradas hasta que exista la operación del §3.5.
@@ -300,3 +304,4 @@ pendiente de nuestro lado en la recepción.
 7. Solicitudes de otras cuotas (§3.5): ¿operación nueva o se reutiliza `POST /stands/reserva` con un campo de "ampliación"?
 8. Contratos ya firmados: ¿se permite pedir factura antes de la firma (excepción de Administración)?
 9. `CorreosCopia` (§3.6): ¿el SIE puede copiar estos correos como CC al enviar la factura? ¿Prefieren otro nombre del campo o un máximo distinto de 10?
+10. `Cuotas[].Porcentaje` decimal (§3.3): para el tipo nuevo se envían porcentajes con hasta 6 decimales (suman 100) cuando el cliente fija las cuotas por monto exacto. ¿El SIE acepta `Porcentaje` decimal y mantiene la tolerancia de 0.05 entre la base de la cuota y `Comercial.BaseImponible × Porcentaje / 100`? Con 4 decimales no alcanza para montos grandes (el desvío supera la tolerancia). Verificado con 20 000 planes simulados: con 6 decimales la tolerancia de 0.05 se cumple hasta **1 000 000** de neto por contrato; por encima, con muchas cuotas, el desvío puede llegar a ~0.11, y con **8 decimales** se cumple siempre (hasta 5 000 000 probados). Pedimos confirmar: ¿aceptan hasta 8 decimales (mínimo 6)? Si no aceptan decimales, volvemos a porcentajes enteros.

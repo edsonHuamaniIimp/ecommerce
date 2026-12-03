@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { generarContratoSchema } from "../contratos.validator";
+import { borradorContratoSchema, generarContratoSchema } from "../contratos.validator";
 import { cuotasPredeterminadas } from "@/lib/shared/utils/cuotas";
 import { dateUtils } from "@/lib/shared/utils/date";
 
@@ -72,8 +72,23 @@ describe("generarContratoSchema — cuotas fijas (RF-10)", () => {
     expect(parse({ cuotas: [cuota(50.01), cuota(25), cuota(24.98)] }).success).toBe(false);
   });
 
-  it("rechaza porcentajes con mas de 2 decimales", () => {
-    expect(parse({ cuotas: [cuota(33.333), cuota(33.333), cuota(33.334)] }).success).toBe(false);
+  /** Tres cuotas en fechas ascendentes con los porcentajes indicados. */
+  const tresCuotas = (a: number, b: number, c: number) => [
+    cuota(a, "2026-11-15"),
+    cuota(b, "2027-01-15"),
+    cuota(c, "2027-03-15"),
+  ];
+
+  it("regeneracion: admite hasta 8 decimales (cuotas por monto exacto) y rechaza mas", () => {
+    expect(parse({ cuotas: tresCuotas(33.19189707, 33.40405146, 33.40405147) }).success).toBe(true);
+    expect(parse({ cuotas: tresCuotas(33.333, 33.333, 33.334) }).success).toBe(true);
+    expect(parse({ cuotas: tresCuotas(33.191897071, 33.404051469, 33.40405146) }).success).toBe(false);
+  });
+
+  it("borrador del wizard: sigue exigiendo hasta 2 decimales", () => {
+    const borrador = (cuotas: unknown) => borradorContratoSchema.safeParse({ standIds: [SOLICITUD_ID], cuotas });
+    expect(borrador(tresCuotas(33.33, 33.33, 33.34)).success).toBe(true);
+    expect(borrador(tresCuotas(33.333, 33.333, 33.334)).success).toBe(false);
   });
 
   it("rechaza valores no numericos", () => {

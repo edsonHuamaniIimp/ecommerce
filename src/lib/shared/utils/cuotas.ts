@@ -1,4 +1,4 @@
-import { CUOTAS_DIAS_MIN_ENTRE, CUOTAS_FECHA_MAXIMA, CUOTAS_MESES_MAX_POR_CUOTA, CUOTAS_PORCENTAJE_PASO, CUOTAS_PORCENTAJE_TOLERANCIA, HITOS_CUOTAS, MAX_CUOTAS_PERSONALIZADAS, MODALIDADES_CUOTAS, MODOS_PAGO, PORCENTAJES_POR_MODALIDAD, type ModalidadCuotas } from "@/lib/shared/constants";
+import { CUOTAS_DIAS_MIN_ENTRE, CUOTAS_FECHA_MAXIMA, CUOTAS_MESES_MAX_POR_CUOTA, CUOTAS_PORCENTAJE_DECIMALES_EXACTO, CUOTAS_PORCENTAJE_DECIMALES_SIE, CUOTAS_PORCENTAJE_PASO, CUOTAS_PORCENTAJE_TOLERANCIA, HITOS_CUOTAS, MAX_CUOTAS_PERSONALIZADAS, MODALIDADES_CUOTAS, MODOS_PAGO, PORCENTAJES_POR_MODALIDAD, type ModalidadCuotas } from "@/lib/shared/constants";
 import { dateUtils } from "./date";
 import { redondear2, sumarMontos } from "./importes";
 
@@ -450,4 +450,73 @@ export function fechasCuotasValidas(fechas: Array<string | null>, hoyISO: string
     previa = fecha;
   }
   return true;
+}
+
+const aCentavos = (valor: number): number => Math.round((valor + Number.EPSILON) * 100);
+
+function redondearDecimales(valor: number, decimales: number): number {
+  const factor = 10 ** decimales;
+  return Math.round((valor + Number.EPSILON) * factor) / factor;
+}
+
+/** Cuotas fijadas por monto: porcentajes derivados y montos con IGV tal como los calculara el servidor. */
+export interface CuotasPorMonto {
+  /** Porcentaje de cada cuota con `CUOTAS_PORCENTAJE_DECIMALES_EXACTO` decimales (la ultima cuadra el 100 %). */
+  porcentajes: number[];
+  /** Monto con IGV de cada cuota: el mismo calculo que `planCuotasConFechas` (la ultima absorbe el resto). */
+  montos: number[];
+  /** Suma de los montos sin IGV ingresados. */
+  sumaNetos: number;
+  /** Todas las cuotas tienen monto y suman exactamente la base neta. */
+  cuadra: boolean;
+}
+
+/**
+ * Cuotas por monto exacto: el usuario fija el monto SIN IGV de cada cuota y de ahi salen los porcentajes con
+ * precision suficiente para que el servidor (que arma el plan desde porcentajes) reproduzca los montos al centavo.
+ * `baseNeta` es el neto del contrato (sin IGV) y `total` el total con IGV.
+ */
+export function calcularCuotasPorMonto(netos: number[], baseNeta: number, total: number): CuotasPorMonto {
+  const netosC = netos.map((neto) => (Number.isFinite(neto) && neto > 0 ? aCentavos(neto) : 0));
+  const baseC = aCentavos(baseNeta);
+  const sumaC = netosC.reduce((suma, c) => suma + c, 0);
+  /* Un monto con mas de 2 decimales (p. ej. 48500.004) no cuadra: nunca se redondea en silencio. */
+  const enCentavos = netos.every((neto) => tieneDecimalesMaximos(neto, 2));
+  const cuadra = netosC.length > 0 && baseC > 0 && enCentavos && netosC.every((c) => c > 0) && sumaC === baseC;
+  const ultima = netosC.length - 1;
+
+  const porcentajes = netosC.map((c) => (baseC > 0 ? redondearDecimales((c / baseC) * 100, CUOTAS_PORCENTAJE_DECIMALES_EXACTO) : 0));
+  if (cuadra && ultima > 0) {
+    const previos = porcentajes.slice(0, ultima).reduce((suma, p) => suma + p, 0);
+    porcentajes[ultima] = redondearDecimales(100 - previos, CUOTAS_PORCENTAJE_DECIMALES_EXACTO);
+  }
+
+  const montos: number[] = [];
+  let acumulado = 0;
+  porcentajes.forEach((porcentaje, i) => {
+    const monto = i === ultima && cuadra ? Math.max(0, redondear2(total - acumulado)) : montoCuotaDesdePorcentaje(total, porcentaje);
+    acumulado = redondear2(acumulado + monto);
+    montos.push(monto);
+  });
+
+  return { porcentajes, montos, sumaNetos: sumaC / 100, cuadra };
+}
+
+/** True si el valor (porcentaje o monto) tiene como maximo `decimales` decimales, sin falsos negativos por coma flotante. */
+export function tieneDecimalesMaximos(valor: number, decimales: number): boolean {
+  if (!Number.isFinite(valor)) return false;
+  const escalado = valor * 10 ** decimales;
+  /* Holgura por ruido de coma flotante, proporcional a la magnitud (hasta 1e10 con 8 decimales); un decimal extra desvia >= 0.1. */
+  return Math.abs(escalado - Math.round(escalado)) < 1e-9 + Math.abs(escalado) * 1e-12;
+}
+
+/** Porcentaje para mostrar: hasta 2 decimales sin ceros sobrantes (40, 33.19). El valor guardado conserva su precision. */
+export function porcentajeVisible(porcentaje: number): string {
+  if (!Number.isFinite(porcentaje)) return "0";
+  return String(Number(porcentaje.toFixed(2)));
+}
+
+/** Porcentaje con que viaja al SIE: el entero si lo es; si no, con `CUOTAS_PORCENTAJE_DECIMALES_SIE` decimales. */
+export function porcentajeParaSie(porcentaje: number): number {
+  return Number.isInteger(porcentaje) ? porcentaje : redondearDecimales(porcentaje, CUOTAS_PORCENTAJE_DECIMALES_SIE);
 }
