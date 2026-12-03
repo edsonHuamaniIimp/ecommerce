@@ -9,7 +9,7 @@ import { facturacionService } from "@/lib/client/api/services/facturacion-servic
 import { uploadService } from "@/lib/client/api/services/upload-service";
 import { useConfirm } from "@/hooks/use-confirm";
 import { dateUtils } from "@/lib/shared/utils/date";
-import { MAX_DESCRIPCION_FACTURA, TIPOS_ARCHIVO_IIMP, type TipoArchivoIImp } from "@/lib/shared/constants";
+import { MAX_DESCRIPCION_FACTURA, MOTIVOS_PENDIENTE_SIE, TIPOS_ARCHIVO_IIMP, type TipoArchivoIImp } from "@/lib/shared/constants";
 import { TIPOS_ARCHIVO_LABELS } from "./form-archivo-iimp";
 import { CorreosCopiaInput } from "@/components/facturacion/correos-copia-input";
 import { DocumentosCuotaEditor, documentosDeFilas, type CuotaDocumentos, type FilaDocumento } from "@/components/facturacion/documentos-cuota-editor";
@@ -340,7 +340,12 @@ export function EnviarReservaIimp({ open, onOpenChange, cuotaId, cuotaNumero, st
         const doc = resultado.documento;
         if (admin && resultado.soloRegistrada) {
           toast.success("Solicitud registrada: la factura de la cuota queda con una línea por concepto.");
-          toast.info("Queda pendiente de envio al SIE (la integracion de auspicios aun no esta habilitada).");
+          toast.info(
+            resultado.motivoPendiente === MOTIVOS_PENDIENTE_SIE.CUOTAS_NO_PROPORCIONALES
+              ? "Queda pendiente de envío al SIE: sus cuotas por monto no son un porcentaje entero del neto y el SIE solo acepta esas. Facturación debe registrarla en el SIE."
+              : "Queda pendiente de envio al SIE (la integracion de auspicios aun no esta habilitada).",
+            { duration: 12000 },
+          );
         } else if (admin) {
           toast.success(
             doc

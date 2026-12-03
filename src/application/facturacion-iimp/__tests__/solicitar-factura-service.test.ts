@@ -1061,10 +1061,11 @@ describe("SolicitarFacturaApplicationService: stands y auspicios (envio al SIE, 
 
   /*
    * Caso QA (03-dic-2026): 172,421.60 US$ en 3 cuotas fijadas por monto (48,500 / 48,810 / 48,810 sin IGV sobre 146,120).
-   * El SIE rechazaba el envio con "Cuotas[1].Porcentaje debe ser un entero mayor que 0": ahora viajan enteros y los
-   * importes exactos de cada cuota. Vale para el plan guardado por la version anterior (8 decimales) y para el plan por monto.
+   * El SIE exige Porcentaje ENTERO ("Cuotas[1].Porcentaje debe ser un entero mayor que 0") y que la base de cada cuota sea
+   * ese % del neto ("Cuotas[1].BaseImponible (48500.00) no corresponde a su Porcentaje (33 % de 146120.00 = 48219.60)").
+   * Esas cuotas no se envian: la solicitud queda registrada en la web, pendiente de SIE, con los montos pactados intactos.
    */
-  describe("plan por monto exacto con el envio al SIE encendido (caso QA 172,421.60)", () => {
+  describe("plan por monto con el envio al SIE encendido (caso QA 172,421.60)", () => {
     const comunes = {
       modalidad: "personalizado",
       moneda: "USD",
@@ -1089,50 +1090,84 @@ describe("SolicitarFacturaApplicationService: stands y auspicios (envio al SIE, 
       },
     };
 
+    /** Arma el servicio con la solicitud de QA (3 stands + 1 auspicio) y el plan indicado. */
+    function armarQa(planQa: Record<string, unknown>, montosPlan: number[], iimpContrato: string | null = null) {
+      process.env.SIE_AUSPICIOS_HABILITADO = "true";
+      const m = mocks();
+      const fac = m.facturacion as unknown as Record<string, unknown>;
+      fac.facturacionDeCuota = vi.fn(async () => ({
+        id: "f1",
+        solicitudId: "s1",
+        tipoSolicitud: "reserva_empresa_auspicio",
+        cuotas: montosPlan.map((monto, i) => ({ id: `c${i + 1}`, numero: i + 1, monto, estado: "pendiente", comprobanteFiscal: null, fechaVencimiento: fechas[i] })),
+      }));
+      fac.divisionesDeCuota = vi.fn(async () => []);
+      fac.agregarDocumentosCuota = vi.fn(async () => 1);
+      const datosQa = {
+        ...datosBase,
+        iimpContrato,
+        iimpCuentaCorriente: iimpContrato ? "45" : null,
+        moneda: "USD",
+        tipoCambio: 1,
+        tipoCambioEvento: 3.496,
+        tipoSolicitud: "reserva_empresa_auspicio",
+        stands: ["E-104", "E-103", "E-102"],
+        standsPrecio: ["E-104", "E-103", "E-102"].map((codigo) => ({ codigo, standCode: codigo, precioUsd: 32040 })),
+        auspicios: [{ codAuspicio: 5, nombre: "M-05", tipo: "EFECTIVO", importe: 50000, moneda: "USD", importeContrato: 50000 }],
+        planCuotas: planQa,
+      } as unknown as typeof datosBase;
+      vi.mocked(m.solicitudes.datosReservaIImp).mockResolvedValue(datosQa);
+      (m.reserva as unknown as Record<string, unknown>).registrarDocumentosCuota = vi.fn(async () => ({ cuota: 1, estado: "PROGRAMADA", fecha: "2026-12-15" }));
+      /* Reparto de la cuota 1 por peso de concepto: stands 96,120 y auspicio 50,000 sobre 146,120. */
+      const lineas = repartirCuotaPorConcepto(montosPlan[0]!, pesosConceptosAuspicios({ plan: planQa as never, auspicios: [{ importeContrato: 50000 }] as never, cantidadStands: 3 }));
+      return { m, fac, lineas };
+    }
+
     for (const [nombre, planQa] of Object.entries(planes)) {
-      it(`${nombre}: Porcentaje entero al SIE y los importes exactos de cada cuota`, async () => {
-        process.env.SIE_AUSPICIOS_HABILITADO = "true";
-        const m = mocks();
-        const fac = m.facturacion as unknown as Record<string, unknown>;
-        fac.facturacionDeCuota = vi.fn(async () => ({
-          id: "f1",
-          solicitudId: "s1",
-          tipoSolicitud: "reserva_empresa_auspicio",
-          cuotas: montos.map((monto, i) => ({ id: `c${i + 1}`, numero: i + 1, monto, estado: "pendiente", comprobanteFiscal: null, fechaVencimiento: fechas[i] })),
+      it(`${nombre}: no se envia al SIE (lo rechazaria); queda registrada en la web, pendiente de SIE`, async () => {
+        const { m, fac, lineas } = armarQa(planQa, montos);
+
+        const r = await solicitar(servicio(m), lineas, ["sandy@iimp.org.pe"]);
+
+        expect(m.reserva.reservar).not.toHaveBeenCalled();
+        expect(r).toMatchObject({ soloRegistrada: true, motivoPendiente: "cuotas_no_proporcionales", payloadEnviado: null, lote: 1, saldoCuota: 0 });
+        /* La factura de la cuota queda con sus lineas por concepto y el monto pactado intacto (57,230.00). */
+        expect(fac.agregarDocumentosCuota).toHaveBeenCalledWith("c1", lineas, "pendiente_sie", "ventas@iimp.org.pe");
+        expect(lineas.reduce((s, l) => s + Math.round(l.monto * 100), 0)).toBe(5723000);
+        expect(m.solicitudes.actualizarRequisitosFacturacion).toHaveBeenCalledWith("s1", expect.objectContaining({
+          historial: [expect.objectContaining({ correosCopia: ["sandy@iimp.org.pe"] })],
         }));
-        fac.divisionesDeCuota = vi.fn(async () => []);
-        fac.agregarDocumentosCuota = vi.fn(async () => 1);
-        const datosQa = {
-          ...datosBase,
-          iimpContrato: null,
-          iimpCuentaCorriente: null,
-          moneda: "USD",
-          tipoCambio: 1,
-          tipoCambioEvento: 3.496,
-          tipoSolicitud: "reserva_empresa_auspicio",
-          stands: ["E-104", "E-103", "E-102"],
-          standsPrecio: ["E-104", "E-103", "E-102"].map((codigo) => ({ codigo, standCode: codigo, precioUsd: 32040 })),
-          auspicios: [{ codAuspicio: 5, nombre: "M-05", tipo: "EFECTIVO", importe: 50000, moneda: "USD", importeContrato: 50000 }],
-          planCuotas: planQa,
-        } as unknown as typeof datosBase;
-        vi.mocked(m.solicitudes.datosReservaIImp).mockResolvedValue(datosQa);
-        /* Reparto de la cuota 1 por peso de concepto: stands 96,120 y auspicio 50,000 sobre 146,120. */
-        const lineas = repartirCuotaPorConcepto(57230, pesosConceptosAuspicios({ plan: planQa as never, auspicios: [{ importeContrato: 50000 }] as never, cantidadStands: 3 }));
-
-        await solicitar(servicio(m), lineas);
-
-        const input = vi.mocked(m.reserva.reservar).mock.calls[0]?.[0];
-        expect(input?.cuotas.map((c) => c.porcentaje)).toEqual([33, 33, 34]);
-        expect(input?.cuotas.every((c) => Number.isInteger(c.porcentaje) && c.porcentaje > 0)).toBe(true);
-        expect(input?.cuotas.map((c) => [c.baseImponible, c.igv, c.monto])).toEqual([
-          ["48500.00", "8730.00", "57230.00"],
-          ["48810.00", "8785.80", "57595.80"],
-          ["48810.00", "8785.80", "57595.80"],
-        ]);
-        expect(input?.comercial).toMatchObject({ baseImponible: "146120.00", igv: "26301.60", total: "172421.60" });
-        expect(input?.cuotas[0]?.conceptos?.reduce((s, c) => s + Number(c.monto), 0)).toBeCloseTo(57230, 2);
       });
     }
+
+    it("plan por monto que SI es un % entero del neto (33/33/34 = 48,219.60 / 48,219.60 / 49,680.80): se envia al SIE", async () => {
+      const netos = [48219.6, 48219.6, 49680.8];
+      const montosEnteros = [56899.13, 56899.13, 58623.34];
+      const planEntero = {
+        ...comunes,
+        modoCuotas: "monto",
+        cuotas: [33, 33, 34].map((porcentaje, i) => ({ numero: i + 1, porcentaje, monto: montosEnteros[i]!, montoNeto: netos[i]!, fechaVencimiento: fechas[i]! })),
+      };
+      const { m, lineas } = armarQa(planEntero, montosEnteros);
+
+      const r = await solicitar(servicio(m), lineas);
+
+      expect(r.soloRegistrada).toBeUndefined();
+      const input = vi.mocked(m.reserva.reservar).mock.calls[0]?.[0];
+      expect(input?.cuotas.map((c) => [c.porcentaje, c.baseImponible, c.monto])).toEqual([
+        [33, "48219.60", "56899.13"],
+        [33, "48219.60", "56899.13"],
+        [34, "49680.80", "58623.34"],
+      ]);
+      expect(input?.comercial).toMatchObject({ baseImponible: "146120.00", total: "172421.60" });
+    });
+
+    it("con el envio apagado el motivo es el de siempre (integracion no habilitada)", async () => {
+      const { m, lineas } = armarQa(planes["por monto (2 decimales referenciales)"], montos);
+      delete process.env.SIE_AUSPICIOS_HABILITADO;
+      await expect(solicitar(servicio(m), lineas)).resolves.toMatchObject({ soloRegistrada: true, motivoPendiente: "envio_deshabilitado" });
+      expect(m.reserva.reservar).not.toHaveBeenCalled();
+    });
   });
 
   it("con el contrato ya registrado: la factura de la cuota va por POST /stands/documentos, sin reservar de nuevo", async () => {

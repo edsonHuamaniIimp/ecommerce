@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TIPOS_DESCUENTO } from "@/lib/shared/constants";
 import type { PlanCuotasSolicitud } from "@/domain/models/entities";
 import { repartirCuotaPorConcepto } from "@/lib/shared/utils/division-factura-cuota";
-import { extensionAuspicios, pesosConceptosAuspicios, TIPOS_ENVIO_SIE, type ContextoExtensionAuspicios } from "../extension-reserva-iimp";
+import { cuotasRechazadasPorSie, extensionAuspicios, pesosConceptosAuspicios, TIPOS_ENVIO_SIE, type ContextoExtensionAuspicios } from "../extension-reserva-iimp";
 
 /** Neto lista 100 000 (stands 60 000 + auspicios 40 000), IGV 18 %, total 118 000, 2 cuotas 50/50. */
 const plan: PlanCuotasSolicitud = {
@@ -191,6 +191,13 @@ describe("extensionAuspicios", () => {
         [34, "48810.00", "8785.80", "57595.80"],
       ]);
     }
+    /* El SIE las rechaza: 48,500 no es 33 % de 146,120 (48,219.60). La cuota 3 (34 % = 49,680.80 vs 48,810) tampoco. */
+    for (const p of planes) expect(cuotasRechazadasPorSie(p, cuotasSie)).toEqual([1, 2, 3]);
+    /* Montos que si son % enteros del neto: el SIE los acepta. */
+    const enteros: PlanCuotasSolicitud = { ...comunes, modoCuotas: "monto", cuotas: [56899.13, 56899.13, 58623.34].map((monto, i) => ({ numero: i + 1, porcentaje: [33, 33, 34][i]!, monto, montoNeto: [48219.6, 48219.6, 49680.8][i]!, fechaVencimiento: fechas[i]! })) };
+    expect(cuotasRechazadasPorSie(enteros, cuotasSie)).toEqual([]);
+    expect(cuotasRechazadasPorSie(plan, [{ porcentaje: 50 }, { porcentaje: 50 }])).toEqual([]);
+    expect(cuotasRechazadasPorSie(null, cuotasSie)).toEqual([]);
     /* Un plan por porcentaje con enteros sigue validando contra su porcentaje: 33/33/34 con montos de 33.19 % no pasa. */
     const enteroDesigual: PlanCuotasSolicitud = { ...comunes, cuotas: [33, 33, 34].map((porcentaje, i) => ({ numero: i + 1, porcentaje, monto: montos[i]!, fechaVencimiento: fechas[i]! })) };
     expect(() => extensionAuspicios(base({ moneda: "USD", tipoCambio: 1, plan: enteroDesigual, cuotas: cuotasSie }))).toThrow(/no es proporcional/);

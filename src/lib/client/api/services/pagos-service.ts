@@ -2,6 +2,7 @@ import 'client-only';
 
 import { internalApi } from "./internal-api";
 import type { ComprobanteFiscalDTO } from "@/types/dto/facturacion";
+import type { MotivoPendienteSie } from "@/lib/shared/constants";
 
 export interface CuotaPagoDTO {
   id: string;
@@ -93,6 +94,8 @@ export interface ResultadoSolicitudFacturaDTO {
   payloadEnviado?: unknown;
   /** Stands y auspicios: la solicitud se registro en la web y aun no se envio al SIE. */
   soloRegistrada?: boolean;
+  /** Stands y auspicios: por que quedo solo registrada (`MOTIVOS_PENDIENTE_SIE`). */
+  motivoPendiente?: MotivoPendienteSie;
   /** Stands y auspicios: numero de solicitud de factura de la cuota (1, 2, ...). */
   lote?: number;
   /** Stands y auspicios: lo que queda de la cuota por pedir. */

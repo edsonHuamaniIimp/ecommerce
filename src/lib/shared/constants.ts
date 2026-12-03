@@ -3482,6 +3482,18 @@ export const ESTADOS_DOCUMENTO_CUOTA = {
 } as const;
 export type EstadoDocumentoCuota = (typeof ESTADOS_DOCUMENTO_CUOTA)[keyof typeof ESTADOS_DOCUMENTO_CUOTA];
 
+/** Por que una solicitud de factura de stands y auspicios quedo registrada en la web sin enviarse al SIE. */
+export const MOTIVOS_PENDIENTE_SIE = {
+  /** `SIE_AUSPICIOS_HABILITADO` apagada. */
+  ENVIO_DESHABILITADO: "envio_deshabilitado",
+  /**
+   * Cuotas fijadas por monto que no corresponden a un porcentaje ENTERO del neto: el SIE las rechaza
+   * ("Cuotas[n].BaseImponible (...) no corresponde a su Porcentaje (...)"). Facturacion la registra en el SIE.
+   */
+  CUOTAS_NO_PROPORCIONALES: "cuotas_no_proporcionales",
+} as const;
+export type MotivoPendienteSie = (typeof MOTIVOS_PENDIENTE_SIE)[keyof typeof MOTIVOS_PENDIENTE_SIE];
+
 /** Autores tecnicos que firman movimientos automaticos del sistema. */
 export const AUTORES_SISTEMA = {
   SISTEMA: "sistema",

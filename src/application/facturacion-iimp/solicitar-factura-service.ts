@@ -11,6 +11,7 @@ import {
   MAX_CUOTAS_IIMP,
   MAX_DESCRIPCION_FACTURA,
   MAX_STANDS_IIMP,
+  MOTIVOS_PENDIENTE_SIE,
   REGEX_FECHA_ISO,
   REGEX_RUC,
   TIPOS_COMPROBANTE,
@@ -18,6 +19,7 @@ import {
   TIPOS_DOCUMENTO_FACTURACION_IIMP,
   TIPOS_DOCUMENTO_PERSONA,
   TIPOS_SOLICITUD,
+  type MotivoPendienteSie,
 } from "@/lib/shared/constants";
 import { DomainError } from "@/lib/server/router";
 import type { ClienteIdent, IFacturacionRepository } from "@/domain/ports/facturacion-repository";
@@ -32,7 +34,7 @@ import type { IFacturacionIntentoRepository } from "@/domain/ports/facturacion-i
 import type { IReservaIimpClient, ReservaIimpArchivoInput, ReservaIimpCuotaInput, ReservaIimpDocumento, ReservaIimpInput } from "@/domain/ports/reserva-iimp-client";
 import { validarArchivoIImp, normalizarLinkArchivoIImp } from "./validar-archivo-iimp";
 import { numeroSolicitudIImp } from "./numero-solicitud";
-import { extensionAuspicios, extensionReserva, pesosConceptosAuspicios } from "./extension-reserva-iimp";
+import { cuotasRechazadasPorSie, extensionAuspicios, extensionReserva, pesosConceptosAuspicios } from "./extension-reserva-iimp";
 import { normalizarDocumentoEmpresa, resolverTipoDocumentoEmpresa, validarDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 import { normalizarDocumentoPersona, normalizarTipoDocumentoPersona, validarDocumentoPersona } from "@/lib/shared/utils/documento-persona";
 import { codigoUbigeoDePais } from "@/lib/shared/utils/pais";
@@ -50,6 +52,8 @@ export interface ResultadoSolicitudFactura {
   payloadEnviado: ReservaIimpInput | null;
   /** Stands y auspicios: la solicitud quedo registrada en la web y aun no se envio al SIE. */
   soloRegistrada?: boolean;
+  /** Stands y auspicios: por que quedo solo registrada (envio apagado o cuotas que el SIE rechaza). */
+  motivoPendiente?: MotivoPendienteSie;
   /** Stands y auspicios: numero de solicitud de factura de la cuota (siempre 1: la cuota se factura una sola vez). */
   lote?: number;
   /** Stands y auspicios: lo que queda de la cuota por pedir (siempre 0: la factura cubre la cuota completa). */
@@ -384,9 +388,18 @@ export class SolicitarFacturaApplicationService {
           400,
         );
       }
-      /* Con el envio al SIE apagado la solicitud queda registrada en la web (pendiente de envio). */
-      if (process.env[SIE_AUSPICIOS_HABILITADO] !== "true") {
-        return this.registrarSoloEnWeb(cuotaId, cuotaOrigen.numero, fact.solicitudId, datos, documentosNuevos, archivos, requisitos, origen, correosCopia);
+      /*
+       * La solicitud queda registrada en la web (pendiente de envio) con el envio al SIE apagado o, si el contrato aun no
+       * esta en el SIE, con cuotas por monto que no son un % entero del neto: el SIE las rechazaria. Facturacion la
+       * gestiona en el SIE; nunca se cambian los montos pactados para que el SIE los acepte.
+       */
+      const motivoPendiente: MotivoPendienteSie | null = process.env[SIE_AUSPICIOS_HABILITADO] !== "true"
+        ? MOTIVOS_PENDIENTE_SIE.ENVIO_DESHABILITADO
+        : !datos.iimpContrato && cuotasRechazadasPorSie(datos.planCuotas, this.cuotasDeReserva(datos)).length > 0
+          ? MOTIVOS_PENDIENTE_SIE.CUOTAS_NO_PROPORCIONALES
+          : null;
+      if (motivoPendiente) {
+        return this.registrarSoloEnWeb(cuotaId, cuotaOrigen.numero, fact.solicitudId, datos, documentosNuevos, archivos, requisitos, origen, correosCopia, motivoPendiente);
       }
     } else if (datos.iimpContrato) {
       throw new DomainError(`La reserva ya fue registrada en el IIMP (contrato ${datos.iimpContrato})`, API_ERROR_CODES.CONFLICT, 409);
@@ -589,7 +602,7 @@ export class SolicitarFacturaApplicationService {
 
   /**
    * Stands y auspicios sin envio al SIE: registra la factura de la cuota (una linea por concepto) y guarda lo declarado
-   * (requisitos y archivos) para enviarlo cuando el SIE lo reciba.
+   * (requisitos y archivos) para enviarlo cuando el SIE lo reciba. `motivo` dice por que no se envio.
    */
   private async registrarSoloEnWeb(
     cuotaId: string,
@@ -601,6 +614,7 @@ export class SolicitarFacturaApplicationService {
     requisitos: RequisitosFacturacionInput | null,
     origen: OrigenSolicitudFactura | null,
     correosCopia: string[] = [],
+    motivo: MotivoPendienteSie = MOTIVOS_PENDIENTE_SIE.ENVIO_DESHABILITADO,
   ): Promise<ResultadoSolicitudFactura> {
     const por = origen?.registradoPor ?? "sistema";
     const lote = await this.facturacion.agregarDocumentosCuota(cuotaId, lineas, ESTADOS_DOCUMENTO_CUOTA.PENDIENTE_SIE, por);
@@ -612,6 +626,7 @@ export class SolicitarFacturaApplicationService {
       documento: null,
       payloadEnviado: null,
       soloRegistrada: true,
+      motivoPendiente: motivo,
       lote,
       saldoCuota: 0,
     };

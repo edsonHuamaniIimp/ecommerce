@@ -288,8 +288,11 @@ pendiente de nuestro lado en la recepción.
   cada cuota es su neto más su IGV y la última recibe el redondeo del IGV (centavos); el porcentaje se guarda con
   2 decimales, solo informativo. Al SIE viaja `Porcentaje` entero (§3.3) con los importes exactos de cada cuota. Los
   planes por porcentaje y los demás tipos de solicitud no cambian.
-  **Pendiente con el SIE (pregunta 10):** si el SIE valida que la base de la cuota corresponda a `Porcentaje` (tolerancia
-  0.05), un plan por monto que no sea proporcional a porcentajes enteros será rechazado por el SIE con su propio mensaje.
+  **Confirmado en QA (03-dic-2026):** el SIE valida que la base de cada cuota sea su `Porcentaje` entero del neto
+  (*"Cuotas[1].BaseImponible (48500.00) no corresponde a su Porcentaje (33 % de 146120.00 = 48219.60)"*). Por eso, con
+  el envío encendido, si alguna cuota no es un % entero del neto la web **no la envía**: la solicitud queda registrada en
+  la web, pendiente de SIE (`MOTIVOS_PENDIENTE_SIE.CUOTAS_NO_PROPORCIONALES`), con los montos pactados intactos, y
+  Facturación la gestiona en el SIE. Los planes cuyas cuotas sí son % enteros se envían como siempre (pregunta 10).
 - Mientras `SIE_AUSPICIOS_HABILITADO` ≠ `true`, la solicitud **no se envía al SIE**: se registra en la web (líneas
   `pendiente_sie`, requisitos y archivos). Con la bandera encendida, la primera solicitud arma y envía el payload de este
   documento; las de otras cuotas quedan registradas hasta que exista la operación del §3.5.
@@ -306,4 +309,4 @@ pendiente de nuestro lado en la recepción.
 7. Solicitudes de otras cuotas (§3.5): ¿operación nueva o se reutiliza `POST /stands/reserva` con un campo de "ampliación"?
 8. Contratos ya firmados: ¿se permite pedir factura antes de la firma (excepción de Administración)?
 9. `CorreosCopia` (§3.6): ¿el SIE puede copiar estos correos como CC al enviar la factura? ¿Prefieren otro nombre del campo o un máximo distinto de 10?
-10. `Cuotas[].Porcentaje` en cuotas por monto (§3.3). **Respondido en QA (03-dic-2026):** el SIE no acepta decimales (*"Cuotas[1].Porcentaje debe ser un entero mayor que 0"*); la web ya envía enteros. Queda por confirmar: cuando el cliente fija las cuotas por monto (p. ej. 48 500 / 48 810 / 48 810 sobre 146 120 → `Porcentaje` 33 / 33 / 34), ¿el SIE registra y factura con `BaseImponible`/`Igv`/`Monto` de cada cuota (y `Conceptos[]`) sin exigir que la base corresponda a `Comercial.BaseImponible × Porcentaje / 100`? Si exige esa proporcionalidad, pedimos que para `RESERVA_EMPRESA_AUSPICIO` valide por monto (Σ bases = `Comercial.BaseImponible`, Σ montos = `Comercial.Total`).
+10. `Cuotas[].Porcentaje` en cuotas por monto (§3.3). **Respondido en QA (03-dic-2026):** el SIE no acepta decimales (*"Cuotas[1].Porcentaje debe ser un entero mayor que 0"*); la web ya envía enteros. Y cuando el cliente fija las cuotas por monto (p. ej. 48 500 / 48 810 / 48 810 sobre 146 120 → `Porcentaje` 33 / 33 / 34), el SIE responde *"Cuotas[1].BaseImponible (48500.00) no corresponde a su Porcentaje (33 % de 146120.00 = 48219.60)"*. **Pedido:** que para `RESERVA_EMPRESA_AUSPICIO` valide por monto (Σ `Cuotas[].BaseImponible` = `Comercial.BaseImponible`, Σ `Cuotas[].Monto` = `Comercial.Total`, `BaseImponible + Igv = Monto` por cuota) y tome `Porcentaje` como referencial. Mientras tanto la web no envía esas solicitudes (quedan pendientes de SIE en la web).
