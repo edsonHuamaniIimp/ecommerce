@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { MAX_CUOTAS_PERSONALIZADAS } from "@/lib/shared/constants";
-import { calcularCuotasPorMonto, planCuotasConFechas, porcentajeParaSie, porcentajesValidos, validarPlanFacturacion } from "@/lib/shared/utils/cuotas";
+import { MAX_CUOTAS_PERSONALIZADAS, MODOS_CUOTAS } from "@/lib/shared/constants";
+import { calcularCuotasPorMonto, planCuotasPorMonto, porcentajesEnterosParaSie, porcentajesValidos, tieneDecimalesMaximos, validarPlanFacturacion } from "@/lib/shared/utils/cuotas";
 import { calcularImportes } from "@/lib/shared/utils/importes";
 import { importesPorCuota } from "../extension-reserva-iimp";
 
 /**
- * Auditoria de montos de las cuotas fijadas por monto exacto (stands y auspicios).
- * Los casos salen de un PRNG determinista: son siempre los mismos y el resultado no depende del azar.
+ * Auditoria de montos de las cuotas fijadas por monto (stands y auspicios, `MODOS_CUOTAS.MONTO`): el monto sin IGV manda,
+ * el porcentaje (2 decimales) es informativo y al SIE viaja entero. Los casos salen de un PRNG determinista.
  */
 function prng(semilla: number): () => number {
   let a = semilla;
@@ -50,80 +50,48 @@ const generar = (semilla: number, rango: Rango, cantidad: number): Caso[] => {
 
 const aCuotas = ({ netosC, baseC }: Caso) => {
   const base = baseC / 100;
-  const total = calcularImportes(base).total;
-  return { base, total, resultado: calcularCuotasPorMonto(netosC.map((c) => c / 100), base, total) };
+  const netos = netosC.map((c) => c / 100);
+  return { base, netos, total: calcularImportes(base).total, resultado: calcularCuotasPorMonto(netos, base) };
 };
 
-/** Netos del contrato en centavos: tope de la gama probada (5,000,000) y el limite verificado con 6 decimales al SIE (1,000,000). */
-const SIN_LIMITE_C = 500_000_000;
-const HASTA_1M_C = 100_000_000;
+/** Neto del contrato de hasta 5,000,000 (centavos). */
+const TOPE_C = 500_000_000;
 
-describe("auditoria de montos: cuotas por monto exacto", () => {
-  const casosCentavos = generar(20261203, { minC: 100_000, maxC: SIN_LIMITE_C, pasoC: 1 }, 20_000);
-  const casosEnteros = generar(20261204, { minC: 100_000, maxC: SIN_LIMITE_C, pasoC: 100 }, 20_000);
+describe("auditoria de montos: cuotas por monto (2 decimales)", () => {
+  const casosCentavos = generar(20261203, { minC: 100_000, maxC: TOPE_C, pasoC: 1 }, 20_000);
+  const casosEnteros = generar(20261204, { minC: 100_000, maxC: TOPE_C, pasoC: 100 }, 20_000);
+  const todos = [...casosCentavos, ...casosEnteros];
 
-  it("el cliente y el servidor calculan los mismos montos, suman el total al centavo y pasan todas las validaciones", () => {
-    for (const caso of [...casosCentavos, ...casosEnteros]) {
-      const { total, resultado: r } = aCuotas(caso);
+  it("el cliente y el servidor calculan los mismos montos, suman el total al centavo y pasan la validacion de facturacion", () => {
+    for (const caso of todos) {
+      const { base, netos, total, resultado: r } = aCuotas(caso);
       expect(r.cuadra).toBe(true);
-
-      const plan = planCuotasConFechas(total, r.porcentajes, caso.netosC.map(() => null));
-      expect(plan.map((c) => c.monto)).toEqual(r.montos);
-      expect(plan.reduce((s, c) => s + Math.round(c.monto * 100), 0)).toBe(Math.round(total * 100));
+      const plan = planCuotasPorMonto(netos, base, netos.map(() => null));
+      expect(plan?.map((c) => c.monto)).toEqual(r.montos);
+      expect(plan?.map((c) => c.montoNeto)).toEqual(netos);
+      expect(r.montos.reduce((s, m) => s + Math.round(m * 100), 0)).toBe(Math.round(total * 100));
       expect(porcentajesValidos(r.porcentajes, MAX_CUOTAS_PERSONALIZADAS)).toBe(true);
-      expect(Math.abs(r.porcentajes.reduce((s, p) => s + p, 0) - 100)).toBeLessThan(1e-7);
-      expect(() => validarPlanFacturacion({ cuotas: plan.map((c) => ({ numero: c.numero, porcentaje: c.porcentaje, monto: c.monto })) })).not.toThrow();
+      expect(r.porcentajes.every((p) => tieneDecimalesMaximos(p, 2) && p >= 0.01)).toBe(true);
+      const cuotas = (plan ?? []).map((c) => ({ numero: c.numero, porcentaje: c.porcentaje, monto: c.monto }));
+      expect(() => validarPlanFacturacion({ cuotas, modoCuotas: MODOS_CUOTAS.MONTO })).not.toThrow();
     }
   });
 
-  it("montos en unidades enteras: la base facturada de cada cuota es exactamente el neto pactado", () => {
-    for (const caso of casosEnteros) {
+  it("la base facturada de cada cuota es EXACTAMENTE el monto sin IGV pactado (con centavos o en unidades)", () => {
+    for (const caso of todos) {
       const { base, resultado: r } = aCuotas(caso);
       importesPorCuota(r.montos, base).forEach((importe, i) => {
         expect(Math.round(Number(importe.baseImponible) * 100)).toBe(caso.netosC[i]);
+        expect(Math.round(Number(importe.monto) * 100)).toBe(Math.round((r.montos[i] as number) * 100));
       });
     }
   });
 
-  it("montos con centavos: la base facturada de cada cuota se desvia como maximo 2 centavos del neto pactado", () => {
-    let maxima = 0;
-    for (const caso of casosCentavos) {
-      const { base, resultado: r } = aCuotas(caso);
-      importesPorCuota(r.montos, base).forEach((importe, i) => {
-        maxima = Math.max(maxima, Math.abs(Math.round(Number(importe.baseImponible) * 100) - (caso.netosC[i] as number)));
-      });
+  it("al SIE viajan porcentajes enteros >= 1 que suman 100 (el SIE rechaza decimales)", () => {
+    for (const caso of todos) {
+      const sie = porcentajesEnterosParaSie(aCuotas(caso).resultado.porcentajes);
+      expect(sie.every((p) => Number.isInteger(p) && p >= 1)).toBe(true);
+      expect(sie.reduce((s, p) => s + p, 0)).toBe(100);
     }
-    expect(maxima).toBeLessThanOrEqual(2);
-  });
-
-  /** Mayor desviacion (centavos) entre la base de cada cuota y base × porcentaje, la comparacion que hace el SIE (tolera 5). */
-  const maxDesvioSie = (casos: Caso[], porcentajesDe: (p: number[]) => number[]): number => {
-    let maxima = 0;
-    for (const caso of casos) {
-      const { base, resultado: r } = aCuotas(caso);
-      const porcentajes = porcentajesDe(r.porcentajes);
-      importesPorCuota(r.montos, base).forEach((importe, i) => {
-        const baseCuotaC = Math.round(Number(importe.baseImponible) * 100);
-        maxima = Math.max(maxima, Math.abs(baseCuotaC - (caso.baseC * (porcentajes[i] as number)) / 100));
-      });
-    }
-    return maxima;
-  };
-
-  /** Porcentajes tal como viajan al SIE: 6 decimales y la ultima cuadra el 100 %. */
-  const porcentajesSie = (porcentajes: number[]): number[] => {
-    const sie = porcentajes.map(porcentajeParaSie);
-    sie[sie.length - 1] = porcentajeParaSie(100 - sie.slice(0, -1).reduce((s, p) => s + p, 0));
-    return sie;
-  };
-
-  it("SIE con 6 decimales: hasta 1,000,000 de neto la base de cada cuota queda dentro de la tolerancia del SIE (0.05)", () => {
-    const hasta1M = [...casosCentavos, ...casosEnteros].filter((c) => c.baseC <= HASTA_1M_C);
-    expect(hasta1M.length).toBeGreaterThan(5_000);
-    expect(maxDesvioSie(hasta1M, porcentajesSie)).toBeLessThanOrEqual(5);
-  });
-
-  it("SIE con los 8 decimales guardados: toda la gama (hasta 5,000,000 de neto) queda dentro de la tolerancia", () => {
-    expect(maxDesvioSie([...casosCentavos, ...casosEnteros], (p) => p)).toBeLessThanOrEqual(5);
   });
 });

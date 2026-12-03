@@ -27,6 +27,8 @@ import { permiteCorreosSolicitud } from "@/lib/shared/utils/correos-solicitud";
 import { resolverIdiomaDestinatario } from "@/application/idioma/resolver-idioma";
 import { ALERTA_CLAVES } from "@/lib/shared/alert-templates";
 import { DomainError } from "@/lib/server/router";
+import type { PlanCuotasSolicitud } from "@/domain/models/entities";
+import { planPorMontoSiCorresponde, type CuotaSolicitada } from "@/application/contratos/cuotas-por-monto";
 
 /** Auspicio elegido del catalogo de KBServicios, con el importe pactado (neto, en `moneda`). */
 export interface AuspicioAdminInput {
@@ -176,7 +178,8 @@ export class ReservaApplicationService {
     descuentoMonto?: number;
     /** Descuento porcentual por stand; excluyente con el descuento global. */
     descuentosPorStand?: Array<{ standId: string; tipo: TipoDescuentoGlobal; valor: number }>;
-    cuotas: Array<{ porcentaje: number; fechaVencimiento: string }>;
+    /** Stands y auspicios: cada cuota con su monto sin IGV (`montoNeto`), que manda sobre el porcentaje. */
+    cuotas: CuotaSolicitada[];
     actorEmail: string;
   }): Promise<{ ok: boolean; message: string; solicitudId?: string; estado?: string; estadoPago?: string }> {
     if (!this.empresaRepo) {
@@ -418,13 +421,148 @@ export class ReservaApplicationService {
     }
   }
 
+  /**
+   * Snapshot del plan de cuotas de una solicitud nueva: neto de lista, descuento (global o por stand), importes y
+   * cuotas (por porcentaje o, en stands y auspicios, por monto sin IGV). Lanza si algo no es valido.
+   */
+  private planDeLaSolicitud(params: {
+    request: Parameters<ReservaApplicationService["crear"]>[0];
+    cuotas: CuotaSolicitada[];
+    validos: Array<{ dbId: string; standCode: string; precio: number }>;
+    moneda: MonedaContrato;
+    tipoCambio: number;
+    netoAuspicios: number;
+    configCuotas: Parameters<typeof configCuotasValida>[0];
+  }): PlanCuotasSolicitud {
+    const { request, cuotas, validos, moneda, tipoCambio, netoAuspicios, configCuotas } = params;
+    const netoUsd = validos.reduce((total, stand) => total + stand.precio, 0);
+    const netoLista = redondear2(convertirNeto(netoUsd, moneda, tipoCambio) + netoAuspicios);
+    const descuentoPorcentaje = request.descuentoPorcentaje ?? 0;
+    const descuentoMontoSolicitado = request.descuentoMonto ?? 0;
+    if (descuentoPorcentaje > 0 && descuentoMontoSolicitado > 0) {
+      throw new DomainError(
+        "Indica un solo tipo de descuento: porcentaje o monto fijo.",
+        API_ERROR_CODES.VALIDATION,
+        400,
+      );
+    }
+    if (descuentoMontoSolicitado > 0 && !descuentoMontoValido(netoLista, descuentoMontoSolicitado)) {
+      throw new DomainError(
+        "El descuento fijo debe ser mayor a 0, tener maximo 2 decimales y no superar el neto.",
+        API_ERROR_CODES.VALIDATION,
+        400,
+      );
+    }
+    const descuentosSolicitados = request.descuentosPorStand ?? [];
+    let neto: number;
+    let descuentoTipoSnapshot: TipoDescuento;
+    let descuentoValorSnapshot: number;
+    let descuentosDetalle: Array<{
+      standId: string;
+      standCode: string;
+      precio: number;
+      tipo: TipoDescuentoGlobal;
+      valor: number;
+      porcentaje: number;
+      descuentoMonto: number;
+      neto: number;
+    }> | undefined;
+
+    if (descuentosSolicitados.length > 0) {
+      const idsValidos = new Set(validos.map((stand) => stand.dbId));
+      const mapaDescuentos = new Map<string, { tipo: TipoDescuentoGlobal; valor: number }>();
+      for (const item of descuentosSolicitados) {
+        if (!idsValidos.has(item.standId)) {
+          throw new DomainError(
+            "Un descuento por stand referencia un stand que no pertenece a la solicitud.",
+            API_ERROR_CODES.VALIDATION,
+            400,
+          );
+        }
+        if (mapaDescuentos.has(item.standId)) {
+          throw new DomainError("Hay descuentos duplicados para el mismo stand.", API_ERROR_CODES.VALIDATION, 400);
+        }
+        mapaDescuentos.set(item.standId, { tipo: item.tipo, valor: item.valor });
+      }
+      descuentosDetalle = validos.map((stand) => {
+        const descuento = mapaDescuentos.get(stand.dbId);
+        const precio = convertirNeto(stand.precio, moneda, tipoCambio);
+        if (
+          descuento?.tipo === TIPOS_DESCUENTO.MONTO &&
+          !descuentoMontoValido(precio, descuento.valor)
+        ) {
+          throw new DomainError(
+            `El descuento fijo del stand ${stand.standCode} no puede superar su precio neto.`,
+            API_ERROR_CODES.VALIDATION,
+            400,
+          );
+        }
+        const netoStand = !descuento
+          ? precio
+          : descuento.tipo === TIPOS_DESCUENTO.MONTO
+            ? aplicarDescuentoMonto(precio, descuento.valor)
+            : aplicarDescuentoNeto(precio, descuento.valor);
+        return {
+          standId: stand.dbId,
+          standCode: stand.standCode,
+          precio,
+          tipo: descuento?.tipo ?? TIPOS_DESCUENTO.PORCENTAJE,
+          valor: descuento?.valor ?? 0,
+          porcentaje: descuento?.tipo === TIPOS_DESCUENTO.PORCENTAJE ? descuento.valor : 0,
+          descuentoMonto: redondear2(precio - netoStand),
+          neto: netoStand,
+        };
+      });
+      /* El descuento por stand no alcanza a los auspicios: entran a precio pactado. */
+      neto = redondear2(descuentosDetalle.reduce((total, item) => total + item.neto, 0) + netoAuspicios);
+      descuentoTipoSnapshot = TIPOS_DESCUENTO.POR_STAND;
+      descuentoValorSnapshot = 0;
+    } else {
+      neto = descuentoMontoSolicitado > 0
+        ? aplicarDescuentoMonto(netoLista, descuentoMontoSolicitado)
+        : aplicarDescuentoNeto(netoLista, descuentoPorcentaje);
+      descuentoTipoSnapshot = descuentoMontoSolicitado > 0 ? TIPOS_DESCUENTO.MONTO : TIPOS_DESCUENTO.PORCENTAJE;
+      descuentoValorSnapshot = descuentoMontoSolicitado > 0 ? descuentoMontoSolicitado : descuentoPorcentaje;
+    }
+    const importes = calcularImportes(neto);
+    if (!(neto > 0)) {
+      throw new DomainError(
+        "El descuento no puede dejar el total del contrato en cero.",
+        API_ERROR_CODES.VALIDATION,
+        400,
+      );
+    }
+    /* Stands y auspicios: el monto sin IGV de cada cuota manda (debe sumar exactamente el neto). */
+    const porMonto = planPorMontoSiCorresponde(request.tipo, cuotas, importes.valorVenta, moneda);
+    const porcentajes = porMonto ? porMonto.cuotas.map((cuota) => cuota.porcentaje) : cuotas.map((cuota) => cuota.porcentaje);
+    const fechas = cuotas.map((cuota) => cuota.fechaVencimiento);
+    return {
+      modalidad: request.omitirValidacionCronograma || configCuotasValida(configCuotas)
+        ? MODOS_PAGO.PERSONALIZADO
+        : modalidadDeCuotas(porcentajes),
+      cuotas: porMonto ? porMonto.cuotas : planCuotasConFechas(importes.total, porcentajes, fechas),
+      ...(porMonto ? { modoCuotas: porMonto.modoCuotas } : {}),
+      moneda,
+      tipoCambio,
+      descuentoPorcentaje,
+      descuentoTipo: descuentoTipoSnapshot,
+      descuentoValor: descuentoValorSnapshot,
+      ...(descuentosDetalle ? { descuentosPorStand: descuentosDetalle } : {}),
+      netoLista,
+      descuentoMonto: redondear2(netoLista - neto),
+      netoDescontado: neto,
+      igv: importes.igv,
+      total: importes.total,
+    };
+  }
+
   async crear(request: {
     /** Auspicios (solo solicitud administrativa con auspicios); su neto se suma al plan de cuotas. */
     auspicios?: AuspicioAdminInput[];
     standIds: string[];
     documentos?: string[];
-    /** Cronograma elegido en el wizard: snapshot para el contrato final. */
-    cuotas?: Array<{ porcentaje: number; fechaVencimiento: string }>;
+    /** Cronograma elegido en el wizard: snapshot para el contrato final (stands y auspicios: con monto sin IGV). */
+    cuotas?: CuotaSolicitada[];
     datos?: {
       razonSocial: string;
       tipoDocumento: string;
@@ -599,6 +737,11 @@ export class ReservaApplicationService {
     }
     const netoAuspicios = redondear2(auspiciosPersistir.reduce((total, a) => total + a.importeContrato, 0));
 
+    /* Plan de cuotas (descuentos y, en stands y auspicios, montos por cuota): se valida ANTES de mutar los stands. */
+    const planSolicitud = request.cuotas && request.cuotas.length > 0
+      ? this.planDeLaSolicitud({ request, cuotas: request.cuotas, validos, moneda, tipoCambio, netoAuspicios, configCuotas })
+      : null;
+
     // Fase 2: aplicar los cambios solo si todo paso la validacion.
     if (request.holdId) {
       const holdValido = request.userSub
@@ -667,125 +810,8 @@ export class ReservaApplicationService {
           }
         }
 
-        /* Snapshot del cronograma elegido: el contrato se genera al final. */
-        if (request.cuotas && request.cuotas.length > 0) {
-          const netoUsd = validos.reduce((total, stand) => total + stand.precio, 0);
-          const netoLista = redondear2(convertirNeto(netoUsd, moneda, tipoCambio) + netoAuspicios);
-          const descuentoPorcentaje = request.descuentoPorcentaje ?? 0;
-          const descuentoMontoSolicitado = request.descuentoMonto ?? 0;
-          if (descuentoPorcentaje > 0 && descuentoMontoSolicitado > 0) {
-            throw new DomainError(
-              "Indica un solo tipo de descuento: porcentaje o monto fijo.",
-              API_ERROR_CODES.VALIDATION,
-              400,
-            );
-          }
-          if (descuentoMontoSolicitado > 0 && !descuentoMontoValido(netoLista, descuentoMontoSolicitado)) {
-            throw new DomainError(
-              "El descuento fijo debe ser mayor a 0, tener maximo 2 decimales y no superar el neto.",
-              API_ERROR_CODES.VALIDATION,
-              400,
-            );
-          }
-          const descuentosSolicitados = request.descuentosPorStand ?? [];
-          let neto: number;
-          let descuentoTipoSnapshot: TipoDescuento;
-          let descuentoValorSnapshot: number;
-          let descuentosDetalle: Array<{
-            standId: string;
-            standCode: string;
-            precio: number;
-            tipo: TipoDescuentoGlobal;
-            valor: number;
-            porcentaje: number;
-            descuentoMonto: number;
-            neto: number;
-          }> | undefined;
-
-          if (descuentosSolicitados.length > 0) {
-            const idsValidos = new Set(validos.map((stand) => stand.dbId));
-            const mapaDescuentos = new Map<string, { tipo: TipoDescuentoGlobal; valor: number }>();
-            for (const item of descuentosSolicitados) {
-              if (!idsValidos.has(item.standId)) {
-                throw new DomainError(
-                  "Un descuento por stand referencia un stand que no pertenece a la solicitud.",
-                  API_ERROR_CODES.VALIDATION,
-                  400,
-                );
-              }
-              if (mapaDescuentos.has(item.standId)) {
-                throw new DomainError("Hay descuentos duplicados para el mismo stand.", API_ERROR_CODES.VALIDATION, 400);
-              }
-              mapaDescuentos.set(item.standId, { tipo: item.tipo, valor: item.valor });
-            }
-            descuentosDetalle = validos.map((stand) => {
-              const descuento = mapaDescuentos.get(stand.dbId);
-              const precio = convertirNeto(stand.precio, moneda, tipoCambio);
-              if (
-                descuento?.tipo === TIPOS_DESCUENTO.MONTO &&
-                !descuentoMontoValido(precio, descuento.valor)
-              ) {
-                throw new DomainError(
-                  `El descuento fijo del stand ${stand.standCode} no puede superar su precio neto.`,
-                  API_ERROR_CODES.VALIDATION,
-                  400,
-                );
-              }
-              const netoStand = !descuento
-                ? precio
-                : descuento.tipo === TIPOS_DESCUENTO.MONTO
-                  ? aplicarDescuentoMonto(precio, descuento.valor)
-                  : aplicarDescuentoNeto(precio, descuento.valor);
-              return {
-                standId: stand.dbId,
-                standCode: stand.standCode,
-                precio,
-                tipo: descuento?.tipo ?? TIPOS_DESCUENTO.PORCENTAJE,
-                valor: descuento?.valor ?? 0,
-                porcentaje: descuento?.tipo === TIPOS_DESCUENTO.PORCENTAJE ? descuento.valor : 0,
-                descuentoMonto: redondear2(precio - netoStand),
-                neto: netoStand,
-              };
-            });
-            /* El descuento por stand no alcanza a los auspicios: entran a precio pactado. */
-            neto = redondear2(descuentosDetalle.reduce((total, item) => total + item.neto, 0) + netoAuspicios);
-            descuentoTipoSnapshot = TIPOS_DESCUENTO.POR_STAND;
-            descuentoValorSnapshot = 0;
-          } else {
-            neto = descuentoMontoSolicitado > 0
-              ? aplicarDescuentoMonto(netoLista, descuentoMontoSolicitado)
-              : aplicarDescuentoNeto(netoLista, descuentoPorcentaje);
-            descuentoTipoSnapshot = descuentoMontoSolicitado > 0 ? TIPOS_DESCUENTO.MONTO : TIPOS_DESCUENTO.PORCENTAJE;
-            descuentoValorSnapshot = descuentoMontoSolicitado > 0 ? descuentoMontoSolicitado : descuentoPorcentaje;
-          }
-          const importes = calcularImportes(neto);
-          if (!(neto > 0)) {
-            throw new DomainError(
-              "El descuento no puede dejar el total del contrato en cero.",
-              API_ERROR_CODES.VALIDATION,
-              400,
-            );
-          }
-          const porcentajes = request.cuotas.map((cuota) => cuota.porcentaje);
-          const fechas = request.cuotas.map((cuota) => cuota.fechaVencimiento);
-          await this.solicitudesRepo.guardarPlanCuotas(solicitudId, {
-            modalidad: request.omitirValidacionCronograma || configCuotasValida(configCuotas)
-              ? MODOS_PAGO.PERSONALIZADO
-              : modalidadDeCuotas(porcentajes),
-            cuotas: planCuotasConFechas(importes.total, porcentajes, fechas),
-            moneda,
-            tipoCambio,
-            descuentoPorcentaje,
-            descuentoTipo: descuentoTipoSnapshot,
-            descuentoValor: descuentoValorSnapshot,
-            ...(descuentosDetalle ? { descuentosPorStand: descuentosDetalle } : {}),
-            netoLista,
-            descuentoMonto: redondear2(netoLista - neto),
-            netoDescontado: neto,
-            igv: importes.igv,
-            total: importes.total,
-          });
-        }
+        /* Snapshot del cronograma elegido (calculado y validado antes de mutar): el contrato se genera al final. */
+        if (planSolicitud) await this.solicitudesRepo.guardarPlanCuotas(solicitudId, planSolicitud);
 
         // Alerta a los revisores del nivel local "Asociado" (unifica Logistica + Comunicacion).
         for (const rol of ROLES_REVISION_ASOCIADO) {

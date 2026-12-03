@@ -1,6 +1,6 @@
-import { CUOTAS_DIAS_MIN_ENTRE, CUOTAS_FECHA_MAXIMA, CUOTAS_MESES_MAX_POR_CUOTA, CUOTAS_PORCENTAJE_DECIMALES_EXACTO, CUOTAS_PORCENTAJE_DECIMALES_SIE, CUOTAS_PORCENTAJE_PASO, CUOTAS_PORCENTAJE_TOLERANCIA, HITOS_CUOTAS, MAX_CUOTAS_PERSONALIZADAS, MODALIDADES_CUOTAS, MODOS_PAGO, PORCENTAJES_POR_MODALIDAD, type ModalidadCuotas } from "@/lib/shared/constants";
+import { CUOTAS_DIAS_MIN_ENTRE, CUOTAS_FECHA_MAXIMA, CUOTAS_MESES_MAX_POR_CUOTA, CUOTAS_PORCENTAJE_PASO, CUOTAS_PORCENTAJE_TOTAL, CUOTAS_PORCENTAJE_TOLERANCIA, HITOS_CUOTAS, MAX_CUOTAS_PERSONALIZADAS, MODALIDADES_CUOTAS, MODOS_CUOTAS, MODOS_PAGO, PORCENTAJES_POR_MODALIDAD, type ModalidadCuotas } from "@/lib/shared/constants";
 import { dateUtils } from "./date";
-import { redondear2, sumarMontos } from "./importes";
+import { calcularImportes, redondear2, sumarMontos } from "./importes";
 
 /** Cuota del cronograma del contrato (Anexo 2). */
 export interface CuotaPlan {
@@ -9,6 +9,8 @@ export interface CuotaPlan {
   monto: number;
   /** Fecha de vencimiento ISO (yyyy-mm-dd) o null si no aplica. */
   fechaVencimiento: string | null;
+  /** Solo en los planes por monto (`MODOS_CUOTAS.MONTO`): monto sin IGV pactado de la cuota. */
+  montoNeto?: number;
 }
 
 /**
@@ -19,6 +21,8 @@ export interface PlanFacturacionValidable {
   cuotas?: Array<{ numero?: number; porcentaje?: number; monto: number }>;
   moneda?: string;
   tipoCambio?: number | null;
+  /** `MODOS_CUOTAS.MONTO`: el monto manda y el porcentaje es informativo (no se exige monto = total x porcentaje). */
+  modoCuotas?: string;
 }
 
 export function validarPlanFacturacion(plan: PlanFacturacionValidable | null | undefined): number {
@@ -57,7 +61,8 @@ export function validarPlanFacturacion(plan: PlanFacturacionValidable | null | u
     throw new Error("El total del plan de facturacion debe ser mayor a cero");
   }
 
-  if (tienePorcentajes) {
+  /* En el plan por monto el porcentaje (2 decimales) es informativo: los montos ya se validaron contra el neto al crearlo. */
+  if (tienePorcentajes && plan?.modoCuotas !== MODOS_CUOTAS.MONTO) {
     let acumulado = 0;
     cuotas.forEach((cuota, index) => {
       const esUltima = index === cuotas.length - 1;
@@ -454,52 +459,77 @@ export function fechasCuotasValidas(fechas: Array<string | null>, hoyISO: string
 
 const aCentavos = (valor: number): number => Math.round((valor + Number.EPSILON) * 100);
 
-function redondearDecimales(valor: number, decimales: number): number {
-  const factor = 10 ** decimales;
-  return Math.round((valor + Number.EPSILON) * factor) / factor;
-}
-
-/** Cuotas fijadas por monto: porcentajes derivados y montos con IGV tal como los calculara el servidor. */
+/** Cuotas fijadas por monto (`MODOS_CUOTAS.MONTO`): porcentajes informativos y montos con IGV del plan. */
 export interface CuotasPorMonto {
-  /** Porcentaje de cada cuota con `CUOTAS_PORCENTAJE_DECIMALES_EXACTO` decimales (la ultima cuadra el 100 %). */
+  /** Porcentaje informativo de cada cuota, con 2 decimales; suman 100 (la ultima recibe lo que falta). */
   porcentajes: number[];
-  /** Monto con IGV de cada cuota: el mismo calculo que `planCuotasConFechas` (la ultima absorbe el resto). */
+  /** Monto con IGV de cada cuota: su neto + su IGV; la ultima recibe lo que falta para el total (redondeo del IGV). */
   montos: number[];
   /** Suma de los montos sin IGV ingresados. */
   sumaNetos: number;
-  /** Todas las cuotas tienen monto y suman exactamente la base neta. */
+  /** Todas las cuotas tienen monto en centavos, suman exactamente la base neta y la ultima no queda con IGV negativo. */
   cuadra: boolean;
 }
 
+/** Porcentajes informativos con 2 decimales que suman 100: la ultima recibe lo que falta (o la mayor, si a la ultima no le alcanza). */
+function porcentajesInformativos(netosC: number[], baseC: number, cuadra: boolean): number[] {
+  const porcentajes = netosC.map((c) => (baseC > 0 && c > 0 ? Math.max(CUOTAS_PORCENTAJE_PASO, redondear2((c * 100) / baseC)) : 0));
+  if (!cuadra) return porcentajes;
+  const ultima = porcentajes.length - 1;
+  const previos = porcentajes.slice(0, ultima).reduce((suma, p) => suma + p, 0);
+  const resto = redondear2(100 - previos);
+  if (resto >= CUOTAS_PORCENTAJE_PASO) {
+    porcentajes[ultima] = resto;
+    return porcentajes;
+  }
+  porcentajes[ultima] = CUOTAS_PORCENTAJE_PASO;
+  const mayor = porcentajes.indexOf(Math.max(...porcentajes));
+  porcentajes[mayor] = redondear2((porcentajes[mayor] ?? 0) + 100 - porcentajes.reduce((suma, p) => suma + p, 0));
+  return porcentajes;
+}
+
 /**
- * Cuotas por monto exacto: el usuario fija el monto SIN IGV de cada cuota y de ahi salen los porcentajes con
- * precision suficiente para que el servidor (que arma el plan desde porcentajes) reproduzca los montos al centavo.
- * `baseNeta` es el neto del contrato (sin IGV) y `total` el total con IGV.
+ * Cuotas por monto exacto: el usuario fija el monto SIN IGV de cada cuota. El monto con IGV de cada cuota es su neto
+ * mas su IGV y la ultima recibe lo que falta para el total (el redondeo del IGV, centavos); asi la base de cada cuota
+ * es exactamente lo tecleado. El porcentaje (2 decimales) es solo informativo. `baseNeta` es el neto del contrato
+ * (sin IGV); el total con IGV es `calcularImportes(baseNeta).total`, el mismo que guarda el servidor.
  */
-export function calcularCuotasPorMonto(netos: number[], baseNeta: number, total: number): CuotasPorMonto {
+export function calcularCuotasPorMonto(netos: number[], baseNeta: number): CuotasPorMonto {
+  const valida = Number.isFinite(baseNeta) && baseNeta > 0;
+  const total = valida ? calcularImportes(baseNeta).total : 0;
   const netosC = netos.map((neto) => (Number.isFinite(neto) && neto > 0 ? aCentavos(neto) : 0));
-  const baseC = aCentavos(baseNeta);
+  const baseC = valida ? aCentavos(baseNeta) : 0;
   const sumaC = netosC.reduce((suma, c) => suma + c, 0);
   /* Un monto con mas de 2 decimales (p. ej. 48500.004) no cuadra: nunca se redondea en silencio. */
   const enCentavos = netos.every((neto) => tieneDecimalesMaximos(neto, 2));
-  const cuadra = netosC.length > 0 && baseC > 0 && enCentavos && netosC.every((c) => c > 0) && sumaC === baseC;
   const ultima = netosC.length - 1;
+  const sumaCuadra = netosC.length > 0 && baseC > 0 && enCentavos && netosC.every((c) => c > 0) && sumaC === baseC;
 
-  const porcentajes = netosC.map((c) => (baseC > 0 ? redondearDecimales((c / baseC) * 100, CUOTAS_PORCENTAJE_DECIMALES_EXACTO) : 0));
-  if (cuadra && ultima > 0) {
-    const previos = porcentajes.slice(0, ultima).reduce((suma, p) => suma + p, 0);
-    porcentajes[ultima] = redondearDecimales(100 - previos, CUOTAS_PORCENTAJE_DECIMALES_EXACTO);
+  const montos = netosC.map((c) => (c > 0 ? calcularImportes(c / 100).total : 0));
+  if (sumaCuadra) {
+    const previos = montos.slice(0, ultima).reduce((suma, monto) => suma + aCentavos(monto), 0);
+    montos[ultima] = Math.max(0, (aCentavos(total) - previos) / 100);
   }
+  /* La ultima cuota absorbe el redondeo del IGV; nunca puede quedar con un IGV negativo (cuota final de centavos). */
+  const cuadra = sumaCuadra && aCentavos(montos[ultima] ?? 0) >= (netosC[ultima] ?? 0);
 
-  const montos: number[] = [];
-  let acumulado = 0;
-  porcentajes.forEach((porcentaje, i) => {
-    const monto = i === ultima && cuadra ? Math.max(0, redondear2(total - acumulado)) : montoCuotaDesdePorcentaje(total, porcentaje);
-    acumulado = redondear2(acumulado + monto);
-    montos.push(monto);
-  });
+  return { porcentajes: porcentajesInformativos(netosC, baseC, cuadra), montos, sumaNetos: sumaC / 100, cuadra };
+}
 
-  return { porcentajes, montos, sumaNetos: sumaC / 100, cuadra };
+/**
+ * Plan por monto que guarda el servidor (`MODOS_CUOTAS.MONTO`): cada cuota con su monto sin IGV, su monto con IGV y su
+ * porcentaje informativo. Devuelve null si los montos no cuadran exactamente con el neto del contrato.
+ */
+export function planCuotasPorMonto(netos: number[], baseNeta: number, fechas: Array<string | null>): CuotaPlan[] | null {
+  const calculo = calcularCuotasPorMonto(netos, baseNeta);
+  if (!calculo.cuadra) return null;
+  return netos.map((neto, i) => ({
+    numero: i + 1,
+    porcentaje: calculo.porcentajes[i] ?? 0,
+    monto: calculo.montos[i] ?? 0,
+    montoNeto: redondear2(neto),
+    fechaVencimiento: fechas[i] ?? null,
+  }));
 }
 
 /** True si el valor (porcentaje o monto) tiene como maximo `decimales` decimales, sin falsos negativos por coma flotante. */
@@ -516,7 +546,23 @@ export function porcentajeVisible(porcentaje: number): string {
   return String(Number(porcentaje.toFixed(2)));
 }
 
-/** Porcentaje con que viaja al SIE: el entero si lo es; si no, con `CUOTAS_PORCENTAJE_DECIMALES_SIE` decimales. */
-export function porcentajeParaSie(porcentaje: number): number {
-  return Number.isInteger(porcentaje) ? porcentaje : redondearDecimales(porcentaje, CUOTAS_PORCENTAJE_DECIMALES_SIE);
+/**
+ * Porcentajes con que viajan al SIE, que solo acepta enteros mayores que 0 que sumen 100 (rechaza decimales con
+ * "Cuotas[n].Porcentaje debe ser un entero mayor que 0"). Cada uno se redondea al entero (minimo 1) y la ultima recibe
+ * lo que falta; si a la ultima no le alcanza, se descuenta de la mayor. Con porcentajes enteros devuelve los mismos.
+ * Para planes por monto el entero es referencial: los importes exactos de la cuota viajan en BaseImponible/Igv/Monto.
+ */
+export function porcentajesEnterosParaSie(porcentajes: number[]): number[] {
+  const enteros = porcentajes.map((p) => Math.max(1, Math.round(p)));
+  const ultima = enteros.length - 1;
+  if (ultima < 0) return enteros;
+  enteros[ultima] = CUOTAS_PORCENTAJE_TOTAL - enteros.slice(0, ultima).reduce((suma, p) => suma + p, 0);
+  while ((enteros[ultima] ?? 0) < 1) {
+    const previos = enteros.slice(0, ultima);
+    const mayor = previos.indexOf(Math.max(...previos));
+    if (mayor < 0 || (enteros[mayor] ?? 0) <= 1) break;
+    enteros[mayor] = (enteros[mayor] ?? 0) - 1;
+    enteros[ultima] = (enteros[ultima] ?? 0) + 1;
+  }
+  return enteros;
 }

@@ -1450,17 +1450,20 @@ export const CUOTAS_PORCENTAJE_TOLERANCIA = 0.0001;
 /** Paso permitido del porcentaje de una cuota (hasta 2 decimales). */
 export const CUOTAS_PORCENTAJE_PASO = 0.01;
 
-/**
- * Decimales del porcentaje de una cuota fijada por su monto (stands y auspicios): con 2 decimales un total de
- * decenas de miles se desviaria decenas de dolares por cuota; con 8 el monto sale exacto al centavo.
- */
-export const CUOTAS_PORCENTAJE_DECIMALES_EXACTO = 8;
-
-/** Decimales que admite el porcentaje de una cuota fijada por porcentaje (regulares y pabellones): el paso es `CUOTAS_PORCENTAJE_PASO`. */
+/** Decimales del porcentaje de una cuota (paso `CUOTAS_PORCENTAJE_PASO`), en todos los tipos de solicitud. */
 export const CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR = 2;
 
-/** Decimales con que el porcentaje no entero de una cuota viaja al SIE (el SIE valida base = % de la lista, tolerancia 0.05). */
-export const CUOTAS_PORCENTAJE_DECIMALES_SIE = 6;
+/**
+ * Como se fijan las cuotas del plan. `porcentaje`: el porcentaje manda y el monto sale del total (la ultima cuota
+ * absorbe el redondeo). `monto` (stands y auspicios): manda el monto sin IGV de cada cuota; el monto con IGV es ese
+ * neto mas su IGV (la ultima cuota absorbe el redondeo del IGV) y el porcentaje, con 2 decimales, es solo informativo.
+ */
+export const MODOS_CUOTAS = {
+  PORCENTAJE: "porcentaje",
+  MONTO: "monto",
+} as const;
+
+export type ModoCuotas = (typeof MODOS_CUOTAS)[keyof typeof MODOS_CUOTAS];
 
 /** Monto minimo (USD) que debe tener cada cuota; si el redondeo da 0 se rechaza. */
 export const CUOTA_MONTO_MINIMO = 0.01;

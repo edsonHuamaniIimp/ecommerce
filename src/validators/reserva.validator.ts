@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AUSPICIO_IMPORTE_MAX, MAX_AUSPICIOS_SOLICITUD, MAX_RESERVA_ADMIN_STANDS, MONEDAS, TIPOS_COMPROBANTE, TIPOS_CONTRATO_VALORES, TIPOS_DESCUENTO, DESCUENTO_PORCENTAJE_MAX, DESCUENTO_PORCENTAJE_MIN } from "@/lib/shared/constants";
+import { montoNetoCuotaSchema } from "@/validators/contratos.validator";
 
 export const reservaRequestSchema = z.object({
   standIds: z.array(z.string()).min(1),
@@ -60,11 +61,15 @@ export const auspicioSolicitudSchema = z.object({
   moneda: z.enum([MONEDAS.USD, MONEDAS.PEN]),
 });
 
-/** Reserva administrativa de stands y/o auspicios (`reserva_empresa_auspicio`). */
+/**
+ * Reserva administrativa de stands y/o auspicios (`reserva_empresa_auspicio`). Sus cuotas se fijan por monto: cada una
+ * lleva su monto sin IGV (manda) y el porcentaje informativo; el servidor exige que sumen el neto del contrato.
+ */
 export const reservaAdminAuspicioSchema = reservaAdminSchema
   .extend({
     standIds: z.array(z.string()).max(MAX_RESERVA_ADMIN_STANDS).default([]),
     auspicios: z.array(auspicioSolicitudSchema).max(MAX_AUSPICIOS_SOLICITUD).default([]),
+    cuotas: z.array(reservaAdminSchema.shape.cuotas.element.extend({ montoNeto: montoNetoCuotaSchema })).min(1).max(9),
   })
   .refine((v) => v.standIds.length > 0 || v.auspicios.length > 0, {
     message: "Selecciona al menos un stand o un auspicio.",

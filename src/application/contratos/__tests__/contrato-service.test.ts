@@ -11,7 +11,7 @@ import type { IAuthRepository } from "@/domain/ports/auth-repository";
 import type { StorageAdapter } from "@/lib/server/storage";
 import type { SolicitudRow, RevisionEntity, ReevaluacionEntity } from "@/domain/models/entities";
 import type { EmpresaEntity } from "@/domain/models/empresa";
-import { PERMISSIONS, MODOS_PAGO, TIPOS_COMPROBANTE, TIPOS_CONTRATO } from "@/lib/shared/constants";
+import { PERMISSIONS, MODOS_CUOTAS, MODOS_PAGO, TIPOS_COMPROBANTE, TIPOS_CONTRATO } from "@/lib/shared/constants";
 import { calcularCuotasPorMonto, cuotasPredeterminadas } from "@/lib/shared/utils/cuotas";
 import { dateUtils } from "@/lib/shared/utils/date";
 
@@ -1523,13 +1523,15 @@ describe("ContratoApplicationService.generar — contrato posterior", () => {
   });
 });
 
-describe("ContratoApplicationService.generar — cuotas por monto exacto (stands y auspicios)", () => {
+describe("ContratoApplicationService.generar — cuotas por monto sin IGV (stands y auspicios)", () => {
   /* Excel del cliente: 146,120.00 sin IGV repartido en 48,500 / 48,810 / 48,810. */
   const NETOS = [48500, 48810, 48810];
   const FECHAS = ["2026-11-15", "2027-01-15", "2027-03-15"];
   const TOTAL_CON_IGV = 172421.6;
-  const porMonto = calcularCuotasPorMonto(NETOS, 146120, TOTAL_CON_IGV);
-  const cuotasPorMonto = porMonto.porcentajes.map((porcentaje, i) => ({ porcentaje, fechaVencimiento: FECHAS[i] as string }));
+  const MONTOS = [57230, 57595.8, 57595.8];
+  const porMonto = calcularCuotasPorMonto(NETOS, 146120);
+  const cuotasPorMonto = porMonto.porcentajes.map((porcentaje, i) => ({ porcentaje, fechaVencimiento: FECHAS[i] as string, montoNeto: NETOS[i] as number }));
+  const solicitudId = "11111111-1111-4111-8111-111111111111";
   const detalleAuspicio = (tipo: string) => ({
     tipo,
     precio: 100000,
@@ -1537,62 +1539,77 @@ describe("ContratoApplicationService.generar — cuotas por monto exacto (stands
     auspicios: [{ codAuspicio: 5, nombre: "EFECTIVO - ORO", tipo: "EFECTIVO", importeContrato: 46120 }],
   } as unknown as Partial<SolicitudRow>);
 
-  it("el porcentaje de 8 decimales reproduce los montos exactos al regenerar el plan de un auspicio", async () => {
+  it("el monto sin IGV manda: plan con los montos exactos, porcentaje de 2 decimales y modo monto", async () => {
     const { svc, solicitudes } = build({ detalle: detalleAuspicio("reserva_empresa_auspicio") });
 
-    await svc.generar({
-      solicitudId: "11111111-1111-4111-8111-111111111111",
-      cuotas: cuotasPorMonto,
-      userSub: "admin",
-      userPermissions: [PERMISSIONS.ADMIN_FULL],
-    });
+    await svc.generar({ solicitudId, cuotas: cuotasPorMonto, userSub: "admin", userPermissions: [PERMISSIONS.ADMIN_FULL] });
 
     const guardado = vi.mocked(solicitudes.guardarPlanCuotas).mock.calls[0]?.[1];
     expect(guardado?.total).toBe(TOTAL_CON_IGV);
-    expect(guardado?.cuotas.map((c) => c.monto)).toEqual([57230, 57595.8, 57595.8]);
+    expect(guardado?.modoCuotas).toBe(MODOS_CUOTAS.MONTO);
+    expect(guardado?.cuotas.map((c) => c.monto)).toEqual(MONTOS);
+    expect(guardado?.cuotas.map((c) => c.montoNeto)).toEqual(NETOS);
+    expect(guardado?.cuotas.map((c) => c.porcentaje)).toEqual([33.19, 33.4, 33.41]);
     expect(guardado?.cuotas.reduce((s, c) => s + Math.round(c.monto * 100), 0)).toBe(Math.round(TOTAL_CON_IGV * 100));
-    expect(guardado?.cuotas.map((c) => c.porcentaje)).toEqual(porMonto.porcentajes);
   });
 
-  it("regenerar sin enviar cuotas conserva los montos del plan persistido", async () => {
+  it("regenerar sin enviar cuotas conserva el plan por monto persistido (montos y modo)", async () => {
     const { svc, solicitudes } = build({
       detalle: {
         ...detalleAuspicio("reserva_empresa_auspicio"),
         planCuotas: {
           modalidad: MODOS_PAGO.PERSONALIZADO,
-          cuotas: cuotasPorMonto.map((c, i) => ({
-            numero: i + 1,
-            porcentaje: c.porcentaje,
-            monto: porMonto.montos[i] as number,
-            fechaVencimiento: c.fechaVencimiento,
-          })),
+          modoCuotas: MODOS_CUOTAS.MONTO,
+          cuotas: cuotasPorMonto.map((c, i) => ({ numero: i + 1, porcentaje: c.porcentaje, monto: MONTOS[i] as number, montoNeto: c.montoNeto, fechaVencimiento: c.fechaVencimiento })),
         },
       },
     });
 
-    await svc.generar({
-      solicitudId: "11111111-1111-4111-8111-111111111111",
-      userSub: "admin",
-      userPermissions: [PERMISSIONS.ADMIN_FULL],
-    });
+    await svc.generar({ solicitudId, userSub: "admin", userPermissions: [PERMISSIONS.ADMIN_FULL] });
 
     const guardado = vi.mocked(solicitudes.guardarPlanCuotas).mock.calls[0]?.[1];
-    expect(guardado?.cuotas.map((c) => c.monto)).toEqual([57230, 57595.8, 57595.8]);
+    expect(guardado?.cuotas.map((c) => c.monto)).toEqual(MONTOS);
+    expect(guardado?.modoCuotas).toBe(MODOS_CUOTAS.MONTO);
   });
 
-  it("solicitudes regulares y de pabellones siguen limitadas a 2 decimales en el porcentaje", async () => {
-    for (const tipo of [undefined, "reserva_empresa"]) {
-      const { svc, solicitudes, storage } = build({ detalle: tipo ? { tipo } : {} });
-      await expect(
-        svc.generar({
-          solicitudId: "11111111-1111-4111-8111-111111111111",
-          cuotas: cuotasPorMonto,
-          userSub: "admin",
-          userPermissions: [PERMISSIONS.ADMIN_FULL],
-        }),
-      ).rejects.toMatchObject({ status: 400 });
+  it("plan guardado por la version anterior (porcentajes de 8 decimales, caso QA): regenerar no mueve los montos", async () => {
+    const { svc, solicitudes } = build({
+      detalle: {
+        ...detalleAuspicio("reserva_empresa_auspicio"),
+        planCuotas: {
+          modalidad: MODOS_PAGO.PERSONALIZADO,
+          cuotas: [33.19189707, 33.40405146, 33.40405147].map((porcentaje, i) => ({ numero: i + 1, porcentaje, monto: MONTOS[i] as number, fechaVencimiento: FECHAS[i] as string })),
+        },
+      },
+    });
+
+    await svc.generar({ solicitudId, userSub: "admin", userPermissions: [PERMISSIONS.ADMIN_FULL] });
+
+    const guardado = vi.mocked(solicitudes.guardarPlanCuotas).mock.calls[0]?.[1];
+    expect(guardado?.cuotas.map((c) => c.monto)).toEqual(MONTOS);
+  });
+
+  it("stands y auspicios: sin monto sin IGV o con montos que no suman el neto, 400 sin guardar nada", async () => {
+    const sinMonto = cuotasPorMonto.map(({ porcentaje, fechaVencimiento }) => ({ porcentaje, fechaVencimiento }));
+    const descuadre = cuotasPorMonto.map((c, i) => (i === 2 ? { ...c, montoNeto: 48811 } : c));
+    const mezcla = cuotasPorMonto.map((c, i) => (i === 1 ? { porcentaje: c.porcentaje, fechaVencimiento: c.fechaVencimiento } : c));
+    for (const cuotas of [sinMonto, descuadre, mezcla]) {
+      const { svc, solicitudes, storage } = build({ detalle: detalleAuspicio("reserva_empresa_auspicio") });
+      await expect(svc.generar({ solicitudId, cuotas, userSub: "admin", userPermissions: [PERMISSIONS.ADMIN_FULL] })).rejects.toMatchObject({ status: 400 });
       expect(solicitudes.guardarPlanCuotas).not.toHaveBeenCalled();
       expect(storage.upload).not.toHaveBeenCalled();
+    }
+  });
+
+  it("solicitudes regulares y de pabellones: siguen por porcentaje (2 decimales); el monto sin IGV se rechaza", async () => {
+    const ochoDecimales = [33.19189707, 33.40405146, 33.40405147].map((porcentaje, i) => ({ porcentaje, fechaVencimiento: FECHAS[i] as string }));
+    for (const tipo of [undefined, "reserva_empresa"]) {
+      for (const cuotas of [cuotasPorMonto, ochoDecimales]) {
+        const { svc, solicitudes, storage } = build({ detalle: tipo ? { tipo } : {} });
+        await expect(svc.generar({ solicitudId, cuotas, userSub: "admin", userPermissions: [PERMISSIONS.ADMIN_FULL] })).rejects.toMatchObject({ status: 400 });
+        expect(solicitudes.guardarPlanCuotas).not.toHaveBeenCalled();
+        expect(storage.upload).not.toHaveBeenCalled();
+      }
     }
   });
 });

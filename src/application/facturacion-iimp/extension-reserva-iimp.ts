@@ -1,4 +1,4 @@
-import { API_ERROR_CODES, CONCEPTOS_FACTURA_CUOTA, MONEDAS, TIPOS_DESCUENTO, TIPOS_SOLICITUD, type ConceptoFacturaCuota } from "@/lib/shared/constants";
+import { API_ERROR_CODES, CONCEPTOS_FACTURA_CUOTA, MODOS_CUOTAS, MONEDAS, TIPOS_DESCUENTO, TIPOS_SOLICITUD, type ConceptoFacturaCuota } from "@/lib/shared/constants";
 import { DomainError } from "@/lib/server/router";
 import { convertirNeto } from "@/lib/shared/utils/moneda";
 import { porcentajeVisible } from "@/lib/shared/utils/cuotas";
@@ -396,15 +396,21 @@ export function extensionAuspicios(ctx: ContextoExtensionAuspicios): Partial<Res
 
   /* Importes por cuota y documentos fiscales de cada cuota. */
   const importes = importesPorCuota(plan.cuotas.map((c) => c.monto), baseC / 100);
+  /*
+   * El SIE solo acepta `Porcentaje` entero. Plan por monto: el monto de cada cuota manda, su porcentaje es referencial y
+   * los importes exactos viajan en BaseImponible/Igv/Monto, asi que no se exige proporcionalidad. Plan por porcentaje: la
+   * base de cada cuota debe corresponder al porcentaje del PLAN (con un plan entero, el mismo que viaja al SIE).
+   */
+  const planPorMonto = plan.modoCuotas === MODOS_CUOTAS.MONTO;
   const cuotas = ctx.cuotas.map((c, i) => {
     const importe = importes[i];
     if (!importe) return c;
     const montoC = aCentavos(Number(importe.monto));
     const baseCuotaC = aCentavos(Number(importe.baseImponible));
-    /* Como en pabellones internacionales: la base de cada cuota debe corresponder a su porcentaje (el SIE tolera 0.05). */
-    if (Math.abs(baseCuotaC - (baseC * c.porcentaje) / 100) > TOLERANCIA_CUOTA_C) {
+    const porcentajePlan = plan.cuotas[i]?.porcentaje ?? c.porcentaje;
+    if (!planPorMonto && Math.abs(baseCuotaC - (baseC * porcentajePlan) / 100) > TOLERANCIA_CUOTA_C) {
       throw invalido(
-        `La cuota ${i + 1} (${porcentajeVisible(c.porcentaje)} %) no es proporcional a su monto; el SIE exige que la base corresponda al porcentaje. Ajusta el plan de cuotas.`,
+        `La cuota ${i + 1} (${porcentajeVisible(porcentajePlan)} %) no es proporcional a su monto; el SIE exige que la base corresponda al porcentaje. Ajusta el plan de cuotas.`,
       );
     }
     const pedidos = ctx.divisionesPorCuota.get(i + 1) ?? [];

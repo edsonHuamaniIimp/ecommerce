@@ -1,5 +1,5 @@
 import { esSolicitudAdministrativa, esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
-import { porcentajeParaSie } from "@/lib/shared/utils/cuotas";
+import { porcentajesEnterosParaSie } from "@/lib/shared/utils/cuotas";
 import {
   API_ERROR_CODES,
   CUOTAS_PORCENTAJE_TOTAL,
@@ -163,10 +163,9 @@ export class SolicitarFacturaApplicationService {
   }
 
   /**
-   * Cuotas del plan en el formato del IIMP: porcentajes enteros que suman 100 (la ultima absorbe el ajuste) y fecha AAAA-MM-DD.
-   * Excepcion SOLO para stands y auspicios: si el plan se fijo por monto y sus porcentajes no son enteros, viajan con decimales
-   * (el SIE valida que la base de la cuota corresponda a su porcentaje; redondear a enteros lo haria fallar). En cualquier otro
-   * caso el envio es identico al de siempre.
+   * Cuotas del plan en el formato del IIMP: porcentajes ENTEROS que suman 100 (el SIE rechaza decimales) y fecha AAAA-MM-DD.
+   * Stands y auspicios con porcentajes no enteros (plan por monto): el entero es referencial (la ultima recibe lo que
+   * falta) y los importes exactos de cada cuota viajan en BaseImponible/Igv/Monto. En los demas casos, como siempre.
    */
   private cuotasDeReserva(datos: { tipoSolicitud?: string | null; planCuotas: { cuotas: Array<{ porcentaje: number; fechaVencimiento: string | null }> } | null }): ReservaIimpCuotaInput[] {
     const cuotasPlan = datos.planCuotas?.cuotas ?? [];
@@ -174,8 +173,8 @@ export class SolicitarFacturaApplicationService {
     if (cuotasPlan.length > MAX_CUOTAS_IIMP) {
       throw new DomainError(`El IIMP permite hasta ${MAX_CUOTAS_IIMP} cuotas`, API_ERROR_CODES.VALIDATION, 400);
     }
-    const conDecimales = esSolicitudConAuspicios(datos.tipoSolicitud) && cuotasPlan.some((c) => Math.abs(c.porcentaje - Math.round(c.porcentaje)) > 1e-9);
-    if (conDecimales) return this.cuotasDeReservaConDecimales(cuotasPlan);
+    const conDecimales = esSolicitudConAuspicios(datos.tipoSolicitud) && cuotasPlan.some((c) => !Number.isInteger(c.porcentaje));
+    if (conDecimales) return this.conFechasIimp(cuotasPlan, porcentajesEnterosParaSie(cuotasPlan.map((c) => c.porcentaje)));
     /* El IIMP exige porcentajes enteros que sumen 100: se redondea y el ultimo absorbe el ajuste. */
     const porcentajes = cuotasPlan.map((c) => Math.round(c.porcentaje));
     if (porcentajes.some((p) => p <= 0)) {
@@ -187,28 +186,14 @@ export class SolicitarFacturaApplicationService {
       throw new DomainError("No se pudo ajustar el plan de cuotas a porcentajes enteros", API_ERROR_CODES.VALIDATION, 400);
     }
     porcentajes[ultimoIdx] = ultimoAjustado;
-    return cuotasPlan.map((c, i) => {
-      const fecha = (c.fechaVencimiento ?? "").slice(0, 10);
-      if (!REGEX_FECHA_ISO.test(fecha)) {
-        throw new DomainError("El plan de cuotas no tiene fechas validas (AAAA-MM-DD)", API_ERROR_CODES.VALIDATION, 400);
-      }
-      return { porcentaje: porcentajes[i] ?? 1, fecha };
-    });
+    return this.conFechasIimp(cuotasPlan, porcentajes);
   }
 
-  /** Cuotas de stands y auspicios con porcentajes no enteros: 6 decimales y la ultima cuadra el 100 %. */
-  private cuotasDeReservaConDecimales(cuotasPlan: Array<{ porcentaje: number; fechaVencimiento: string | null }>): ReservaIimpCuotaInput[] {
-    const porcentajes = cuotasPlan.map((c) => porcentajeParaSie(c.porcentaje));
-    if (porcentajes.some((p) => p <= 0)) {
-      throw new DomainError("Los porcentajes de las cuotas deben ser positivos", API_ERROR_CODES.VALIDATION, 400);
+  /** Une cada porcentaje entero con la fecha AAAA-MM-DD de su cuota (el SIE no acepta otro formato). */
+  private conFechasIimp(cuotasPlan: Array<{ fechaVencimiento: string | null }>, porcentajes: number[]): ReservaIimpCuotaInput[] {
+    if (porcentajes.some((p) => !Number.isInteger(p) || p <= 0)) {
+      throw new DomainError("Los porcentajes de las cuotas deben ser enteros positivos", API_ERROR_CODES.VALIDATION, 400);
     }
-    const ultimoIdx = porcentajes.length - 1;
-    const previos = porcentajes.slice(0, ultimoIdx).reduce((s, p) => s + p, 0);
-    const ultimo = porcentajeParaSie(CUOTAS_PORCENTAJE_TOTAL - previos);
-    if (ultimo <= 0) {
-      throw new DomainError("No se pudo ajustar el plan de cuotas al 100 %", API_ERROR_CODES.VALIDATION, 400);
-    }
-    porcentajes[ultimoIdx] = ultimo;
     return cuotasPlan.map((c, i) => {
       const fecha = (c.fechaVencimiento ?? "").slice(0, 10);
       if (!REGEX_FECHA_ISO.test(fecha)) {

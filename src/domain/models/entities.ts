@@ -1,4 +1,4 @@
-import type { EtapaSeguimientoSolicitud, Rol, TipoDescuento, TipoDescuentoGlobal } from "@/lib/shared/constants";
+import type { EtapaSeguimientoSolicitud, ModoCuotas, Rol, TipoDescuento, TipoDescuentoGlobal } from "@/lib/shared/constants";
 import type { SolicitudAuspicioEntity } from "./solicitud-auspicio";
 
 /** Observacion del SGC sobre un documento (campo OPCIONAL de la integracion; puede no venir). */
@@ -359,6 +359,8 @@ export interface PlanCuotasItem {
   monto: number;
   /** Fecha de vencimiento ISO (yyyy-mm-dd) o null. */
   fechaVencimiento: string | null;
+  /** Solo en el plan por monto (`MODOS_CUOTAS.MONTO`): monto sin IGV pactado de la cuota. */
+  montoNeto?: number;
 }
 
 /** Plan de cuotas configurado al reservar: fuente de verdad para el contrato y Facturacion. */
@@ -366,6 +368,8 @@ export interface PlanCuotasSolicitud {
   /** `completo` | `cuotas` | `tres_cuotas` | `personalizado` (ver MODOS_PAGO). */
   modalidad: string;
   cuotas: PlanCuotasItem[];
+  /** Como se fijaron las cuotas; sin valor = por porcentaje (`MODOS_CUOTAS`). */
+  modoCuotas?: ModoCuotas;
   /** Moneda de los montos del plan (USD | PEN). */
   moneda?: string;
   /** Tipo de cambio aplicado al crear el plan (soles por dolar). */

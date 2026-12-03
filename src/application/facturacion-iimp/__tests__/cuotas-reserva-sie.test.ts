@@ -30,31 +30,45 @@ const cuotasDeReserva = (datos: { tipoSolicitud?: string | null; porcentajes: nu
     planCuotas: { cuotas: datos.porcentajes.map((porcentaje, i) => ({ porcentaje, fechaVencimiento: `2027-0${i + 1}-10` })) },
   });
 
-/* Plan fijado por monto exacto: 48,500 / 48,810 / 48,810 sobre 146,120. */
-const POR_MONTO = [33.19189707, 33.40405146, 33.40405147];
+/* Plan fijado por monto exacto: 48,500 / 48,810 / 48,810 sobre 146,120 (guardado con 8 decimales y con 2). */
+const POR_MONTO_8 = [33.19189707, 33.40405146, 33.40405147];
+const POR_MONTO_2 = [33.19, 33.4, 33.41];
+const TODOS_LOS_TIPOS = [null, TIPOS_SOLICITUD.RESERVA_EMPRESA, TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO];
 
 describe("cuotas que viajan al SIE", () => {
   it("planes con porcentajes enteros: igual que siempre, en cualquier tipo", () => {
-    for (const tipoSolicitud of [null, TIPOS_SOLICITUD.RESERVA_EMPRESA, TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO]) {
+    for (const tipoSolicitud of TODOS_LOS_TIPOS) {
       expect(cuotasDeReserva({ tipoSolicitud, porcentajes: [40, 30, 30] }).map((c) => c.porcentaje)).toEqual([40, 30, 30]);
     }
   });
 
   it("regular y pabellones: los porcentajes no enteros se redondean a enteros como siempre (sin cambios)", () => {
     for (const tipoSolicitud of [null, TIPOS_SOLICITUD.RESERVA_EMPRESA]) {
-      const r = cuotasDeReserva({ tipoSolicitud, porcentajes: POR_MONTO }).map((c) => c.porcentaje);
+      const r = cuotasDeReserva({ tipoSolicitud, porcentajes: POR_MONTO_8 }).map((c) => c.porcentaje);
       expect(r).toEqual([33, 33, 34]);
     }
   });
 
-  it("stands y auspicios por monto: porcentajes con 6 decimales y la ultima cuadra el 100 %", () => {
-    const r = cuotasDeReserva({ tipoSolicitud: TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO, porcentajes: POR_MONTO }).map((c) => c.porcentaje);
-    expect(r).toEqual([33.191897, 33.404051, 33.404052]);
-    expect(r.reduce((s, p) => s + p, 0)).toBeCloseTo(100, 6);
+  it("el SIE exige Porcentaje entero mayor que 0: nunca viaja un decimal, en ningun tipo (caso QA 172,421.60)", () => {
+    for (const tipoSolicitud of TODOS_LOS_TIPOS) {
+      for (const porcentajes of [POR_MONTO_8, POR_MONTO_2]) {
+        const r = cuotasDeReserva({ tipoSolicitud, porcentajes }).map((c) => c.porcentaje);
+        expect(r).toEqual([33, 33, 34]);
+        expect(r.every((p) => Number.isInteger(p) && p > 0)).toBe(true);
+        expect(r.reduce((s, p) => s + p, 0)).toBe(100);
+      }
+    }
+  });
+
+  it("stands y auspicios: una cuota chica por monto (< 0.5 %) viaja con 1 y no rompe el envio", () => {
+    const r = cuotasDeReserva({ tipoSolicitud: TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO, porcentajes: [0.07, 49.97, 49.96] }).map((c) => c.porcentaje);
+    expect(r).toEqual([1, 50, 49]);
+    const ultimaChica = cuotasDeReserva({ tipoSolicitud: TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO, porcentajes: [49.8, 49.8, 0.4] }).map((c) => c.porcentaje);
+    expect(ultimaChica).toEqual([49, 50, 1]);
   });
 
   it("conserva las fechas de cada cuota", () => {
-    const r = cuotasDeReserva({ tipoSolicitud: TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO, porcentajes: POR_MONTO });
+    const r = cuotasDeReserva({ tipoSolicitud: TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO, porcentajes: POR_MONTO_2 });
     expect(r.map((c) => c.fecha)).toEqual(["2027-01-10", "2027-02-10", "2027-03-10"]);
   });
 });

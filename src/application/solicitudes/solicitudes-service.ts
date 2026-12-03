@@ -3,7 +3,7 @@ import { esSolicitudAdministrativa, rutaBandejaSolicitud } from "@/lib/shared/ut
 import type { SolicitudRow, RevisionEntity } from "@/domain/models/entities";
 import { createHash } from "node:crypto";
 import type { StorageAdapter } from "@/lib/server/storage";
-import { REVISION_AREAS, RESULTADOS_APROBACION, ROLES, ROLES_REVISION_ASOCIADO, PERMISSIONS, API_ERROR_CODES, REVISION_AREA_NEXT_ROLE, SGC_TRIGGER_REVISION_AREA, TIPOS_DOCUMENTO_SOLICITUD, ALERTA_TIPOS, ANEXOS_REQUERIDOS, ESTADOS_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD, MONEDAS, SGC_INTENTO_ORIGENES, SGC_LIFECYCLE_STATUSES, SGC_SYNC_ON_READ_TTL_MS, CONTRATO_FIRMADO_EXTENSIONES, ORIGENES_DOCUMENTO, extensionesPermitidasAnexo, type TipoDocumentoSolicitud } from "@/lib/shared/constants";
+import { REVISION_AREAS, RESULTADOS_APROBACION, ROLES, ROLES_REVISION_ASOCIADO, PERMISSIONS, API_ERROR_CODES, REVISION_AREA_NEXT_ROLE, SGC_TRIGGER_REVISION_AREA, TIPOS_DOCUMENTO_SOLICITUD, ALERTA_TIPOS, ANEXOS_REQUERIDOS, ESTADOS_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD, MODOS_CUOTAS, MONEDAS, SGC_INTENTO_ORIGENES, SGC_LIFECYCLE_STATUSES, SGC_SYNC_ON_READ_TTL_MS, CONTRATO_FIRMADO_EXTENSIONES, ORIGENES_DOCUMENTO, extensionesPermitidasAnexo, type TipoDocumentoSolicitud } from "@/lib/shared/constants";
 import { getAppUrl } from "@/lib/server/app-url";
 import { DomainError } from "@/lib/server/router";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
@@ -139,6 +139,14 @@ export class SolicitudesApplicationService {
     }
     if (!detalle.planCuotas?.cuotas?.length) {
       throw new DomainError("La solicitud no tiene un plan de cuotas para recalcular.", API_ERROR_CODES.CONFLICT, 409);
+    }
+    /* Las cuotas fijadas por monto (stands y auspicios) estan pactadas en su moneda: no se convierten por porcentaje. */
+    if (detalle.planCuotas.modoCuotas === MODOS_CUOTAS.MONTO) {
+      throw new DomainError(
+        "Las cuotas de esta solicitud se pactaron por monto en su moneda; no se pueden convertir automaticamente a otra moneda.",
+        API_ERROR_CODES.CONFLICT,
+        409,
+      );
     }
 
     const monedaActual = detalle.moneda === MONEDAS.PEN ? MONEDAS.PEN : MONEDAS.USD;

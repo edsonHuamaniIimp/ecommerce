@@ -25,9 +25,9 @@ import type { DatosContrato, PlanCuotasSolicitud } from "@/domain/models/entitie
 import type { PlanoItem } from "@/lib/shared/planos/registry";
 import type { StorageAdapter } from "@/lib/server/storage";
 import { DomainError } from "@/lib/server/router";
-import { API_ERROR_CODES, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR, CUOTA_MONTO_MINIMO, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD, IDIOMAS, MAX_CUOTAS_PAGO, MAX_CUOTAS_PERSONALIZADAS, MODOS_PAGO, ORIGENES_DOCUMENTO, PERMISSIONS, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_PERSONA, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_CONTRATO, TIPOS_DOCUMENTO_SOLICITUD, type Idioma, type TipoContrato, type TipoDescuentoGlobal } from "@/lib/shared/constants";
+import { API_ERROR_CODES, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR, CUOTA_MONTO_MINIMO, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD, IDIOMAS, MAX_CUOTAS_PAGO, MAX_CUOTAS_PERSONALIZADAS, MODOS_CUOTAS, MODOS_PAGO, ORIGENES_DOCUMENTO, PERMISSIONS, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_PERSONA, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_CONTRATO, TIPOS_DOCUMENTO_SOLICITUD, type Idioma, type ModoCuotas, type TipoContrato, type TipoDescuentoGlobal } from "@/lib/shared/constants";
 import { esContratoOperador, resolverTipoContrato } from "@/lib/shared/utils/tipo-contrato";
-import { esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
+import { modoCuotasSolicitado, planPorMontoValidado, type CuotaSolicitada } from "@/application/contratos/cuotas-por-monto";
 import { ALERTA_CLAVES } from "@/lib/shared/alert-templates";
 import { resolverIdiomaDestinatario } from "@/application/idioma/resolver-idioma";
 import { aplicarDescuentoMonto, aplicarDescuentoNeto, calcularImportes, descuentoMontoValido, descuentoPorcentajeValido, redondear2 } from "@/lib/shared/utils/importes";
@@ -113,6 +113,22 @@ function repartirPorPorcentajes(totalCents: number, porcentajes: number[]): numb
   });
 }
 
+/**
+ * Plan por monto: reparte un importe (centavos) en proporcion a los montos de las cuotas (el porcentaje es solo
+ * informativo). Con el total del plan devuelve exactamente sus montos; la ultima cuota absorbe el redondeo.
+ */
+function repartirPorMontos(totalCents: number, montos: number[]): number[] {
+  const montosC = montos.map((monto) => Math.round((monto + Number.EPSILON) * 100));
+  const sumaC = montosC.reduce((suma, monto) => suma + monto, 0);
+  let acumulado = 0;
+  return montosC.map((montoC, indice) => {
+    const esUltima = indice === montosC.length - 1;
+    const cuota = esUltima ? totalCents - acumulado : sumaC > 0 ? Math.round((totalCents * montoC) / sumaC) : 0;
+    acumulado += cuota;
+    return cuota;
+  });
+}
+
 /** Plantillas DOCX etiquetadas por idioma (F3: contrato en el idioma del cliente). */
 export const PLANTILLAS_CONTRATO: Record<Idioma, string[]> = {
   [IDIOMAS.ES]: ["plantillas", "contrato-perumin38-tags.docx"],
@@ -177,7 +193,8 @@ export interface GenerarContratoInput {
   /** Moneda solicitada (la solicitud ya guarda el snapshot; se conserva por compatibilidad). */
   moneda?: MonedaContrato;
   /** Cuotas configuradas por el cliente (1..3); si falta usa el plan persistido. */
-  cuotas?: Array<{ porcentaje: number; fechaVencimiento: string }>;
+  /** En stands y auspicios cada cuota lleva su monto sin IGV (`montoNeto`), que manda sobre el porcentaje. */
+  cuotas?: CuotaSolicitada[];
   /** Descuento comercial administrado desde la bandeja (solo admin). */
   descuentoTipo?: TipoDescuentoGlobal;
   descuentoValor?: number;
@@ -373,17 +390,21 @@ export class ContratoApplicationService {
     const { modulos, gruposPabellon } = await this.construirModulos(refs);
 
     /* Importes y cuotas: los MONTOS nunca vienen del cliente (precio del stand en BD). */
-    const cuotasPersistidas = detalle.planCuotas?.cuotas.map((c) => ({ porcentaje: c.porcentaje, fechaVencimiento: c.fechaVencimiento ?? "" }));
+    const planGuardadoPorMonto = detalle.planCuotas?.modoCuotas === MODOS_CUOTAS.MONTO;
+    const cuotasPersistidas: CuotaSolicitada[] | undefined = detalle.planCuotas?.cuotas.map((c) => ({
+      porcentaje: c.porcentaje,
+      fechaVencimiento: c.fechaVencimiento ?? "",
+      ...(planGuardadoPorMonto && c.montoNeto !== undefined ? { montoNeto: c.montoNeto } : {}),
+    }));
     const usandoPlanPersistido = !input.cuotas || input.cuotas.length === 0;
     const cuotasSolicitadas = usandoPlanPersistido ? cuotasPersistidas : input.cuotas;
-    /* Solo las cuotas por monto exacto (stands y auspicios) llevan mas de 2 decimales; en el resto se mantiene el paso de 0.01. */
-    if (
-      !usandoPlanPersistido &&
-      !esSolicitudConAuspicios(detalle.tipo) &&
-      input.cuotas?.some((c) => !tieneDecimalesMaximos(c.porcentaje, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR))
-    ) {
+    if (input.cuotas?.some((c) => !tieneDecimalesMaximos(c.porcentaje, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR))) {
       throw new DomainError("El porcentaje admite hasta 2 decimales", API_ERROR_CODES.VALIDATION, 400);
     }
+    /* Stands y auspicios: el monto sin IGV de cada cuota manda. El plan guardado conserva su modo al regenerar. */
+    const modoCuotas: ModoCuotas = usandoPlanPersistido
+      ? (planGuardadoPorMonto ? MODOS_CUOTAS.MONTO : MODOS_CUOTAS.PORCENTAJE)
+      : modoCuotasSolicitado(detalle.tipo, input.cuotas ?? []);
     const configCuotasEmpresa = empresa?.configCuotas
       ?? (emailPropietario ? (await this.auth.findPerfilByEmail(emailPropietario).catch(() => null))?.empresa?.configCuotas : null)
       ?? null;
@@ -492,6 +513,7 @@ export class ContratoApplicationService {
         permitirPersonalizado: isAdmin || usandoPlanPersistido,
         configCuotas: configCuotasEmpresa,
         modalidadPersistida: usandoPlanPersistido ? detalle.planCuotas?.modalidad : undefined,
+        porMonto: modoCuotas === MODOS_CUOTAS.MONTO ? { moneda } : undefined,
       },
     );
     const planParaTabla = descuentosDetalle
@@ -519,6 +541,7 @@ export class ContratoApplicationService {
     await this.solicitudes.guardarPlanCuotas(input.solicitudId, {
       modalidad,
       cuotas: plan,
+      ...(modoCuotas === MODOS_CUOTAS.MONTO ? { modoCuotas } : {}),
       moneda,
       tipoCambio,
       descuentoPorcentaje,
@@ -724,11 +747,13 @@ export class ContratoApplicationService {
   /** Valida cuotas y calcula importes/plan (montos siempre desde el precio en BD). */
   private calcularPlan(
     neto: number,
-    cuotas?: Array<{ porcentaje: number; fechaVencimiento: string }>,
+    cuotas?: CuotaSolicitada[],
     opciones?: {
       permitirPersonalizado?: boolean;
       configCuotas?: ConfigCuotasEmpresa | null;
       modalidadPersistida?: string;
+      /** Plan por monto (stands y auspicios): el monto sin IGV de cada cuota manda y el porcentaje es informativo. */
+      porMonto?: { moneda: string };
     },
   ): {
     importes: ReturnType<typeof calcularImportes>;
@@ -792,13 +817,17 @@ export class ContratoApplicationService {
       throw new DomainError("Las fechas del cronograma no son validas o no estan en orden.", API_ERROR_CODES.VALIDATION, 400);
     }
 
-    const plan = planCuotasConFechas(importes.total, porcentajes, fechas);
+    const plan = opciones?.porMonto
+      ? planPorMontoValidado(cuotas ?? [], importes.valorVenta, opciones.porMonto.moneda)
+      : planCuotasConFechas(importes.total, porcentajes, fechas);
     if (plan.some((c) => c.monto < CUOTA_MONTO_MINIMO)) {
       throw new DomainError(`Cada cuota debe ser de al menos ${CUOTA_MONTO_MINIMO.toFixed(2)} en la moneda del contrato.`, API_ERROR_CODES.VALIDATION, 400);
     }
+    /* En el plan por monto los porcentajes informativos los calcula el servidor desde los montos. */
+    const porcentajesPlan = opciones?.porMonto ? plan.map((c) => c.porcentaje) : porcentajes;
     const modalidad = opciones?.modalidadPersistida
-      ?? (usaConfigEmpresa ? MODOS_PAGO.PERSONALIZADO : modalidadDeCuotas(porcentajes));
-    return { importes, plan, porcentajes, modalidad };
+      ?? (usaConfigEmpresa ? MODOS_PAGO.PERSONALIZADO : modalidadDeCuotas(porcentajesPlan));
+    return { importes, plan, porcentajes: porcentajesPlan, modalidad };
   }
 
   /** Detalle economico por stand para el Anexo 1 de Pabellones Internacionales. */
@@ -1215,8 +1244,13 @@ export class ContratoApplicationService {
     /* Anexo 1 y 3 del contrato de stands y auspicios: importes y cuotas por componente. */
     const auspiciosAnexo = params.auspicios ?? [];
     const componentes = params.tablaEconomica?.componentes;
+    /* Plan por monto: cada componente se reparte segun los montos (el porcentaje de 2 decimales es solo referencial). */
+    const planPorMonto = plan.length > 0 && plan.every((c) => c.montoNeto !== undefined);
+    const repartir = (totalCents: number) => planPorMonto
+      ? repartirPorMontos(totalCents, plan.map((c) => c.monto))
+      : repartirPorPorcentajes(totalCents, plan.map((c) => c.porcentaje));
     const cuotasPorComponente = (totalCents: number) =>
-      repartirPorPorcentajes(totalCents, plan.map((c) => c.porcentaje)).map((cents, indice) => ({
+      repartir(totalCents).map((cents, indice) => ({
         numero: plan[indice]?.numero,
         porcentaje: porcentajeVisible(plan[indice]?.porcentaje ?? 0),
         monto: monto(cents / 100),

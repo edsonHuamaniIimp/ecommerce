@@ -12,6 +12,8 @@ import { ReservaIimpClient } from "@/infrastructure/external/reserva-iimp-client
 import type { EmpresaEntity } from "@/domain/models/empresa";
 import { DomainError } from "@/lib/server/router";
 import type { RegistrarIntentoFacturaData } from "@/domain/ports/facturacion-intento-repository";
+import { repartirCuotaPorConcepto } from "@/lib/shared/utils/division-factura-cuota";
+import { pesosConceptosAuspicios } from "../extension-reserva-iimp";
 
 vi.mock("@/lib/server/router", () => ({
   DomainError: class DomainError extends Error {
@@ -1055,6 +1057,82 @@ describe("SolicitarFacturaApplicationService: stands y auspicios (envio al SIE, 
     const input = vi.mocked(m.reserva.reservar).mock.calls[0]?.[0];
     expect(input?.cuotas[0]?.textoLibre).toBe("Auspicios PERUMIN 38");
     expect(fac.agregarDocumentosCuota).toHaveBeenCalledWith("c1", [{ ...lineasOk[0], descripcion: "Auspicios PERUMIN 38" }, lineasOk[1]], "enviado", "ventas@iimp.org.pe");
+  });
+
+  /*
+   * Caso QA (03-dic-2026): 172,421.60 US$ en 3 cuotas fijadas por monto (48,500 / 48,810 / 48,810 sin IGV sobre 146,120).
+   * El SIE rechazaba el envio con "Cuotas[1].Porcentaje debe ser un entero mayor que 0": ahora viajan enteros y los
+   * importes exactos de cada cuota. Vale para el plan guardado por la version anterior (8 decimales) y para el plan por monto.
+   */
+  describe("plan por monto exacto con el envio al SIE encendido (caso QA 172,421.60)", () => {
+    const comunes = {
+      modalidad: "personalizado",
+      moneda: "USD",
+      tipoCambio: 1,
+      netoLista: 146120,
+      descuentoMonto: 0,
+      netoDescontado: 146120,
+      igv: 26301.6,
+      total: 172421.6,
+    };
+    const fechas = ["2026-12-15T00:00:00.000Z", "2027-02-15T00:00:00.000Z", "2027-04-15T00:00:00.000Z"];
+    const montos = [57230, 57595.8, 57595.8];
+    const planes = {
+      "guardado con 8 decimales (version anterior)": {
+        ...comunes,
+        cuotas: [33.19189707, 33.40405146, 33.40405147].map((porcentaje, i) => ({ numero: i + 1, porcentaje, monto: montos[i]!, fechaVencimiento: fechas[i]! })),
+      },
+      "por monto (2 decimales referenciales)": {
+        ...comunes,
+        modoCuotas: "monto",
+        cuotas: [33.19, 33.4, 33.41].map((porcentaje, i) => ({ numero: i + 1, porcentaje, monto: montos[i]!, montoNeto: [48500, 48810, 48810][i]!, fechaVencimiento: fechas[i]! })),
+      },
+    };
+
+    for (const [nombre, planQa] of Object.entries(planes)) {
+      it(`${nombre}: Porcentaje entero al SIE y los importes exactos de cada cuota`, async () => {
+        process.env.SIE_AUSPICIOS_HABILITADO = "true";
+        const m = mocks();
+        const fac = m.facturacion as unknown as Record<string, unknown>;
+        fac.facturacionDeCuota = vi.fn(async () => ({
+          id: "f1",
+          solicitudId: "s1",
+          tipoSolicitud: "reserva_empresa_auspicio",
+          cuotas: montos.map((monto, i) => ({ id: `c${i + 1}`, numero: i + 1, monto, estado: "pendiente", comprobanteFiscal: null, fechaVencimiento: fechas[i] })),
+        }));
+        fac.divisionesDeCuota = vi.fn(async () => []);
+        fac.agregarDocumentosCuota = vi.fn(async () => 1);
+        const datosQa = {
+          ...datosBase,
+          iimpContrato: null,
+          iimpCuentaCorriente: null,
+          moneda: "USD",
+          tipoCambio: 1,
+          tipoCambioEvento: 3.496,
+          tipoSolicitud: "reserva_empresa_auspicio",
+          stands: ["E-104", "E-103", "E-102"],
+          standsPrecio: ["E-104", "E-103", "E-102"].map((codigo) => ({ codigo, standCode: codigo, precioUsd: 32040 })),
+          auspicios: [{ codAuspicio: 5, nombre: "M-05", tipo: "EFECTIVO", importe: 50000, moneda: "USD", importeContrato: 50000 }],
+          planCuotas: planQa,
+        } as unknown as typeof datosBase;
+        vi.mocked(m.solicitudes.datosReservaIImp).mockResolvedValue(datosQa);
+        /* Reparto de la cuota 1 por peso de concepto: stands 96,120 y auspicio 50,000 sobre 146,120. */
+        const lineas = repartirCuotaPorConcepto(57230, pesosConceptosAuspicios({ plan: planQa as never, auspicios: [{ importeContrato: 50000 }] as never, cantidadStands: 3 }));
+
+        await solicitar(servicio(m), lineas);
+
+        const input = vi.mocked(m.reserva.reservar).mock.calls[0]?.[0];
+        expect(input?.cuotas.map((c) => c.porcentaje)).toEqual([33, 33, 34]);
+        expect(input?.cuotas.every((c) => Number.isInteger(c.porcentaje) && c.porcentaje > 0)).toBe(true);
+        expect(input?.cuotas.map((c) => [c.baseImponible, c.igv, c.monto])).toEqual([
+          ["48500.00", "8730.00", "57230.00"],
+          ["48810.00", "8785.80", "57595.80"],
+          ["48810.00", "8785.80", "57595.80"],
+        ]);
+        expect(input?.comercial).toMatchObject({ baseImponible: "146120.00", igv: "26301.60", total: "172421.60" });
+        expect(input?.cuotas[0]?.conceptos?.reduce((s, c) => s + Number(c.monto), 0)).toBeCloseTo(57230, 2);
+      });
+    }
   });
 
   it("con el contrato ya registrado: la factura de la cuota va por POST /stands/documentos, sin reservar de nuevo", async () => {

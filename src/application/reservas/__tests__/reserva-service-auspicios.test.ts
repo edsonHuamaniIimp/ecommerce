@@ -34,6 +34,8 @@ const BASE = {
   cuotas: [{ porcentaje: 100, fechaVencimiento: "2026-11-15" }],
   actorEmail: "admin@iimp.org.pe",
 };
+/** Stands y auspicios: cada cuota lleva su monto sin IGV (una sola cuota = todo el neto). */
+const cuotaUnica = (montoNeto: number) => [{ porcentaje: 100, fechaVencimiento: "2026-11-15", montoNeto }];
 
 function crearServicio(tipoCambio = 3.75) {
   const stand = {
@@ -106,7 +108,7 @@ function crearServicio(tipoCambio = 3.75) {
 describe("ReservaApplicationService - solicitud con auspicios", () => {
   it("crea stands + auspicios con tipo y contrato propios y suma el neto al plan", async () => {
     const { svc, solicitudesRepo, contratoService } = crearServicio();
-    const res = await svc.crearAdministrativaConAuspicios({ ...BASE, standIds: ["g1"], auspicios: [AUSPICIO] });
+    const res = await svc.crearAdministrativaConAuspicios({ ...BASE, cuotas: cuotaUnica(8440), standIds: ["g1"], auspicios: [AUSPICIO] });
 
     expect(res.ok).toBe(true);
     expect(vi.mocked(solicitudesRepo.crearSolicitud).mock.calls[0]?.[6]).toBe(TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO);
@@ -125,7 +127,7 @@ describe("ReservaApplicationService - solicitud con auspicios", () => {
 
   it("permite una solicitud solo de auspicios, sin stands", async () => {
     const { svc, solicitudesRepo } = crearServicio();
-    const res = await svc.crearAdministrativaConAuspicios({ ...BASE, standIds: [], auspicios: [AUSPICIO] });
+    const res = await svc.crearAdministrativaConAuspicios({ ...BASE, cuotas: cuotaUnica(1000), standIds: [], auspicios: [AUSPICIO] });
 
     expect(res.ok).toBe(true);
     expect(vi.mocked(solicitudesRepo.crearSolicitud).mock.calls[0]?.[0]).toEqual([]);
@@ -136,6 +138,7 @@ describe("ReservaApplicationService - solicitud con auspicios", () => {
     const { svc, solicitudesRepo } = crearServicio();
     await svc.crearAdministrativaConAuspicios({
       ...BASE,
+      cuotas: cuotaUnica(1000),
       standIds: [],
       auspicios: [{ ...AUSPICIO, importe: 3750, moneda: "PEN" }],
     });
@@ -149,6 +152,7 @@ describe("ReservaApplicationService - solicitud con auspicios", () => {
     const global = crearServicio();
     await global.svc.crearAdministrativaConAuspicios({
       ...BASE,
+      cuotas: cuotaUnica(7596),
       standIds: ["g1"],
       auspicios: [AUSPICIO],
       descuentoPorcentaje: 10,
@@ -161,6 +165,7 @@ describe("ReservaApplicationService - solicitud con auspicios", () => {
     const porStand = crearServicio();
     await porStand.svc.crearAdministrativaConAuspicios({
       ...BASE,
+      cuotas: cuotaUnica(7696),
       standIds: ["g1"],
       auspicios: [AUSPICIO],
       descuentosPorStand: [{ standId: "g1", tipo: "porcentaje", valor: 10 }],
@@ -189,6 +194,40 @@ describe("ReservaApplicationService - solicitud con auspicios", () => {
       descuentosPorStand: [{ standId: "g1", tipo: "porcentaje", valor: 5 }],
     })).rejects.toThrow(/descuentos por stand/i);
     expect(solicitudesRepo.crearSolicitud).not.toHaveBeenCalled();
+  });
+
+  it("cuotas por monto sin IGV: plan con los montos exactos y modo monto; el contrato recibe los mismos montos", async () => {
+    const { svc, solicitudesRepo, contratoService } = crearServicio();
+    const cuotas = [
+      { porcentaje: 47.39, fechaVencimiento: "2026-11-15", montoNeto: 4000 },
+      { porcentaje: 52.61, fechaVencimiento: "2027-01-15", montoNeto: 4440 },
+    ];
+    await svc.crearAdministrativaConAuspicios({ ...BASE, cuotas, standIds: ["g1"], auspicios: [AUSPICIO] });
+
+    expect(solicitudesRepo.guardarPlanCuotas).toHaveBeenCalledWith("sol-1", expect.objectContaining({
+      modoCuotas: "monto",
+      total: 9959.2,
+      cuotas: [
+        expect.objectContaining({ numero: 1, montoNeto: 4000, monto: 4720, porcentaje: 47.39 }),
+        expect.objectContaining({ numero: 2, montoNeto: 4440, monto: 5239.2, porcentaje: 52.61 }),
+      ],
+    }));
+    expect(contratoService.generar).toHaveBeenCalledWith(expect.objectContaining({ cuotas }));
+  });
+
+  it("montos sin IGV que no suman el neto o cuotas sin monto: 400 antes de tocar stands o crear la solicitud", async () => {
+    const casos = [
+      [{ porcentaje: 50, fechaVencimiento: "2026-11-15", montoNeto: 4000 }, { porcentaje: 50, fechaVencimiento: "2027-01-15", montoNeto: 4441 }],
+      [{ porcentaje: 100, fechaVencimiento: "2026-11-15" }],
+      [{ porcentaje: 50, fechaVencimiento: "2026-11-15", montoNeto: 4000 }, { porcentaje: 50, fechaVencimiento: "2027-01-15" }],
+    ];
+    for (const cuotas of casos) {
+      const { svc, solicitudesRepo } = crearServicio();
+      await expect(svc.crearAdministrativaConAuspicios({ ...BASE, cuotas, standIds: ["g1"], auspicios: [AUSPICIO] }))
+        .rejects.toMatchObject({ status: 400 });
+      expect(solicitudesRepo.crearSolicitud).not.toHaveBeenCalled();
+      expect(solicitudesRepo.guardarPlanCuotas).not.toHaveBeenCalled();
+    }
   });
 
   it("el flujo reserva_empresa no admite auspicios", async () => {

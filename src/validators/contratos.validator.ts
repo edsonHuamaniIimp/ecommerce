@@ -1,33 +1,34 @@
 import { z } from "zod";
-import { CUOTAS_PORCENTAJE_DECIMALES_EXACTO, CUOTAS_PORCENTAJE_PASO, CUOTAS_SUMA_TOLERANCIA, IDIOMAS_DISPONIBLES, MAX_CUOTAS_PERSONALIZADAS, MONEDAS, type Idioma } from "@/lib/shared/constants";
+import { CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR, CUOTAS_PORCENTAJE_PASO, CUOTAS_SUMA_TOLERANCIA, IDIOMAS_DISPONIBLES, MAX_CUOTAS_PERSONALIZADAS, MONEDAS, type Idioma } from "@/lib/shared/constants";
 import { fechasCuotasEstructuralmenteValidas, tieneDecimalesMaximos } from "@/lib/shared/utils/cuotas";
 import { dateUtils } from "@/lib/shared/utils/date";
 
 const fechaISO = /^\d{4}-\d{2}-\d{2}$/;
 
-const porcentajeBaseSchema = z
-  .number({ message: "Porcentaje invalido" })
-  .gt(0, "Cada cuota debe tener un porcentaje mayor a 0")
-  .lte(100, "El porcentaje no puede superar 100");
-
 const cuotaSchema = z.object({
-  porcentaje: porcentajeBaseSchema.multipleOf(CUOTAS_PORCENTAJE_PASO, { message: "El porcentaje admite hasta 2 decimales" }),
+  porcentaje: z
+    .number({ message: "Porcentaje invalido" })
+    .gt(0, "Cada cuota debe tener un porcentaje mayor a 0")
+    .lte(100, "El porcentaje no puede superar 100")
+    .multipleOf(CUOTAS_PORCENTAJE_PASO, { message: `El porcentaje admite hasta ${CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR} decimales` }),
   fechaVencimiento: z.string().regex(fechaISO, "Fecha invalida (usa yyyy-mm-dd)"),
 });
 
+/** Monto sin IGV pactado de una cuota fijada por monto (stands y auspicios): mayor a 0 y en centavos. */
+export const montoNetoCuotaSchema = z
+  .number({ message: "Monto sin IGV invalido" })
+  .positive("El monto sin IGV de cada cuota debe ser mayor a 0")
+  .refine((monto) => tieneDecimalesMaximos(monto, 2), { message: "El monto sin IGV admite hasta 2 decimales" });
+
 /**
- * Cuota de la regeneracion de una solicitud existente: admite los porcentajes con `CUOTAS_PORCENTAJE_DECIMALES_EXACTO`
- * decimales de las cuotas fijadas por monto (stands y auspicios). El limite de 2 decimales de las demas solicitudes
- * se sigue exigiendo en `ContratoApplicationService.generar`, que conoce el tipo de la solicitud.
+ * Cuota de la regeneracion de una solicitud existente. En stands y auspicios lleva su monto sin IGV (el monto manda y
+ * el porcentaje es informativo); el servicio exige que esten todos y que sumen el neto del contrato.
  */
-const cuotaRegeneracionSchema = z.object({
-  porcentaje: porcentajeBaseSchema.refine((porcentaje) => tieneDecimalesMaximos(porcentaje, CUOTAS_PORCENTAJE_DECIMALES_EXACTO), {
-    message: `El porcentaje admite hasta ${CUOTAS_PORCENTAJE_DECIMALES_EXACTO} decimales`,
-  }),
-  fechaVencimiento: cuotaSchema.shape.fechaVencimiento,
+const cuotaRegeneracionSchema = cuotaSchema.extend({
+  montoNeto: montoNetoCuotaSchema.optional(),
 });
 
-const crearCuotasContratoSchema = (cuota: typeof cuotaSchema) => z
+const crearCuotasContratoSchema = <T extends z.ZodType<{ porcentaje: number; fechaVencimiento: string }>>(cuota: T) => z
   .array(cuota)
   .min(1, "Configura al menos una cuota")
   .max(MAX_CUOTAS_PERSONALIZADAS, `Maximo ${MAX_CUOTAS_PERSONALIZADAS} cuotas`)
@@ -44,7 +45,7 @@ const crearCuotasContratoSchema = (cuota: typeof cuotaSchema) => z
 
 /** Borrador del wizard de stands: porcentajes con hasta 2 decimales. */
 const cuotasContratoSchema = crearCuotasContratoSchema(cuotaSchema);
-/** Regeneracion de una solicitud existente: admite los 8 decimales de las cuotas por monto (el servicio acota el resto). */
+/** Regeneracion de una solicitud existente: porcentajes con hasta 2 decimales y, en stands y auspicios, el monto sin IGV. */
 const cuotasRegeneracionSchema = crearCuotasContratoSchema(cuotaRegeneracionSchema);
 
 /** Datos del exhibidor para el cuerpo del contrato (paso Cuotas del wizard). */

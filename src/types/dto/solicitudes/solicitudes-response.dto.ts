@@ -88,7 +88,11 @@ export interface SolicitudDTO {
       porcentaje: number;
       monto: number;
       fechaVencimiento: string | null;
+      /** Solo en el plan por monto: monto sin IGV pactado de la cuota. */
+      montoNeto?: number;
     }>;
+    /** `monto` si las cuotas se fijaron por monto sin IGV (stands y auspicios); sin valor = por porcentaje. */
+    modoCuotas?: string;
   } | null;
   /** Nombre del usuario solicitante (user_role.nombre + apellidos). */
   nombreUsuario?: string | null;

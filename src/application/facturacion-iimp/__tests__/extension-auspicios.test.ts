@@ -170,6 +170,30 @@ describe("extensionAuspicios", () => {
   it("rechaza una cuota cuya base no corresponde a su porcentaje", () => {
     const desigual: PlanCuotasSolicitud = { ...plan, cuotas: [{ ...plan.cuotas[0]!, monto: 70800 }, { ...plan.cuotas[1]!, monto: 47200 }] };
     expect(() => extensionAuspicios(base({ plan: desigual }))).toThrow(/no es proporcional/);
+    /* Tambien en un plan por monto mal guardado no: sus montos mandan (se valida que sumen; aqui 118 000). */
+    expect(() => extensionAuspicios(base({ plan: { ...desigual, modoCuotas: "monto" } }))).not.toThrow();
+  });
+
+  it("plan por monto exacto (caso QA 172,421.60): con Porcentaje entero al SIE no se bloquea y viajan los importes exactos", () => {
+    const comunes = { ...plan, moneda: "USD", tipoCambio: 1, netoLista: 146120, netoDescontado: 146120, igv: 26301.6, total: 172421.6 };
+    const montos = [57230, 57595.8, 57595.8];
+    const fechas = ["2026-12-15", "2027-02-15", "2027-04-15"];
+    const cuotasSie = [33, 33, 34].map((porcentaje, i) => ({ porcentaje, fecha: fechas[i]! }));
+    const planes: PlanCuotasSolicitud[] = [
+      { ...comunes, cuotas: [33.19189707, 33.40405146, 33.40405147].map((porcentaje, i) => ({ numero: i + 1, porcentaje, monto: montos[i]!, fechaVencimiento: fechas[i]! })) },
+      { ...comunes, modoCuotas: "monto", cuotas: [33.19, 33.4, 33.41].map((porcentaje, i) => ({ numero: i + 1, porcentaje, monto: montos[i]!, montoNeto: [48500, 48810, 48810][i]!, fechaVencimiento: fechas[i]! })) },
+    ];
+    for (const p of planes) {
+      const r = extensionAuspicios(base({ moneda: "USD", tipoCambio: 1, plan: p, cuotas: cuotasSie }));
+      expect(r.cuotas?.map((c) => [c.porcentaje, c.baseImponible, c.igv, c.monto])).toEqual([
+        [33, "48500.00", "8730.00", "57230.00"],
+        [33, "48810.00", "8785.80", "57595.80"],
+        [34, "48810.00", "8785.80", "57595.80"],
+      ]);
+    }
+    /* Un plan por porcentaje con enteros sigue validando contra su porcentaje: 33/33/34 con montos de 33.19 % no pasa. */
+    const enteroDesigual: PlanCuotasSolicitud = { ...comunes, cuotas: [33, 33, 34].map((porcentaje, i) => ({ numero: i + 1, porcentaje, monto: montos[i]!, fechaVencimiento: fechas[i]! })) };
+    expect(() => extensionAuspicios(base({ moneda: "USD", tipoCambio: 1, plan: enteroDesigual, cuotas: cuotasSie }))).toThrow(/no es proporcional/);
   });
 
   it("rechaza plan incompleto, sin stands ni auspicios y auspicios mayores a la base", () => {

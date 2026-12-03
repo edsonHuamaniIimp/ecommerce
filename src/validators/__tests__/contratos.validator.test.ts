@@ -79,10 +79,19 @@ describe("generarContratoSchema — cuotas fijas (RF-10)", () => {
     cuota(c, "2027-03-15"),
   ];
 
-  it("regeneracion: admite hasta 8 decimales (cuotas por monto exacto) y rechaza mas", () => {
-    expect(parse({ cuotas: tresCuotas(33.19189707, 33.40405146, 33.40405147) }).success).toBe(true);
-    expect(parse({ cuotas: tresCuotas(33.333, 33.333, 33.334) }).success).toBe(true);
-    expect(parse({ cuotas: tresCuotas(33.191897071, 33.404051469, 33.40405146) }).success).toBe(false);
+  it("regeneracion: el porcentaje admite hasta 2 decimales (tambien en cuotas por monto) y rechaza mas", () => {
+    expect(parse({ cuotas: tresCuotas(33.19, 33.4, 33.41) }).success).toBe(true);
+    expect(parse({ cuotas: tresCuotas(33.19189707, 33.40405146, 33.40405147) }).success).toBe(false);
+    expect(parse({ cuotas: tresCuotas(33.333, 33.333, 33.334) }).success).toBe(false);
+  });
+
+  it("regeneracion: el monto sin IGV de cada cuota es opcional, positivo y con hasta 2 decimales", () => {
+    const conMonto = (montos: number[]) => tresCuotas(33.19, 33.4, 33.41).map((c, i) => ({ ...c, montoNeto: montos[i] }));
+    expect(parse({ cuotas: conMonto([48500, 48810, 48810]) }).success).toBe(true);
+    expect(parse({ cuotas: conMonto([48500.01, 48809.99, 48810]) }).success).toBe(true);
+    expect(parse({ cuotas: conMonto([48500.005, 48809.995, 48810]) }).success).toBe(false);
+    expect(parse({ cuotas: conMonto([0, 97620, 48500]) }).success).toBe(false);
+    expect(parse({ cuotas: conMonto([-1, 97621, 48500]) }).success).toBe(false);
   });
 
   it("borrador del wizard: sigue exigiendo hasta 2 decimales", () => {

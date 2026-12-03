@@ -146,7 +146,8 @@ export function SolicitudAuspiciosWizard() {
   });
   const total = resumen.importes.total;
 
-  const cuotas = filasCuotas.map((fila) => ({ porcentaje: Number(fila.porcentaje), fechaVencimiento: fila.fecha }));
+  /* Cuotas por monto: el monto sin IGV manda; el porcentaje (2 decimales) es referencial. */
+  const cuotas = filasCuotas.map((fila) => ({ porcentaje: Number(fila.porcentaje), fechaVencimiento: fila.fecha, montoNeto: Number(fila.neto) }));
   const cuotasValidas = validarFilasCuotas(filasCuotas, resumen.importes.valorVenta) && cuotas.length > 0;
   const hayItems = standsElegidos.size + auspiciosElegidos.length > 0;
 

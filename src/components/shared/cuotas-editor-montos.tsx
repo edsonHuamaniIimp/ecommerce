@@ -57,17 +57,17 @@ export function CuotasEditorMontos({ filas, onChange, montoTotal, montoNeto, mon
     baseRef.current = { neto: montoNeto, total: montoTotal };
     if (montoNeto <= 0 || filas.length === 0) return;
     derivadoRef.current = true;
-    onChange(primeraVez ? filasAlAbrir(filas, montoNeto, montoTotal) : filasTrasCambioDeBase(filas, montoNeto, montoTotal));
+    onChange(primeraVez ? filasAlAbrir(filas, montoNeto) : filasTrasCambioDeBase(filas, montoNeto));
   }, [montoNeto, montoTotal, filas, onChange]);
 
   const netosActuales = filas.map((fila) => fila.neto ?? "");
-  const calculo = calcularCuotasPorMonto(netosActuales.map(aNumero), montoNeto, montoTotal);
+  const calculo = calcularCuotasPorMonto(netosActuales.map(aNumero), montoNeto);
   const diferencia = redondear2(montoNeto - calculo.sumaNetos);
   const fechasCompletas = filas.every((fila) => fila.fecha.trim() !== "");
   const fechasOk = fechasCompletas && filas.every((fila, i) => (i === 0 ? fila.fecha >= hoy : fila.fecha > (filas[i - 1]?.fecha ?? "")));
 
   const cambiarNeto = (index: number, valor: string) => {
-    onChange(cambiarNetoEnFilas(filas, index, valor, montoNeto, montoTotal));
+    onChange(cambiarNetoEnFilas(filas, index, valor, montoNeto));
   };
 
   const cambiarFecha = (index: number, fecha: string) => {
@@ -76,12 +76,12 @@ export function CuotasEditorMontos({ filas, onChange, montoTotal, montoNeto, mon
 
   const agregar = () => {
     if (filas.length >= MAX_CUOTAS_PERSONALIZADAS) return;
-    onChange(agregarCuotaEnFilas(filas, montoNeto, montoTotal));
+    onChange(agregarCuotaEnFilas(filas, montoNeto));
   };
 
   const quitar = (index: number) => {
     if (filas.length <= 1) return;
-    onChange(quitarCuotaEnFilas(filas, index, montoNeto, montoTotal));
+    onChange(quitarCuotaEnFilas(filas, index, montoNeto));
   };
 
   return (
@@ -206,7 +206,7 @@ export function CuotasEditorMontos({ filas, onChange, montoTotal, montoNeto, mon
           </span>
         </p>
         <p className="text-muted-foreground">
-          <span>Total con IGV: {formatearMonto(montoTotal, moneda, { decimales: 2 })}. El porcentaje de cada cuota se calcula a partir de su monto; la última cuota recibe lo que falta.</span>
+          <span>Total con IGV: {formatearMonto(montoTotal, moneda, { decimales: 2 })}. Cada cuota es su monto sin IGV más su IGV; la última recibe lo que falta (redondeo de centavos). El porcentaje es referencial.</span>
         </p>
         {!fechasOk ? <p className="text-warning">La primera cuota puede ser hoy; las siguientes deben ir en orden ascendente.</p> : null}
       </div>

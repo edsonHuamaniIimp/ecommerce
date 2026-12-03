@@ -28,6 +28,7 @@ function filasDesdePlan(plan: NonNullable<SolicitudDTO["planCuotas"]>): CuotaFil
     fecha: cuota.fechaVencimiento ?? "",
     porcentaje: String(cuota.porcentaje),
     monto: cuota.monto.toFixed(2),
+    ...(cuota.montoNeto !== undefined ? { neto: cuota.montoNeto.toFixed(2) } : {}),
   }));
 }
 
@@ -88,7 +89,7 @@ export function EditarPlanSolicitudModal({ solicitud, onClose, onSaved }: Props)
   const cuotasValidas = filas.length > 0 &&
     porcentajesValidos(porcentajes, filas.length) &&
     sumarPorcentajes(porcentajes) === 100 &&
-    (montoNetoCuotas === undefined || calcularCuotasPorMonto(filas.map((fila) => Number(fila.neto)), montoNetoCuotas, total).cuadra) &&
+    (montoNetoCuotas === undefined || calcularCuotasPorMonto(filas.map((fila) => Number(fila.neto)), montoNetoCuotas).cuadra) &&
     filas.every((fila) => fila.fecha.trim() !== "");
   const puedeGuardar = !cargando && !guardando && plan?.cuotas?.length && netoLista > 0 && descuentoValido && cuotasValidas;
 
@@ -108,6 +109,7 @@ export function EditarPlanSolicitudModal({ solicitud, onClose, onSaved }: Props)
         cuotas: filas.map((fila) => ({
           porcentaje: Number(fila.porcentaje),
           fechaVencimiento: fila.fecha,
+          ...(montoNetoCuotas !== undefined ? { montoNeto: Number(fila.neto) } : {}),
         })),
         descuentoTipo: planPorStand ? undefined : aplicarDescuento ? tipoDescuento : TIPOS_DESCUENTO.PORCENTAJE,
         descuentoValor: planPorStand ? undefined : aplicarDescuento ? valorDescuento : 0,

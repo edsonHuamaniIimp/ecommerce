@@ -51,6 +51,8 @@ function filasDesdePlan(plan: NonNullable<SolicitudDTO["planCuotas"]>): CuotaFil
     fecha: cuota.fechaVencimiento ?? "",
     porcentaje: String(cuota.porcentaje),
     monto: cuota.monto.toFixed(2),
+    /* Plan por monto: se reabre con los montos sin IGV pactados (guardar sin cambios no mueve ni un centavo). */
+    ...(cuota.montoNeto !== undefined ? { neto: cuota.montoNeto.toFixed(2) } : {}),
   }));
 }
 
@@ -197,7 +199,7 @@ export function EditarReservaEmpresaWizard({ solicitud, onClose, onSaved }: Prop
   const cuotasValidas = filas.length > 0 &&
     porcentajesValidos(porcentajes, filas.length) &&
     sumarPorcentajes(porcentajes) === 100 &&
-    (montoNetoCuotas === undefined || calcularCuotasPorMonto(filas.map((fila) => Number(fila.neto)), montoNetoCuotas, total).cuadra) &&
+    (montoNetoCuotas === undefined || calcularCuotasPorMonto(filas.map((fila) => Number(fila.neto)), montoNetoCuotas).cuadra) &&
     filas.every((fila) => fila.fecha.trim() !== "");
   const puedeGuardar = !cargando && !guardando && plan?.cuotas?.length && netoLista > 0 && descuentoValido && cuotasValidas;
   const opcionDescuento = !aplicarDescuento ? "ninguno" : `${modoDescuento}:${tipoDescuento}`;
@@ -232,6 +234,8 @@ export function EditarReservaEmpresaWizard({ solicitud, onClose, onSaved }: Prop
         cuotas: filas.map((fila) => ({
           porcentaje: Number(fila.porcentaje),
           fechaVencimiento: fila.fecha,
+          /* Stands y auspicios: el monto sin IGV manda; el porcentaje es referencial. */
+          ...(montoNetoCuotas !== undefined ? { montoNeto: Number(fila.neto) } : {}),
         })),
         descuentoTipo: esDescuentoPorStand ? undefined : aplicarDescuento ? tipoDescuento : TIPOS_DESCUENTO.PORCENTAJE,
         descuentoValor: esDescuentoPorStand ? undefined : aplicarDescuento ? valorDescuento : 0,

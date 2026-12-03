@@ -1,72 +1,100 @@
 import { describe, expect, it } from "vitest";
-import { calcularCuotasPorMonto, planCuotasConFechas, porcentajeParaSie, porcentajeVisible, porcentajesValidos, tieneDecimalesMaximos, validarPlanFacturacion } from "../cuotas";
+import { MODOS_CUOTAS } from "@/lib/shared/constants";
+import { calcularImportes } from "../importes";
+import {
+  calcularCuotasPorMonto,
+  planCuotasConFechas,
+  planCuotasPorMonto,
+  porcentajesEnterosParaSie,
+  porcentajeVisible,
+  porcentajesValidos,
+  tieneDecimalesMaximos,
+  validarPlanFacturacion,
+} from "../cuotas";
 
 /* Caso real: neto 146,120.00 + IGV 18 % = 172,421.60, en tres cuotas pactadas por monto sin IGV. */
 const BASE = 146120;
 const TOTAL = 172421.6;
 const NETOS = [48500, 48810, 48810];
+const aC = (v: number) => Math.round(v * 100);
 
-describe("calcularCuotasPorMonto", () => {
+describe("calcularCuotasPorMonto (el monto manda, porcentaje con 2 decimales informativo)", () => {
   it("reproduce al centavo los montos con IGV de los netos pactados", () => {
-    const r = calcularCuotasPorMonto(NETOS, BASE, TOTAL);
+    const r = calcularCuotasPorMonto(NETOS, BASE);
     expect(r.cuadra).toBe(true);
     expect(r.montos).toEqual([57230, 57595.8, 57595.8]);
     expect(r.sumaNetos).toBe(146120);
   });
 
-  it("los porcentajes derivados suman 100 y el servidor (planCuotasConFechas) obtiene los mismos montos", () => {
-    const r = calcularCuotasPorMonto(NETOS, BASE, TOTAL);
+  it("porcentajes informativos con 2 decimales que suman 100 (la ultima recibe lo que falta)", () => {
+    const r = calcularCuotasPorMonto(NETOS, BASE);
+    expect(r.porcentajes).toEqual([33.19, 33.4, 33.41]);
+    expect(r.porcentajes.every((p) => tieneDecimalesMaximos(p, 2))).toBe(true);
     expect(porcentajesValidos(r.porcentajes, 9)).toBe(true);
-    expect(r.porcentajes.reduce((s, p) => s + p, 0)).toBeCloseTo(100, 7);
-    const plan = planCuotasConFechas(TOTAL, r.porcentajes, ["2027-01-03", "2027-01-12", "2027-01-22"]);
-    expect(plan.map((c) => c.monto)).toEqual(r.montos);
   });
 
-  it("el plan resultante pasa la validacion de facturacion (monto coincide con su porcentaje)", () => {
-    const r = calcularCuotasPorMonto(NETOS, BASE, TOTAL);
-    const cuotas = planCuotasConFechas(TOTAL, r.porcentajes, [null, null, null]).map((c) => ({ numero: c.numero, porcentaje: c.porcentaje, monto: c.monto }));
-    expect(validarPlanFacturacion({ cuotas })).toBeCloseTo(TOTAL, 2);
+  it("el plan por monto pasa la validacion de facturacion con modoCuotas = monto; por porcentaje no (por eso el modo)", () => {
+    const plan = planCuotasPorMonto(NETOS, BASE, [null, null, null]);
+    expect(plan).not.toBeNull();
+    const cuotas = (plan ?? []).map((c) => ({ numero: c.numero, porcentaje: c.porcentaje, monto: c.monto }));
+    expect(validarPlanFacturacion({ cuotas, modoCuotas: MODOS_CUOTAS.MONTO })).toBeCloseTo(TOTAL, 2);
+    expect(() => validarPlanFacturacion({ cuotas })).toThrow(/no coincide con su porcentaje/);
   });
 
-  it("con 2 decimales de porcentaje NO se lograria el monto pactado (motivo del modo exacto)", () => {
-    const dosDecimales = [33.19, 33.4, 33.41];
-    const montos = planCuotasConFechas(TOTAL, dosDecimales, [null, null, null]).map((c) => c.monto);
+  it("con 2 decimales de porcentaje NO se lograria el monto pactado (motivo del modo por monto)", () => {
+    const montos = planCuotasConFechas(TOTAL, [33.19, 33.4, 33.41], [null, null, null]).map((c) => c.monto);
     expect(montos[0]).not.toBe(57230);
   });
 
+  it("planCuotasPorMonto guarda el monto sin IGV de cada cuota y sus fechas", () => {
+    const plan = planCuotasPorMonto(NETOS, BASE, ["2027-01-03", "2027-01-12", "2027-01-22"]);
+    expect(plan?.map((c) => [c.numero, c.montoNeto, c.monto, c.fechaVencimiento])).toEqual([
+      [1, 48500, 57230, "2027-01-03"],
+      [2, 48810, 57595.8, "2027-01-12"],
+      [3, 48810, 57595.8, "2027-01-22"],
+    ]);
+    expect(planCuotasPorMonto([48500, 48810], BASE, [null, null])).toBeNull();
+  });
+
   it("no cuadra si falta o sobra monto, o si una cuota esta vacia", () => {
-    expect(calcularCuotasPorMonto([48500, 48810], BASE, TOTAL).cuadra).toBe(false);
-    expect(calcularCuotasPorMonto([48500, 48810, 48811], BASE, TOTAL).cuadra).toBe(false);
-    expect(calcularCuotasPorMonto([48500, NaN, 97620], BASE, TOTAL).cuadra).toBe(false);
-    expect(calcularCuotasPorMonto([], BASE, TOTAL).cuadra).toBe(false);
+    expect(calcularCuotasPorMonto([48500, 48810], BASE).cuadra).toBe(false);
+    expect(calcularCuotasPorMonto([48500, 48810, 48811], BASE).cuadra).toBe(false);
+    expect(calcularCuotasPorMonto([48500, NaN, 97620], BASE).cuadra).toBe(false);
+    expect(calcularCuotasPorMonto([], BASE).cuadra).toBe(false);
+    expect(calcularCuotasPorMonto(NETOS, 0).cuadra).toBe(false);
   });
 
   it("un monto con mas de 2 decimales no cuadra: nunca se redondea en silencio", () => {
-    expect(calcularCuotasPorMonto([48500.004, 97619.996], BASE, TOTAL).cuadra).toBe(false);
-    expect(calcularCuotasPorMonto([48500.005, 97619.995], BASE, TOTAL).cuadra).toBe(false);
-    expect(calcularCuotasPorMonto([48500.01, 97619.99], BASE, TOTAL).cuadra).toBe(true);
+    expect(calcularCuotasPorMonto([48500.004, 97619.996], BASE).cuadra).toBe(false);
+    expect(calcularCuotasPorMonto([48500.005, 97619.995], BASE).cuadra).toBe(false);
+    expect(calcularCuotasPorMonto([48500.01, 97619.99], BASE).cuadra).toBe(true);
     expect(tieneDecimalesMaximos(48810, 2)).toBe(true);
     expect(tieneDecimalesMaximos(0.1 + 0.2, 2)).toBe(true);
-    expect(tieneDecimalesMaximos(33.19106516, 8)).toBe(true);
-    expect(tieneDecimalesMaximos(33.191065161, 8)).toBe(false);
     expect(tieneDecimalesMaximos(Number.NaN, 2)).toBe(false);
   });
 
   it("una sola cuota lleva el 100 % y todo el total", () => {
-    const r = calcularCuotasPorMonto([BASE], BASE, TOTAL);
+    const r = calcularCuotasPorMonto([BASE], BASE);
     expect(r.cuadra).toBe(true);
     expect(r.porcentajes).toEqual([100]);
     expect(r.montos).toEqual([TOTAL]);
   });
 
-  it("montos tecleados sin cuadrar muestran su porcentaje y su monto con IGV sin forzar la suma", () => {
-    const r = calcularCuotasPorMonto([48500, 1000], BASE, TOTAL);
+  it("montos tecleados sin cuadrar muestran su monto con IGV sin forzar la suma", () => {
+    const r = calcularCuotasPorMonto([48500, 1000], BASE);
     expect(r.cuadra).toBe(false);
     expect(r.montos[0]).toBe(57230);
     expect(r.sumaNetos).toBe(49500);
   });
 
-  it("varios casos aleatorios: la suma de montos con IGV siempre es el total y cada cuota coincide con el servidor", () => {
+  it("una cuota de centavos (< 0.01 %) lleva 0.01 % y la mayor absorbe; la suma sigue siendo 100", () => {
+    const r = calcularCuotasPorMonto([146119.99, 0.01], BASE);
+    expect(r.cuadra).toBe(true);
+    expect(r.porcentajes[1]).toBe(0.01);
+    expect(r.porcentajes.reduce((s, p) => s + p, 0)).toBeCloseTo(100, 8);
+  });
+
+  it("200 casos aleatorios: base de cada cuota = lo tecleado, montos suman el total y el IGV solo se ajusta en la ultima", () => {
     for (let intento = 0; intento < 200; intento += 1) {
       const baseC = 100000 + Math.floor(Math.random() * 90000000);
       const n = 2 + Math.floor(Math.random() * 7);
@@ -75,26 +103,47 @@ describe("calcularCuotasPorMonto", () => {
       if (partesC.length < 2) continue;
       const netos = partesC.map((p) => p / 100);
       const base = baseC / 100;
-      const total = Math.round(base * 1.18 * 100) / 100;
-      const r = calcularCuotasPorMonto(netos, base, total);
+      const r = calcularCuotasPorMonto(netos, base);
       expect(r.cuadra).toBe(true);
-      const plan = planCuotasConFechas(total, r.porcentajes, netos.map(() => null));
-      expect(plan.map((c) => c.monto)).toEqual(r.montos);
-      expect(Math.round(plan.reduce((s, c) => s + c.monto, 0) * 100)).toBe(Math.round(total * 100));
+      expect(r.montos.reduce((s, m) => s + aC(m), 0)).toBe(aC(calcularImportes(base).total));
+      r.montos.slice(0, -1).forEach((m, i) => expect(m).toBe(calcularImportes(netos[i]!).total));
+      /* La ultima cuota solo absorbe el redondeo del IGV (centavos). */
+      const ultima = netos.length - 1;
+      expect(Math.abs(aC(r.montos[ultima]!) - aC(calcularImportes(netos[ultima]!).total))).toBeLessThanOrEqual(n);
       expect(porcentajesValidos(r.porcentajes, 9)).toBe(true);
+      expect(r.porcentajes.every((p) => tieneDecimalesMaximos(p, 2) && p >= 0.01)).toBe(true);
     }
   });
 });
 
-describe("porcentajeVisible / porcentajeParaSie", () => {
+describe("porcentajeVisible / porcentajesEnterosParaSie", () => {
   it("muestra hasta 2 decimales y deja enteros intactos", () => {
     expect(porcentajeVisible(40)).toBe("40");
     expect(porcentajeVisible(33.19123457)).toBe("33.19");
     expect(porcentajeVisible(33.4)).toBe("33.4");
   });
 
-  it("al SIE viaja el entero tal cual y los no enteros con 6 decimales", () => {
-    expect(porcentajeParaSie(50)).toBe(50);
-    expect(porcentajeParaSie(33.19123457)).toBe(33.191235);
+  it("al SIE viajan enteros > 0 que suman 100 (rechaza decimales); los enteros quedan igual", () => {
+    expect(porcentajesEnterosParaSie([40, 30, 30])).toEqual([40, 30, 30]);
+    expect(porcentajesEnterosParaSie([33.19, 33.4, 33.41])).toEqual([33, 33, 34]);
+    expect(porcentajesEnterosParaSie([33.19189707, 33.40405146, 33.40405147])).toEqual([33, 33, 34]);
+    expect(porcentajesEnterosParaSie([100])).toEqual([100]);
+  });
+
+  it("cuotas chicas: minimo 1 y, si a la ultima no le alcanza, se descuenta de la mayor", () => {
+    expect(porcentajesEnterosParaSie([0.07, 49.97, 49.96])).toEqual([1, 50, 49]);
+    expect(porcentajesEnterosParaSie([49.8, 49.8, 0.4])).toEqual([49, 50, 1]);
+    expect(porcentajesEnterosParaSie([0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 99.92])).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 92]);
+  });
+
+  it("cualquier plan de 1 a 9 cuotas: siempre enteros >= 1 que suman 100", () => {
+    for (let intento = 0; intento < 500; intento += 1) {
+      const n = 1 + Math.floor(Math.random() * 9);
+      const pesos = Array.from({ length: n }, () => Math.random() + 0.0001);
+      const suma = pesos.reduce((s, p) => s + p, 0);
+      const r = porcentajesEnterosParaSie(pesos.map((p) => (p * 100) / suma));
+      expect(r.every((p) => Number.isInteger(p) && p >= 1)).toBe(true);
+      expect(r.reduce((s, p) => s + p, 0)).toBe(100);
+    }
   });
 });

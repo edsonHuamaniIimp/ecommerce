@@ -1,10 +1,11 @@
 /**
  * 100 escenarios de montos, de punta a punta, para las dos pantallas que tocan las cuotas:
  *
- * - /dashboard/solicitud-auspicios + /dashboard/facturacion-auspicios (stands y/o auspicios, cuotas por MONTO exacto):
+ * - /dashboard/solicitud-auspicios + /dashboard/facturacion-auspicios (stands y/o auspicios, cuotas por MONTO sin IGV):
  *   resumen del wizard = calculo del servidor; el editor (misma logica que la pantalla) fija los montos tecleados; el
- *   servidor crea el plan con esos montos al centavo; "Editar reserva" sin cambios no mueve nada; Facturacion valida el
- *   plan; el modal "Solicitar factura" reparte cada cuota por concepto; y el envio/lectura del SIE se arma sin errores.
+ *   servidor crea el plan con esos montos al centavo (porcentaje con 2 decimales, informativo); "Editar reserva" sin
+ *   cambios no mueve nada; Facturacion valida el plan; el modal "Solicitar factura" reparte cada cuota por concepto; y el
+ *   envio/lectura del SIE se arma sin errores, con Porcentaje ENTERO (el SIE rechaza decimales) y la base exacta.
  *
  * - /dashboard/reservar-empresa (pabellones internacionales, cuotas por PORCENTAJE): todo sigue igual que antes. Las
  *   cuotas que viajan al SIE son identicas a las de la version anterior (copia literal del algoritmo previo).
@@ -14,6 +15,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   MAX_CUOTAS_PERSONALIZADAS,
+  MODOS_CUOTAS,
   MONEDAS,
   TIPOS_DESCUENTO,
   TIPOS_SOLICITUD,
@@ -47,6 +49,7 @@ import { dateUtils } from "@/lib/shared/utils/date";
 import { agregarCuotaEnFilas, cambiarNetoEnFilas, filasAlAbrir } from "@/components/shared/cuotas-editor-montos-logica";
 import { generarContratoSchema } from "@/validators/contratos.validator";
 import { reservaAdminAuspicioSchema, reservaAdminSchema } from "@/validators/reserva.validator";
+import { planPorMontoSiCorresponde, planPorMontoValidado } from "@/application/contratos/cuotas-por-monto";
 import { extensionAuspicios, extensionReserva, pesosConceptosAuspicios } from "../extension-reserva-iimp";
 import { SolicitarFacturaApplicationService } from "../solicitar-factura-service";
 
@@ -201,12 +204,8 @@ const UUID = "11111111-1111-4111-8111-111111111111";
 
 /* ------------------------------------------------------------------ stands y auspicios ------------------------------------------------------------------ */
 
-/**
- * Recorre el flujo completo de stands y auspicios para un escenario. Con `sie: "estricto"` el armado del SIE debe
- * pasar; con `"medir"` puede rechazar (solo con el error claro de proporcionalidad, nunca con montos distintos) y se
- * comprueba que con 8 decimales pasaria. Devuelve cuantos armados del SIE rechazo.
- */
-function verificarAuspicios(e: Escenario, sie: "estricto" | "medir"): number {
+/** Recorre el flujo completo de stands y auspicios para un escenario: todo debe pasar y cuadrar al centavo. */
+function verificarAuspicios(e: Escenario): void {
     const servidor = calculoServidor(e);
     const total = servidor.importes.total;
     const montoNeto = servidor.importes.valorVenta;
@@ -224,17 +223,20 @@ function verificarAuspicios(e: Escenario, sie: "estricto" | "medir"): number {
 
     /* 2. Editor por monto (misma logica que la pantalla): agrega las cuotas y teclea los montos sin IGV pactados. */
     const pactados = netosPactadosC(aC(montoNeto), e.cuotas, e.estrategia, e.id).map((c) => (c / 100).toFixed(2));
-    let filas: CuotaFila[] = filasAlAbrir(crearCuotaFilaInicial(total), montoNeto, total);
-    for (let k = 1; k < e.cuotas; k += 1) filas = agregarCuotaEnFilas(filas, montoNeto, total);
-    for (let k = 0; k < e.cuotas - 1; k += 1) filas = cambiarNetoEnFilas(filas, k, pactados[k] as string, montoNeto, total);
+    let filas: CuotaFila[] = filasAlAbrir(crearCuotaFilaInicial(total), montoNeto);
+    for (let k = 1; k < e.cuotas; k += 1) filas = agregarCuotaEnFilas(filas, montoNeto);
+    for (let k = 0; k < e.cuotas - 1; k += 1) filas = cambiarNetoEnFilas(filas, k, pactados[k] as string, montoNeto);
     filas = filas.map((fila, k) => ({ ...fila, fecha: FECHAS[k] as string }));
     /* La ultima cuota recibe sola lo que falta, y todo cuadra. */
     expect(filas.map((f) => f.neto)).toEqual(pactados);
     expect(validarFilasCuotas(filas, montoNeto)).toBe(true);
+    /* Cada cuota es su neto + su IGV; solo la ultima puede ajustar centavos del redondeo del IGV. */
+    filas.slice(0, -1).forEach((f) => expect(aC(f.monto)).toBe(aC(calcularImportes(Number(f.neto)).total)));
+    expect(filas.every((f) => tieneDecimalesMaximos(Number(f.porcentaje), 2))).toBe(true);
     const montosPantalla = filas.map((f) => aC(f.monto));
 
-    /* 3. Alta (POST reserva con auspicios): el validador acepta y el servidor arma el plan con los mismos montos. */
-    const cuotasEnviadas = filas.map((f) => ({ porcentaje: Number(f.porcentaje), fechaVencimiento: f.fecha }));
+    /* 3. Alta (POST reserva con auspicios): el validador acepta y el servidor arma el plan por monto con los mismos montos. */
+    const cuotasEnviadas = filas.map((f) => ({ porcentaje: Number(f.porcentaje), fechaVencimiento: f.fecha, montoNeto: Number(f.neto) }));
     const alta = reservaAdminAuspicioSchema.safeParse({
       eventoId: UUID,
       empresaRuc: "20601234567",
@@ -249,13 +251,18 @@ function verificarAuspicios(e: Escenario, sie: "estricto" | "medir"): number {
     const porcentajes = cuotasEnviadas.map((c) => c.porcentaje);
     expect(porcentajesValidos(porcentajes, MAX_CUOTAS_PERSONALIZADAS)).toBe(true);
     expect(fechasCuotasEstructuralmenteValidas(cuotasEnviadas.map((c) => c.fechaVencimiento))).toBe(true);
-    const planServidor = planCuotasConFechas(total, porcentajes, cuotasEnviadas.map((c) => c.fechaVencimiento));
+    const porMonto = planPorMontoSiCorresponde(TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO, cuotasEnviadas, montoNeto, e.moneda);
+    expect(porMonto?.modoCuotas).toBe(MODOS_CUOTAS.MONTO);
+    const planServidor = porMonto?.cuotas ?? [];
     expect(planServidor.map((c) => aC(c.monto))).toEqual(montosPantalla);
+    expect(planServidor.map((c) => c.porcentaje)).toEqual(porcentajes);
+    expect(planServidor.map((c) => (c.montoNeto ?? 0).toFixed(2))).toEqual(pactados);
     expect(planServidor.reduce((s, c) => s + aC(c.monto), 0)).toBe(aC(total));
     expect(planServidor.every((c) => c.monto > 0)).toBe(true);
 
     const plan: PlanCuotasSolicitud = {
       modalidad: "personalizado",
+      modoCuotas: MODOS_CUOTAS.MONTO,
       cuotas: planServidor,
       moneda: e.moneda,
       tipoCambio: e.tipoCambio ?? 1,
@@ -270,8 +277,14 @@ function verificarAuspicios(e: Escenario, sie: "estricto" | "medir"): number {
     };
 
     /* 4. "Editar reserva (3 pasos)": abrir y guardar sin cambios no mueve ni un centavo; el validador lo acepta. */
-    const filasPlan: CuotaFila[] = planServidor.map((c) => ({ fecha: c.fechaVencimiento ?? "", porcentaje: String(c.porcentaje), monto: c.monto.toFixed(2) }));
-    const reabiertas = filasAlAbrir(filasPlan, montoNeto, total);
+    /* Mismas filas que arma `filasDesdePlan` del wizard (con el monto sin IGV guardado). */
+    const filasPlan: CuotaFila[] = planServidor.map((c) => ({
+      fecha: c.fechaVencimiento ?? "",
+      porcentaje: String(c.porcentaje),
+      monto: c.monto.toFixed(2),
+      ...(c.montoNeto !== undefined ? { neto: c.montoNeto.toFixed(2) } : {}),
+    }));
+    const reabiertas = filasAlAbrir(filasPlan, montoNeto);
     expect(reabiertas.map((f) => Number(f.porcentaje))).toEqual(porcentajes);
     expect(reabiertas.map((f) => aC(f.monto))).toEqual(montosPantalla);
     expect(reabiertas.map((f) => f.neto)).toEqual(pactados);
@@ -282,12 +295,13 @@ function verificarAuspicios(e: Escenario, sie: "estricto" | "medir"): number {
       reabiertas.length > 0 &&
       porcentajesValidos(porcentajesFilas, reabiertas.length) &&
       sumarPorcentajes(porcentajesFilas) === 100 &&
-      calcularCuotasPorMonto(reabiertas.map((f) => Number(f.neto)), montoNeto, total).cuadra &&
+      calcularCuotasPorMonto(reabiertas.map((f) => Number(f.neto)), montoNeto).cuadra &&
       reabiertas.every((f) => f.fecha.trim() !== ""),
     ).toBe(true);
-    expect(generarContratoSchema.safeParse({ solicitudId: UUID, cuotas: reabiertas.map((f) => ({ porcentaje: Number(f.porcentaje), fechaVencimiento: f.fecha })) }).success).toBe(true);
-    /* Regenerar el contrato recalcula desde los porcentajes guardados: mismos montos. */
-    expect(planCuotasConFechas(total, porcentajes, FECHAS.slice(0, e.cuotas)).map((c) => aC(c.monto))).toEqual(montosPantalla);
+    const cuotasRegeneradas = reabiertas.map((f) => ({ porcentaje: Number(f.porcentaje), fechaVencimiento: f.fecha, montoNeto: Number(f.neto) }));
+    expect(generarContratoSchema.safeParse({ solicitudId: UUID, cuotas: cuotasRegeneradas }).success).toBe(true);
+    /* Regenerar el contrato recalcula desde los montos sin IGV guardados: mismos montos. */
+    expect(planPorMontoValidado(cuotasRegeneradas, montoNeto, e.moneda).map((c) => aC(c.monto))).toEqual(montosPantalla);
 
     /* 5. Facturacion: el plan pasa la validacion con que se crea la orden de cobro. */
     expect(aC(validarPlanFacturacion(plan))).toBe(aC(total));
@@ -306,8 +320,9 @@ function verificarAuspicios(e: Escenario, sie: "estricto" | "medir"): number {
 
     /* 7. SIE (envio con la bandera encendida y lectura de la solicitud vigente): se arma sin errores y cuadra. */
     const cuotasSie = cuotasDeReserva(TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO, plan);
-    expect(Math.abs(cuotasSie.reduce((s, c) => s + c.porcentaje, 0) - 100)).toBeLessThan(1e-6);
-    expect(cuotasSie.every((c) => tieneDecimalesMaximos(c.porcentaje, 6))).toBe(true);
+    /* El SIE rechaza decimales ("Cuotas[n].Porcentaje debe ser un entero mayor que 0"). */
+    expect(cuotasSie.reduce((s, c) => s + c.porcentaje, 0)).toBe(100);
+    expect(cuotasSie.every((c) => Number.isInteger(c.porcentaje) && c.porcentaje > 0)).toBe(true);
     const stands = e.standsUsd.map((precioUsd, k) => ({ codigo: `S${k + 1}`, standCode: `S${k + 1}`, precioUsd }));
     const armarSie = (cuotas: ReservaIimpCuotaInput[], lecturaSie: boolean) => extensionAuspicios({
       moneda: e.moneda,
@@ -328,6 +343,8 @@ function verificarAuspicios(e: Escenario, sie: "estricto" | "medir"): number {
       const cuotasR = r.cuotas ?? [];
       expect(cuotasR).toHaveLength(e.cuotas);
       expect(cuotasR.map((c) => aC(c.monto ?? 0))).toEqual(montosPantalla);
+      /* La base que se factura en cada cuota es exactamente el monto sin IGV pactado. */
+      expect(cuotasR.map((c) => (aC(c.baseImponible ?? 0) / 100).toFixed(2))).toEqual(pactados);
       expect(cuotasR.reduce((s, c) => s + aC(c.monto ?? 0), 0)).toBe(aC(r.comercial?.total ?? 0));
       expect(cuotasR.reduce((s, c) => s + aC(c.baseImponible ?? 0), 0)).toBe(aC(r.comercial?.baseImponible ?? 0));
       for (const c of cuotasR) {
@@ -337,24 +354,11 @@ function verificarAuspicios(e: Escenario, sie: "estricto" | "medir"): number {
       }
       expect(aC(r.comercial?.total ?? 0)).toBe(aC(total));
     };
-    let rechazos = 0;
     for (const lecturaSie of [false, true]) {
-      if (sie === "estricto") {
-        comprobarSie(armarSie(cuotasSie, lecturaSie));
-        continue;
-      }
-      try {
-        comprobarSie(armarSie(cuotasSie, lecturaSie));
-      } catch (error) {
-        /* Rechazo con mensaje claro (nunca un monto distinto) y con 8 decimales el mismo plan pasa. */
-        expect((error as Error).message).toMatch(/no es proporcional a su monto/);
-        rechazos += 1;
-        const con8 = porcentajes.map((p) => Number(p.toFixed(8)));
-        con8[con8.length - 1] = Number((100 - con8.slice(0, -1).reduce((s, p) => s + p, 0)).toFixed(8));
-        comprobarSie(armarSie(con8.map((porcentaje, k) => ({ porcentaje, fecha: cuotasSie[k]?.fecha ?? "" })), lecturaSie));
-      }
+      const r = armarSie(cuotasSie, lecturaSie);
+      comprobarSie(r);
+      expect((r.cuotas ?? []).map((c) => c.porcentaje)).toEqual(cuotasSie.map((c) => c.porcentaje));
     }
-    return rechazos;
 }
 
 describe("stands y auspicios (solicitud-auspicios + facturacion-auspicios): 100 escenarios de montos", () => {
@@ -374,13 +378,13 @@ describe("stands y auspicios (solicitud-auspicios + facturacion-auspicios): 100 
   });
 
   it.each(ESCENARIOS)("$nombre", (e) => {
-    expect(verificarAuspicios(e, "estricto")).toBe(0);
+    verificarAuspicios(e);
   });
 });
 
-describe("stands y auspicios por encima de 1 millon: las pantallas cuadran; el SIE con 6 decimales puede rechazar", () => {
+describe("stands y auspicios por encima de 1 millon: mismo flujo, todo cuadra", () => {
   it.each(ESCENARIOS_ALTOS)("$nombre", (e) => {
-    verificarAuspicios(e, "medir");
+    verificarAuspicios(e);
   });
 });
 

@@ -32,7 +32,7 @@ export function validarFilasCuotas(filas: CuotaFila[], montoNeto?: number): bool
   const fechas = filas.map((fila) => fila.fecha);
   if (montoNeto !== undefined) {
     const fechasValidas = configCuotasValida({ maxCuotas: filas.length, fechas }, dateUtils.todayLimaInputValue(), true);
-    return fechasValidas && calcularCuotasPorMonto(filas.map((fila) => Number(fila.neto)), montoNeto, 0).cuadra;
+    return fechasValidas && calcularCuotasPorMonto(filas.map((fila) => Number(fila.neto)), montoNeto).cuadra;
   }
   const porcentajes = filas.map((fila) => Number(fila.porcentaje));
   return configCuotasValida(
