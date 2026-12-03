@@ -19,6 +19,7 @@ import {
   DD_OBSERVACION_VINCULO_TIPOS,
   DD_MATRIZ_PER_PAGE_DEFAULT,
   DD_MATRIZ_TIPOS_VINCULO,
+  REGEX_FECHA_ISO,
 } from "@/lib/shared/constants";
 
 /** Convierte los valores de un catalogo en tupla literal para Zod. */
@@ -52,7 +53,6 @@ const bloqueSchema = z
 
 /** Uno o varios codigos ISO alpha-2 separados por coma (maximo 60). */
 const REGEX_PAISES_LISTA = /^[A-Za-z]{2}(,[A-Za-z]{2}){0,59}$/;
-const REGEX_FECHA_ISO = /^d{4}-d{2}-d{2}$/;
 
 /** Consulta de la lista de la matriz. */
 export const ddMatrizEvaluacionQuerySchema = z.object({
