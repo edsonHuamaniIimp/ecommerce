@@ -29,23 +29,26 @@ El flujo regular maneja un único estado. Este flujo separa **revisión** de **p
 Reglas:
 
 - La solicitud nace con `estadoSolicitud = pendiente` y `estadoPago = pendiente_pago`.
-- La Facturación pendiente se crea al registrar la solicitud.
+- La Facturación pendiente se crea al registrar la solicitud, y solo ahí. A diferencia del flujo regular, la aprobación (SGC, bypass o contrato firmado por cliente y Gerencia) **nunca crea** una Facturación para pabellones internacionales ni auspicios/stands: solo actualiza la activa con el plan de cuotas. Matriz por tipo en [04-facturacion.md §1b](./04-facturacion.md#1b-tipos-de-solicitud-y-orden-de-pago).
 - El flujo puede estar `aprobado` y el pago en `pendiente_pago`.
 - `pagado` es terminal: ni una observación ni una subsanación del SGC lo reinicia.
+- Dar de baja la solicitud da de baja su Facturación si no tiene movimientos (pagos, comprobantes o factura solicitada). El listado de Facturación no muestra órdenes de solicitudes dadas de baja, salvo las que tienen movimientos.
 - Una observación del SGC no cambia `estadoPago`.
 - La bandeja muestra dos bloques, **Revisión** y **Facturación**. Si ambos estados son `pendiente_pago`, muestra solo **Facturación**.
 - Las solicitudes que no son de pabellón internacional conservan el badge único.
 
 ## 3. Diferencias con el flujo regular
 
-| Flujo regular | Pabellón internacional |
+Aplica a pabellones internacionales (`reserva_empresa`) y a auspicios/stands (`reserva_empresa_auspicio`).
+
+| Flujo regular | Pabellón internacional y auspicios/stands |
 |---|---|
 | Cliente inicia la solicitud | Usuario interno crea la solicitud |
 | Un único estado | `estadoSolicitud` + `estadoPago` |
 | Revisión por Asociado, Logística, Comunicación y Legal | Revisión local solo del **Asociado**; Legal delegada al SGC |
 | El cliente solo firma digitalmente | El cliente firma digitalmente **o** el Asociado sube el PDF firmado |
 | Debida Diligencia puede bloquear | No bloquea esta pantalla |
-| Facturación tras aprobación | Facturación pendiente desde la creación |
+| Facturación creada por la aprobación (orden automática) | Facturación pendiente desde la creación; la aprobación solo la actualiza, nunca crea otra |
 | Envía correos | **No envía correos** (`permiteCorreosSolicitud`) |
 
 ## 4. Flujo completo
@@ -82,7 +85,7 @@ Detalles del caso Cliente + Gerencia:
 
 - Se crea o actualiza la revisión del Asociado en `aprobado`, con comentario automático y el correo del Asociado como autor.
 - Se deja la correlación local del SGC como aprobada (Vigente, `bypassAprobado`) **sin llamar al SGC**; así la bandeja y la trazabilidad muestran el paso Legal completo.
-- Se habilita la orden de pago de forma idempotente: no duplica la Facturación ni reabre un pago `pagado`.
+- Se habilita la orden de pago de forma idempotente: actualiza la Facturación con la que nació la reserva, no crea otra ni reabre un pago `pagado`. Si Facturación dio de baja la orden de pago no se recrea: queda para "Generar orden de pago". Si la solicitud está dada de baja no hay orden de pago, ni automática ni manual (409).
 - Si el SGC está deshabilitado en el servidor, solo se aprueba la revisión del Asociado y se habilita la orden de pago (el botón de carga del Asociado solo aparece con el SGC habilitado).
 
 En todos los casos la carga queda auditada: `uploadedBy` = Asociado, `userId` = cliente, origen `subido_asociado`, y el SHA-256 no puede repetirse en otra solicitud. La auditoría registra `firmadoCliente` y `firmadoGerencia`.

@@ -3766,6 +3766,10 @@ export const API_ERROR_CODES = {
 export const MENSAJE_RESERVA_BLOQUEADA =
   "La solicitud y reserva de stands está en mantenimiento temporal. Vuelve a intentarlo cuando termine la ventana indicada.";
 
+/** "Generar orden de pago" sobre una solicitud dada de baja (baja logica, `flgActivo = false`). */
+export const MENSAJE_ORDEN_PAGO_SOLICITUD_DADA_DE_BAJA =
+  "No se puede generar la orden de pago: la solicitud está dada de baja.";
+
 /** Origen de un registro en `error_log` (trazabilidad de fallos). */
 export const ERROR_LOG_SOURCES = {
   SERVER_API: "server-api",

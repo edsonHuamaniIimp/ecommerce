@@ -332,7 +332,7 @@ describe("SgcWebhookApplicationService.procesar", () => {
       payload({ eventType: SGC_EVENT_TYPES.WORKFLOW_APPROVED, data: { finalization: "active" } }),
     );
 
-    expect(vi.mocked(solicitudes.marcarOrdenPago)).toHaveBeenCalledWith("sol-1");
+    expect(vi.mocked(solicitudes.marcarOrdenPago)).toHaveBeenCalledWith("sol-1", { automatica: true });
   });
   it("deberia no regenerar la orden de pago si la solicitud ya esta pagada", async () => {
     const repo = webhookRepoMock();
@@ -366,7 +366,7 @@ describe("SgcWebhookApplicationService.procesar", () => {
       payload({ eventType: SGC_EVENT_TYPES.WORKFLOW_APPROVED, data: { finalization: "finalized" } }),
     );
 
-    expect(vi.mocked(solicitudes.marcarOrdenPago)).toHaveBeenCalledWith("sol-1");
+    expect(vi.mocked(solicitudes.marcarOrdenPago)).toHaveBeenCalledWith("sol-1", { automatica: true });
   });
   it("deberia no repetir la orden de pago si el expediente ya estaba Vigente", async () => {
     const repo = webhookRepoMock();

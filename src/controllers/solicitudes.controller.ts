@@ -539,7 +539,7 @@ export const solicitudesController = {
     if (!raw.solicitudId) return error(API_ERROR_CODES.VALIDATION, "solicitudId requerido", 400);
     const sinAcceso = await exigirAccesoABandejaPorId(session, raw.solicitudId);
     if (sinAcceso) return sinAcceso;
-    await services.solicitudes.repo.darDeBajaSolicitud(raw.solicitudId);
+    await services.solicitudes.repo.darDeBajaSolicitud(raw.solicitudId, session.email);
     await auditarOperacion(request, session, "baja", raw.solicitudId, "Se dio de baja la solicitud");
     return success({ ok: true });
   },

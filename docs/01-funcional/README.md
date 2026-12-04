@@ -17,6 +17,7 @@ endpoints, flujos, estados, reglas de negocio y limitaciones observadas.
 | 2 | Solicitudes de alquiler y aprobaciones | [02-solicitudes-y-aprobaciones.md](./02-solicitudes-y-aprobaciones.md) | `/dashboard/solicitudes`, `/dashboard/mis-solicitudes`, `/dashboard/reservas` | `solicitudes:view` |
 | 2.1 | Observacion de documentos (Asociado) | [12-observacion-documentos.md](./12-observacion-documentos.md) | `/dashboard/solicitudes`, `/dashboard/mis-solicitudes` | `solicitudes:review:asociado`, `mis-reservas:view` |
 | 2.2 | Cuotas y cronograma del contrato | [13-cuotas-y-contrato.md](./13-cuotas-y-contrato.md) | `/mapa`, `/dashboard/empresas` | `empresas:manage` (configuracion) |
+| 2.3 | Reserva administrativa: pabellones internacionales y auspicios/stands | [18-reserva-administrativa-empresas-extranjeras.md](./18-reserva-administrativa-empresas-extranjeras.md) | `/dashboard/solicitudes-pi`, `/dashboard/solicitudes-auspicios` | `reservas:empresa`, `solicitudes:review:asociado` |
 | 3 | Auspicios | [03-auspicios.md](./03-auspicios.md) | `/dashboard/auspicios` | `auspicios:view` |
 | 4 | Facturación y pagos | [04-facturacion.md](./04-facturacion.md) | `/dashboard/facturacion` (admin), `/dashboard/mis-pagos` (cliente) | `facturacion:view` / `pagos:view`, `pagos:manage` |
 | 5 | Laboratorio 3D (planos) | [05-laboratorio-3d.md](./05-laboratorio-3d.md) | `/dashboard/laboratorio` | `laboratorio:view` / `laboratorio:manage` |
@@ -41,6 +42,20 @@ endpoints, flujos, estados, reglas de negocio y limitaciones observadas.
 > [01-publico-y-reservas.md](./01-publico-y-reservas.md) §3.6 y
 > [06-eventos-datos-y-stands.md](./06-eventos-datos-y-stands.md) §3.1). Las imágenes de stand
 > se clasifican por **categoría** ([06](./06-eventos-datos-y-stands.md) §5.1).
+
+## Tipos de solicitud
+
+Tres flujos con bandeja y vista de Facturación propias. El detalle de la orden de pago y de las
+bajas lógicas está en [04-facturacion.md §1b](./04-facturacion.md#1b-tipos-de-solicitud-y-orden-de-pago).
+
+| Tipo (`solicitud.tipo`) | Bandeja | Facturación | La `Facturacion` nace… | Flujo |
+|---|---|---|---|---|
+| Regular (`null`) | `/dashboard/solicitudes` | `/dashboard/facturacion` | al **aprobarse** (orden automática: SGC o bypass) | [02](./02-solicitudes-y-aprobaciones.md) |
+| Pabellones internacionales (`reserva_empresa`) | `/dashboard/solicitudes-pi` | `/dashboard/facturacion-pi` | al **registrar** la reserva; la aprobación nunca crea otra | [18](./18-reserva-administrativa-empresas-extranjeras.md) |
+| Auspicios/stands (`reserva_empresa_auspicio`) | `/dashboard/solicitudes-auspicios` | `/dashboard/facturacion-auspicios` | al **registrar** la reserva; la aprobación nunca crea otra | [18](./18-reserva-administrativa-empresas-extranjeras.md) |
+
+Dar de baja una solicitud (baja lógica) da de baja también su `Facturacion` sin movimientos; una
+solicitud dada de baja no recibe orden de pago, ni automática ni manual.
 
 ## Actores y roles
 

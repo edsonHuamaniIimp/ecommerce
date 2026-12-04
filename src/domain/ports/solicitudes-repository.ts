@@ -51,6 +51,19 @@ export interface SolicitudesPaginatedResult {
   totalPages: number;
 }
 
+/** Opciones de `marcarOrdenPago`. */
+export interface OpcionesOrdenPago {
+  /**
+   * Orden generada por el sistema (aprobacion del SGC, bypass, contrato firmado por cliente y Gerencia,
+   * aprobacion sin SGC): solo crea la Facturacion en el flujo regular (la primera vez). En pabellones
+   * internacionales y auspicios/stands la Facturacion nace al registrar la reserva: solo actualiza la activa.
+   * No recrea la Facturacion que se dio de baja ni la de una solicitud dada de baja.
+   * La orden manual ("Generar orden de pago") no la usa: si puede recrear la Facturacion dada de baja,
+   * pero sobre una solicitud dada de baja se rechaza (409).
+   */
+  automatica?: boolean;
+}
+
 export interface ISolicitudesRepository {
   listar(params: SolicitudesListParams): Promise<SolicitudesPaginatedResult>;
   /** IDs de las solicitudes de una empresa (por usuarios vinculados o RUC/SIE), para regenerar contratos. */
@@ -88,8 +101,10 @@ export interface ISolicitudesRepository {
   tieneReevaluacionPendiente(solicitudId: string): Promise<boolean>;
   atenderReevaluacionAprobacion(reevaluacionId: string, reviewerEmail: string): Promise<void>;
   atenderReevaluacionRechazo(reevaluacionId: string, reviewerEmail: string): Promise<void>;
-  darDeBajaSolicitud(solicitudId: string): Promise<void>;
-  marcarOrdenPago(solicitudId: string): Promise<void>;
+  /** Da de baja la solicitud, libera sus stands y da de baja su Facturacion sin movimientos (pagos, comprobantes o factura solicitada). */
+  darDeBajaSolicitud(solicitudId: string, autor: string): Promise<void>;
+  /** Genera o actualiza la orden de pago (Facturacion). Manual sobre una solicitud dada de baja: `DomainError` 409. */
+  marcarOrdenPago(solicitudId: string, opciones?: OpcionesOrdenPago): Promise<void>;
   obtenerHistorial(solicitudId: string): Promise<{
     revisiones: RevisionEntity[];
     historial: RevisionHistorialEntity[];

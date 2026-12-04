@@ -713,6 +713,18 @@ describe("SolicitudesApplicationService - firma subida por Asociado", () => {
     expect(sgc.crearExpedienteDesdeSolicitud).not.toHaveBeenCalled();
   });
 
+  it("firmado por ambos sin SGC: genera la orden de pago automatica (respeta una baja de Facturacion)", async () => {
+    const repo = repoMock(REVISION_AREAS.ASOCIADO, RESULTADOS_APROBACION.PENDIENTE);
+    repo.detalle = vi.fn().mockResolvedValue(baseDetalle());
+    const sgc = sgcMock();
+    vi.spyOn(sgc, "aprobarPorContratoFirmadoCompleto").mockResolvedValue(false);
+    const svc = new SolicitudesApplicationService(repo, sgc);
+
+    await svc.uploadDocumento(cargaFirmada({ firmadoCliente: true, firmadoGerencia: true }));
+
+    expect(repo.marcarOrdenPago).toHaveBeenCalledWith("sol-1", { automatica: true });
+  });
+
   it("firmado por ambos sin revision previa: no duplica la revision del Asociado (unique solicitud+area)", async () => {
     const repo = repoMock(REVISION_AREAS.ASOCIADO, RESULTADOS_APROBACION.PENDIENTE);
     const base = baseDetalle();

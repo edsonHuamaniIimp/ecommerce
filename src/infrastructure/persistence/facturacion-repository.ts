@@ -3,6 +3,7 @@ import 'server-only';
 
 import { prisma } from "@/lib/server/db";
 import { usuariosDeEmpresa } from "@/infrastructure/persistence/empresa-usuarios";
+import { CUOTA_CON_MOVIMIENTO } from "@/infrastructure/persistence/facturacion-movimientos";
 import { ACCIONES_FACTURACION, AUTORES_SISTEMA, ESTADOS_FACTURACION, ESTADOS_CUOTA, ESTADOS_PAGO_EXTERNO, ESTADOS_PAGO_SOLICITUD, ESTADOS_REVISION, REQUERIMIENTOS_FACTURACION, VISTA_FACTURACION_TIPO } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
 import type { DivisionFacturaCuota } from "@/lib/shared/utils/division-factura-cuota";
@@ -218,7 +219,15 @@ export class FacturacionPrismaRepository implements IFacturacionRepository {
   }
 
   async listar(params: FacturacionListParams): Promise<FacturacionListResult> {
-    const where: Record<string, unknown> = { flgActivo: true };
+    const where: Record<string, unknown> = {
+      flgActivo: true,
+      /* Solicitud dada de baja: su orden de pago no se lista, salvo que tenga movimientos (pagos, comprobantes o factura solicitada). */
+      OR: [
+        { solicitud: { flgActivo: true } },
+        { estado: ESTADOS_FACTURACION.PAGADO },
+        { cuotas: { some: CUOTA_CON_MOVIMIENTO } },
+      ],
+    };
     if (params.estado) where.estado = params.estado;
     if (params.tipo) where.tipo = params.tipo;
 

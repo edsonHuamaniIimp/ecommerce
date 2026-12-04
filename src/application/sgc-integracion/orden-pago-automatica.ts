@@ -15,9 +15,10 @@ export async function habilitarOrdenPagoAutomatica(
     const detalle = await solicitudes.detalle(solicitudId);
     if (!detalle) return;
     /* Un pago ya cerrado no se reabre. Si esta pendiente, marcarOrdenPago
-     * completa/crea la Facturacion de forma idempotente. */
+     * completa/crea la Facturacion de forma idempotente, sin recrear la que
+     * Facturacion dio de baja (orden automatica). */
     if (detalle.estadoPago === ESTADOS_PAGO_SOLICITUD.PAGADO) return;
-    await solicitudes.marcarOrdenPago(solicitudId);
+    await solicitudes.marcarOrdenPago(solicitudId, { automatica: true });
   } catch (err) {
     console.error(
       "[sgc] No se pudo generar la orden de pago automatica:",

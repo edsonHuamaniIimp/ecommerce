@@ -1,10 +1,12 @@
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/server/db";
-import type { ISolicitudesRepository, PaisConteo, SolicitudesListParams, SolicitudesPaginatedResult } from "@/domain/ports/solicitudes-repository";
+import type { ISolicitudesRepository, OpcionesOrdenPago, PaisConteo, SolicitudesListParams, SolicitudesPaginatedResult } from "@/domain/ports/solicitudes-repository";
+import { CUOTA_CON_MOVIMIENTO } from "@/infrastructure/persistence/facturacion-movimientos";
 import type { SolicitudRow, RevisionEntity, RevisionHistorialEntity, ReevaluacionEntity, PlanCuotasSolicitud, DatosFacturacionSolicitud } from "@/domain/models/entities";
 import type { SolicitudAuspicioEntity, SolicitudAuspicioInput } from "@/domain/models/solicitud-auspicio";
-import { ADMIN_USER_ID, REVISION_AREAS, RESULTADOS_APROBACION, ESTADOS_SOLICITUD, ESTADOS_REVISION, ESTADOS_REEVALUACION, ESTADOS_CUOTA, ESTADOS_STAND, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_FACTURACION, IDIOMAS, IIMP_NUMERO_SOLICITUD_PREFIJO, MODOS_PAGO, TIPOS_FACTURACION, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ORIGENES_DOCUMENTO, MONEDAS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_TIPO, normalizarCategorias, type SolicitudesFiltroTipo } from "@/lib/shared/constants";
+import { DomainError } from "@/domain/errors/domain-error";
+import { ACCIONES_FACTURACION, ADMIN_USER_ID, API_ERROR_CODES, MENSAJE_ORDEN_PAGO_SOLICITUD_DADA_DE_BAJA,REVISION_AREAS, RESULTADOS_APROBACION, ESTADOS_SOLICITUD, ESTADOS_REVISION, ESTADOS_REEVALUACION, ESTADOS_CUOTA, ESTADOS_STAND, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_FACTURACION, IDIOMAS, IIMP_NUMERO_SOLICITUD_PREFIJO, MODOS_PAGO, TIPOS_FACTURACION, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ORIGENES_DOCUMENTO, MONEDAS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_TIPO, normalizarCategorias, type SolicitudesFiltroTipo } from "@/lib/shared/constants";
 import { getAppUrl } from "@/lib/server/app-url";
 import { getAlertaPlantilla } from "@/lib/shared/alert-templates";
 import { observadaPorArea } from "@/lib/shared/utils/revision-areas";
@@ -21,7 +23,7 @@ import { dateUtils } from "@/lib/shared/utils/date";
 import { nombreCompleto } from "@/lib/shared/utils/nombre";
 import { codigoComercialStand } from "@/lib/shared/utils/stand-codigo";
 import { esCodigoSolicitud, prefijoIdDesdeCodigo } from "@/lib/shared/utils/codigo-solicitud";
-import { esSolicitudConAuspicios, rutaBandejaSolicitud } from "@/lib/shared/utils/tipo-solicitud";
+import { esSolicitudAdministrativa, esSolicitudConAuspicios, rutaBandejaSolicitud } from "@/lib/shared/utils/tipo-solicitud";
 
 type SolicitudConRelaciones = Prisma.SolicitudGetPayload<{
   include: {
@@ -1097,11 +1099,36 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
     await prisma.revision.deleteMany({ where: { solicitudId: reevaluacion.solicitudId } });
   }
 
-  async darDeBajaSolicitud(solicitudId: string): Promise<void> {
+  async darDeBajaSolicitud(solicitudId: string, autor: string): Promise<void> {
     const solicitud = await prisma.solicitud.findUnique({ where: { id: solicitudId }, select: { gessStandId: true, flgActivo: true } });
     if (!solicitud || !solicitud.flgActivo) throw new Error("NOT_FOUND");
 
-    await prisma.solicitud.update({ where: { id: solicitudId }, data: { flgActivo: false } });
+    /*
+     * La orden de pago cae con la solicitud si no tiene movimientos: sin pagos, comprobantes ni factura
+     * solicitada. Con movimientos sigue activa y visible en Facturacion.
+     */
+    await prisma.$transaction(async (tx) => {
+      await tx.solicitud.update({ where: { id: solicitudId }, data: { flgActivo: false } });
+      const sinMovimientos = await tx.facturacion.findMany({
+        where: {
+          solicitudId,
+          flgActivo: true,
+          estado: { not: ESTADOS_FACTURACION.PAGADO },
+          cuotas: { none: CUOTA_CON_MOVIMIENTO },
+        },
+        select: { id: true },
+      });
+      if (sinMovimientos.length === 0) return;
+      await tx.facturacion.updateMany({ where: { id: { in: sinMovimientos.map((f) => f.id) } }, data: { flgActivo: false } });
+      await tx.facturacionHistorial.createMany({
+        data: sinMovimientos.map((f) => ({
+          facturacionId: f.id,
+          accion: ACCIONES_FACTURACION.ELIMINAR,
+          detalle: "Registro dado de baja junto con su solicitud",
+          createdBy: autor,
+        })),
+      });
+    });
 
     if (solicitud.gessStandId) {
       await this.liberarStandGess(solicitud.gessStandId);
@@ -1130,15 +1157,42 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
     });
   }
 
-  async marcarOrdenPago(solicitudId: string): Promise<void> {
+  async marcarOrdenPago(solicitudId: string, opciones?: OpcionesOrdenPago): Promise<void> {
     await prisma.$transaction(async (tx) => {
       const sol = await tx.solicitud.findUnique({
         where: { id: solicitudId },
-        select: { gessStandId: true, planCuotas: true, moneda: true, tipoCambio: true, estadoPago: true },
+        select: { gessStandId: true, planCuotas: true, moneda: true, tipoCambio: true, estadoPago: true, flgActivo: true, tipo: true },
       });
       if (!sol) throw new Error("Solicitud no encontrada");
+      /*
+       * Una solicitud dada de baja (baja logica) nunca recibe orden de pago: la automatica (SGC tardio,
+       * contrato firmado) se omite con un aviso y la manual ("Generar orden de pago") se rechaza.
+       */
+      if (!sol.flgActivo) {
+        if (opciones?.automatica) {
+          console.warn("[facturacion] Orden de pago automatica omitida: la solicitud esta dada de baja", { solicitudId });
+          return;
+        }
+        throw new DomainError(MENSAJE_ORDEN_PAGO_SOLICITUD_DADA_DE_BAJA, API_ERROR_CODES.CONFLICT, 409);
+      }
       /* Un pago confirmado es terminal para el estado de pago. */
       if (sol.estadoPago === ESTADOS_PAGO_SOLICITUD.PAGADO) return;
+
+      /*
+       * La orden automatica (aprobacion del SGC, bypass, contrato firmado) solo CREA la Facturacion en el
+       * flujo regular, y solo la primera vez. Pabellones internacionales y auspicios/stands nacen con su
+       * Facturacion al registrarse: la aprobacion solo actualiza la activa y nunca crea otra. Tampoco se
+       * recrea la que Facturacion dio de baja (antes `findFirst` activa + `create` generaba un registro
+       * nuevo). Recrearla queda en manos de "Generar orden de pago".
+       */
+      if (opciones?.automatica) {
+        const facturaciones = await tx.facturacion.findMany({ where: { solicitudId }, select: { flgActivo: true } });
+        const sinFacturacionActiva = !facturaciones.some((f) => f.flgActivo);
+        if (sinFacturacionActiva && (esSolicitudAdministrativa(sol.tipo) || facturaciones.length > 0)) {
+          console.warn("[facturacion] Orden de pago automatica omitida: no crea la Facturacion de una reserva administrativa ni recrea una dada de baja", { solicitudId, tipo: sol.tipo });
+          return;
+        }
+      }
 
       const stands = sol.gessStandId
         ? await tx.gessStand.findMany({ where: { id: sol.gessStandId } })

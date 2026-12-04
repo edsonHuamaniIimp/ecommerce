@@ -46,7 +46,7 @@ Pipeline local: **Asociado → Legal (SGC)**. "Asociado" **unifica Logística + 
    - Rechaza → se alerta al admin; no se crea expediente SGC.
 3. **Legal (SGC)**: se ejecuta en el sistema externo; el webhook actualiza la correlación local (ver [08-integraciones.md](./08-integraciones.md)). Al **aprobar** (contrato Vigente o cerrado) la solicitud pasa **automáticamente a `pendiente_pago`** con su orden/facturación (webhook, sincronización al abrir el detalle o cron; idempotente). Si el SGC **rechaza**, el admin declara la indicación y el modo (contrato nuevo o el mismo): con contrato corregido **generado** el cliente puede **firmar digitalmente** desde Mis solicitudes, con un **PDF personalizado** descarga y adjunta su firmado; luego el admin reenvía al SGC.
 4. **Estado de la solicitud** se calcula según las revisiones (ver §5).
-5. **Orden de pago**: "Generar orden de pago" (o el pase automático desde el SGC) deja la solicitud en `pendiente_pago` y crea `Facturacion` (`solicitudes-repository.ts:378-400`). El **Bypass admin** mantiene la aprobación manual de Legal (SGC) sin esperar al SGC.
+5. **Orden de pago**: "Generar orden de pago" (o el pase automático desde el SGC) deja la solicitud en `pendiente_pago` y crea `Facturacion` (`solicitudes-repository.ts:378-400`). El **Bypass admin** mantiene la aprobación manual de Legal (SGC) sin esperar al SGC. La orden **automática** (SGC, bypass, contrato firmado por cliente y Gerencia) solo **crea** la `Facturacion` en el flujo regular; en pabellones internacionales y auspicios/stands la `Facturacion` nace al registrar la reserva y la aprobación solo la actualiza (doc 18). Tampoco recrea una `Facturacion` que se dio de baja ni la de una solicitud dada de baja; recrearla es manual ("Generar orden de pago"), salvo en una solicitud dada de baja, donde la orden manual se rechaza (409). Matriz completa por tipo de solicitud en [04-facturacion.md §1b](./04-facturacion.md#1b-tipos-de-solicitud-y-orden-de-pago).
 6. **Pago**: al confirmarse todas las cuotas, la solicitud pasa a `pagado` (ver [04-facturacion.md](./04-facturacion.md)).
 
 Navegación **lineal**: no se avanza de paso si el anterior sigue `pendiente` (`solicitud-review.tsx:153-161`). El stepper muestra un paso extra **"Legal (SGC)"** no clickeable.
@@ -125,7 +125,7 @@ Alertas (campana): `GET /api/alertas/listar`, `POST /api/alertas/marcar-leida`, 
 - Rechazo exige justificación (UI).
 - Multi-stand exige documento del admin **y** del cliente para habilitar la revisión (`solicitudes-manager.tsx:32-36`).
 - Notificación bloqueada mientras haya revisiones locales pendientes.
-- Dar de baja = baja lógica (`flgActivo=false`) + libera stands.
+- Dar de baja = baja lógica (`flgActivo=false`) + libera stands + da de baja su `Facturacion` si no tiene movimientos (cuotas pagadas, voucher, comprobante o factura solicitada). Con movimientos la `Facturacion` sigue activa y visible en Facturación. Una solicitud dada de baja no recibe orden de pago: la automática se omite y "Generar orden de pago" responde 409.
 
 ## 8. Limitaciones y observaciones
 

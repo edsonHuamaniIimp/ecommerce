@@ -22,6 +22,60 @@ gestiona el área de Facturación y Cobranzas del IIMP (sistema externo); Contra
 solo refleja el estado que le notifican. Los documentos y vouchers que adjunta el cliente
 son **referenciales**.
 
+## 1b. Tipos de solicitud y orden de pago
+
+Hay **tres tipos de solicitud** (`solicitud.tipo`, `TIPOS_SOLICITUD`). Cada uno tiene su bandeja de
+solicitudes y su vista de Facturación (no se mezclan), y su orden de pago (registro `Facturacion`)
+nace en un momento distinto.
+
+| | Regular | Pabellones internacionales (PI) | Auspicios / stands |
+|---|---|---|---|
+| `solicitud.tipo` | vacío (`null`) | `reserva_empresa` | `reserva_empresa_auspicio` |
+| Quién la crea | El cliente, desde el portal | Personal interno (reserva administrativa) | Personal interno (reserva administrativa) |
+| Bandeja de solicitudes | `/dashboard/solicitudes` | `/dashboard/solicitudes-pi` | `/dashboard/solicitudes-auspicios` |
+| Vista de Facturación | `/dashboard/facturacion` | `/dashboard/facturacion-pi` | `/dashboard/facturacion-auspicios` |
+| Cuándo nace su `Facturacion` | **Al aprobarse** la solicitud (orden de pago automática) | **Al registrar la reserva** (`pendiente_pago`) | **Al registrar la reserva** (`pendiente_pago`) |
+| Qué hace la aprobación (SGC por webhook/cron, bypass admin, contrato firmado por cliente y Gerencia) | **Crea** la `Facturacion` la primera vez; si ya hay una activa, la actualiza | **Nunca la crea**: actualiza la activa con el plan de cuotas | **Nunca la crea**: actualiza la activa con el plan de cuotas |
+| Flujo detallado | [02](./02-solicitudes-y-aprobaciones.md) | [18](./18-reserva-administrativa-empresas-extranjeras.md), [19](./19-diferencias-contrato-estandar-vs-pabellones-internacionales.md) | [18](./18-reserva-administrativa-empresas-extranjeras.md) |
+
+### 1b.1 Orden de pago automática
+
+La disparan la aprobación del SGC (webhook o cron), el **bypass admin**, el contrato cargado con firma
+del cliente y de Gerencia, y la aprobación sin SGC (`marcarOrdenPago(id, { automatica: true })`,
+`solicitudes-repository.ts`). Reglas, en este orden:
+
+1. **Solicitud dada de baja** → no hace nada.
+2. **Pago `pagado`** → no hace nada (es terminal).
+3. **Sin `Facturacion` activa**:
+   - PI y auspicios/stands → no la crea (su `Facturacion` nace solo al registrar la reserva).
+   - Regular cuya `Facturacion` fue dada de baja por Facturación → no la recrea.
+   - Regular que nunca tuvo `Facturacion` → **la crea** (flujo regular de siempre).
+4. **Con `Facturacion` activa** → la actualiza (monto, moneda y cuotas pendientes del plan); nunca duplica.
+
+Cuando omite la orden deja el aviso `[facturacion] Orden de pago automatica omitida` en el log.
+
+### 1b.2 Orden de pago manual ("Generar orden de pago")
+
+`POST /api/solicitudes/orden-pago` (`facturacion:view`, `solicitudes:notify` o `admin:full`):
+
+- Crea o actualiza la `Facturacion` en cualquier tipo, y **sí puede recrear** la que Facturación dio de baja.
+- Sobre una solicitud dada de baja responde **409**: "No se puede generar la orden de pago: la solicitud está dada de baja."
+- La reserva administrativa (PI y auspicios/stands) usa este mismo camino al registrarse.
+
+### 1b.3 Bajas lógicas (`flgActivo = false`)
+
+| Acción | Efecto en la `Facturacion` |
+|---|---|
+| Dar de baja la **solicitud** (`POST /api/solicitudes/baja`) | Libera los stands y da de baja su `Facturacion` **si no tiene movimientos**, en la misma transacción; historial "Registro dado de baja junto con su solicitud". Con movimientos la `Facturacion` sigue activa. |
+| Dar de baja la **Facturación** (bandeja de Facturación) | Baja lógica con historial "Registro dado de baja". La orden automática ya no la recrea; solo "Generar orden de pago". |
+
+- **Movimientos** de una cuota: estado `pagado`, voucher (`comprobante`), comprobante fiscal, factura
+  emitida por el IIMP (`iimpEmitidaAt`) o factura solicitada al SIE (divisiones). Regla única en
+  `src/infrastructure/persistence/facturacion-movimientos.ts`.
+- Las **tres vistas de Facturación** listan solo `Facturacion` activas de solicitudes activas, más las
+  de solicitudes dadas de baja que estén pagadas o tengan movimientos (no se ocultan cobros ni
+  comprobantes).
+
 ## 2. Roles y permisos
 
 - **Facturación / Admin** (`facturacion:view` o `admin:full`): listado, expediente, archivar, cambiar tipo y dar de baja.
@@ -297,7 +351,8 @@ Alternativa a evaluar: revertir el estado al recibir `2` (pendiente de decisión
 - La facturación de una reserva se registra **una sola vez**; la notificación es por cuota.
 - Los requisitos y documentos del cliente son **referenciales**.
 - `PAGO_TOTAL` es excluyente con `DETRACCION`/`DIFERENCIA` de una misma cuota.
-- Eliminar una facturación es baja lógica (`flgActivo = false`).
+- Eliminar una facturación es baja lógica (`flgActivo = false`); la orden de pago automática no la recrea (ver §1b).
+- En pabellones internacionales y auspicios/stands la `Facturacion` nace al registrar la reserva; la aprobación nunca crea otra (ver §1b).
 - Historial en `facturacion_historial` (`agregar_cuota`, `pagar_cuota`, `actualizar`,
   `eliminar`, `eliminar_cuota`, `adjuntar_voucher`, `documento_iimp`).
 

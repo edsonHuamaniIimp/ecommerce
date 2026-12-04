@@ -101,7 +101,7 @@ que este repo no implementa. Pendiente corregir esa línea del doc del SM.
 | Reservar/subir/confirmar documento | **Contrato v1** = documento del **admin** (`SolicitudDocumento.userId === null`); **anexos** = documentos del **cliente** (`userId` no nulo) | `SolicitudDocumento` |
 | `GET /contracts/{contractId}` | Usuario abre el sidebar del stand | `Solicitud` + correlación `SgcExpediente` |
 | `workflow.returned` | El SGC devuelve → estado observado | `SgcWebhookEvento` → `SgcExpediente` |
-| `workflow.approved` / `workflow.completed` + finalization `active`/`finalized` | Contrato Vigente + correo al cliente + **orden de pago automatica** (solicitud `pendiente_pago` y `Facturacion` con el plan de cuotas). El **bypass admin** genera la orden igual. Sin `finalization` (aprobación intermedia) manda el GET (29-nov) | `SgcExpediente` + `Solicitud`/`Facturacion` |
+| `workflow.approved` / `workflow.completed` + finalization `active`/`finalized` | Contrato Vigente + correo al cliente + **orden de pago automatica** (solicitud `pendiente_pago` y `Facturacion` con el plan de cuotas). El **bypass admin** genera la orden igual. Solo crea la `Facturacion` en el flujo regular; en pabellones internacionales y auspicios/stands actualiza la que nació con la reserva. No recrea una `Facturacion` dada de baja ni la de una solicitud dada de baja. Sin `finalization` (aprobación intermedia) manda el GET (29-nov) | `SgcExpediente` + `Solicitud`/`Facturacion` |
 | `workflow.started` / `returned` tras aprobar / evento atrasado | Estado desde el `GET` del expediente; no se aplica ni se avisa con el aviso (29-nov) | `SgcExpediente` |
 | `contract.closed` | Cierre formal | `SgcExpediente` |
 

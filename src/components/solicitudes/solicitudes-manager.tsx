@@ -1127,7 +1127,7 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
                                           await solicitudesService.ordenPago({ solicitudId: row.id });
                                           toast.success("Facturacion generada");
                                           load(page, search, perPage);
-                                        } catch { toast.error("Error al generar facturacion"); }
+                                        } catch (e) { toast.error(e instanceof Error ? e.message : "Error al generar facturacion"); }
                                       }}>
                                       <CreditCard className="h-3.5 w-3.5" />
                                     </Button>

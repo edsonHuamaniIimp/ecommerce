@@ -412,7 +412,7 @@ export class SolicitudesApplicationService {
      */
     if (aprobacionAsociadoReservaEmpresa && !isSgcEnabled()) {
       if (!detalleActual?.tieneFacturacion) {
-        await this.repo.marcarOrdenPago(data.solicitudId);
+        await this.repo.marcarOrdenPago(data.solicitudId, { automatica: true });
       }
       return revision;
     }
@@ -508,7 +508,7 @@ export class SolicitudesApplicationService {
     });
     const aprobadoSgc = await this.sgcIntegracion?.aprobarPorContratoFirmadoCompleto(detalle.id, autor);
     if (!aprobadoSgc && !detalle.tieneFacturacion) {
-      await this.repo.marcarOrdenPago(detalle.id);
+      await this.repo.marcarOrdenPago(detalle.id, { automatica: true });
     }
   }
 

@@ -613,7 +613,7 @@ describe("SolicitudesApplicationService.revisar (reserva administrativa)", () =>
       reviewerEmail: "rev@iimp.org",
     });
 
-    expect(repo.marcarOrdenPago).toHaveBeenCalledWith(ID);
+    expect(repo.marcarOrdenPago).toHaveBeenCalledWith(ID, { automatica: true });
   });
 
   it("no aprueba ni genera orden si falta el contrato firmado", async () => {
