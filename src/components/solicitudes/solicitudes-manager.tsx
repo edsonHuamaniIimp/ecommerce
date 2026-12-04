@@ -1,20 +1,18 @@
 "use client";
 
 import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
-import { numeroSolicitudIImp } from "@/lib/shared/utils/numero-solicitud";
 import Image from "next/image";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, Badge, Button, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Dialog, DialogContent, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@nrivera-iimp/ui-kit-iimp";
-import { Search, Eye, FileText, CheckCircle2, Clock, XCircle, RefreshCw, Send, AlertTriangle, AlertCircle, History, Trash2, ChevronDown, ClipboardCheck, CreditCard, Download, SlidersHorizontal, X, FileSpreadsheet, Pencil, ShieldAlert } from "lucide-react";
+import { Search, Eye, FileText, CheckCircle2, Clock, XCircle, RefreshCw, Send, AlertTriangle, AlertCircle, Trash2, ClipboardCheck, CreditCard, Download, SlidersHorizontal, X, FileSpreadsheet, PanelRightOpen, Pencil, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Pagination } from "@/components/shared/pagination";
 import { StatsCard } from "@/components/dashboard/stats-card";
 import { authService } from "@/lib/client/api/services/auth-service";
 import { maestraService } from "@/lib/client/api/services/maestra-service";
-import { MAESTRA_TABLAS, ESTADOS_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_PAGO_SOLICITUD_LABELS, RESULTADOS_APROBACION, REVISION_AREAS, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD_MAESTRA_ID, ESTADOS_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, RESULTADOS_APROBACION_LABELS, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_SGC_LABELS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_CONTRATO_LABELS, BANDEJAS_SOLICITUD, SOLICITUDES_ORDEN, SOLICITUDES_ORDEN_LABELS, SOLICITUDES_EXPORT_MAX_FILAS, SOLICITUDES_FILTRO_DD, SOLICITUDES_DD_APTITUD, SOLICITUDES_DD_APTITUD_LABELS, SOLICITUDES_DD_MENSAJES, BADGE_STYLES, PERMISSIONS, SGC_LIFECYCLE_STATUSES, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS, RESPONSABLE_SEGUIMIENTO_LABELS } from "@/lib/shared/constants";
-import { areasRevisionLocal, legalDelegadaAlSgc, origenesObservacion } from "@/lib/shared/utils/revision-areas";
-import { anexosBloqueantesFaltantes } from "@/lib/shared/utils/solicitud-documentos";
+import { MAESTRA_TABLAS, ESTADOS_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_PAGO_SOLICITUD_LABELS, RESULTADOS_APROBACION, REVISION_AREAS, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD_MAESTRA_ID, ESTADOS_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, RESULTADOS_APROBACION_LABELS, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_SGC_LABELS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_CONTRATO_LABELS, BANDEJAS_SOLICITUD, SOLICITUDES_ORDEN, SOLICITUDES_ORDEN_LABELS, SOLICITUDES_EXPORT_MAX_FILAS, SOLICITUDES_FILTRO_DD, SOLICITUDES_DD_APTITUD, SOLICITUDES_DD_APTITUD_LABELS, SOLICITUDES_DD_MENSAJES, BADGE_STYLES, PERMISSIONS, SGC_LIFECYCLE_STATUSES, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS, RESPONSABLE_SEGUIMIENTO_LABELS, MONEDAS_SOLICITUD, MONEDAS_SOLICITUD_LABELS, ORDEN_EMBUDO_ETAPAS_SOLICITUD, type MonedaSolicitud } from "@/lib/shared/constants";
+import { origenesObservacion } from "@/lib/shared/utils/revision-areas";
 import { etapaSeguimientoSolicitud } from "@/lib/shared/utils/etapa-solicitud";
 import { codigoSolicitud } from "@/lib/shared/utils/codigo-solicitud";
 import { formatearPrecioSolicitud } from "@/lib/shared/utils/moneda";
@@ -31,8 +29,8 @@ import { PaisSelect } from "@/components/shared/pais-select";
 import { nombrePais } from "@/lib/shared/utils/pais";
 import { SolicitudReview } from "./solicitud-review";
 import { NotificarModal } from "./notificar-modal";
-import { HistorialModal } from "./historial-modal";
-import { SgcExpedientePanel } from "@/components/sgc/sgc-expediente-panel";
+import { SolicitudDetallePanel } from "./solicitud-detalle-panel";
+import { EtapaSolicitudBadge } from "./etapa-solicitud-badge";
 import { EditarReservaEmpresaWizard } from "./editar-reserva-empresa-wizard";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@nrivera-iimp/ui-kit-iimp";
 import { useSearchParams } from "next/navigation";
@@ -90,6 +88,8 @@ const SOLICITUDES_EXPORT_COLUMNAS = [
   "Correo",
   "Tipo stand",
   "Precio",
+  "Moneda",
+  "Tipo de cambio (S/ por US$)",
   "Etapa",
   "Quién debe actuar",
   "Docs totales",
@@ -128,6 +128,8 @@ function filaExportacion(row: SolicitudRow): Array<string | number> {
     row.email ?? "",
     resumenTiposStand(row) ?? "",
     formatearPrecioSolicitud(row.precio, row.moneda, row.tipoCambio),
+    MONEDAS_SOLICITUD_LABELS[row.moneda as MonedaSolicitud] ?? row.moneda ?? "",
+    row.moneda === MONEDAS_SOLICITUD.PEN && row.tipoCambio ? row.tipoCambio : "",
     ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS[etapa],
     RESPONSABLE_SEGUIMIENTO_LABELS[etapa],
     (row.docsAdjuntosCount ?? 0) + ((row.documentos as string[])?.length ?? 0),
@@ -169,34 +171,19 @@ function csvCelda(valor: string | number): string {
   return `"${texto.replace(/"/g, '""')}"`;
 }
 
-function DetailSection({ id, title, open, onToggle, children }: { id: string; title: string; open: boolean; onToggle: (id: string) => void; children: React.ReactNode }) {
-  return (
-    <div className="overflow-hidden rounded-xl border border-border transition-shadow duration-200 hover:shadow-sm">
-      <Button
-        type="button"
-        variant="ghost"
-        className="h-auto w-full justify-between rounded-none px-4 py-2.5 text-sm font-semibold tracking-tight text-foreground hover:bg-secondary"
-        onClick={() => onToggle(id)}
-      >
-        <span>{title}</span>
-        <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
-      </Button>
-      <div
-        className={`grid transition-all duration-300 ease-in-out ${
-          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-        }`}
-      >
-        <div className="overflow-hidden">
-          <div className="px-4 pb-3.5 pt-1">
-            {children}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+/** Filtro por etapa pedido desde la vista Estadisticas (el nonce permite repetir la misma etapa). */
+export interface FiltroEtapaExterno {
+  etapa: string;
+  nonce: number;
 }
 
-function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo: SolicitudesFiltroTipo }) {
+interface SolicitudesManagerProps {
+  eventoId: string;
+  tipo: SolicitudesFiltroTipo;
+  filtroEtapaExterno?: FiltroEtapaExterno | null;
+}
+
+function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: SolicitudesManagerProps) {
   const searchParams = useSearchParams();
   const autoOpenId = searchParams.get("id");
   const [rows, setRows] = useState<SolicitudRow[]>([]);
@@ -222,9 +209,6 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
   const [reevaluacionRow, setReevaluacionRow] = useState<SolicitudRow | null>(null);
   const [reevaluacionOpen, setReevaluacionOpen] = useState(false);
   const [reevaluacionAction, setReevaluacionAction] = useState<"aprobar" | "rechazar" | null>(null);
-  const [historialOpen, setHistorialOpen] = useState(false);
-  const [historialStandId, setHistorialStandId] = useState<string | null>(null);
-  const [accordionOpen, setAccordionOpen] = useState<string | null>(null);
   const [bajaRow, setBajaRow] = useState<SolicitudRow | null>(null);
   const [bajaOpen, setBajaOpen] = useState(false);
   const [editarPlanRow, setEditarPlanRow] = useState<SolicitudRow | null>(null);
@@ -428,6 +412,18 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
 
   const limpiarFiltros = () => aplicarFiltros({});
 
+  /* Clic en una etapa de Estadisticas: la bandeja muestra solo esa etapa (sin filtros de estado que la contradigan). */
+  const nonceEtapaRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!filtroEtapaExterno || nonceEtapaRef.current === filtroEtapaExterno.nonce) return;
+    nonceEtapaRef.current = filtroEtapaExterno.nonce;
+    const next: SolicitudesListFiltros = { ...filtersRef.current, tipo, estado: undefined, observadoPor: undefined, dd: undefined, etapa: filtroEtapaExterno.etapa };
+    setFilters(next);
+    setFiltersOpen(true);
+    setPage(1);
+    void load(1, search, perPageRef.current, next);
+  }, [filtroEtapaExterno, tipo, search, load]);
+
   const filtrosActivos = [
     filters.estado,
     filters.dd,
@@ -439,6 +435,8 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
     filters.observadoPor,
     filters.desde,
     filters.hasta,
+    filters.moneda,
+    filters.etapa,
     filters.orden && filters.orden !== SOLICITUDES_ORDEN.RECIENTES ? filters.orden : undefined,
   ].filter(Boolean).length;
 
@@ -633,6 +631,212 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
     }
   };
 
+  /* Contenido compartido por la tabla (desktop) y las tarjetas (celular/tablet). */
+  const renderDd = (row: SolicitudRow) => (
+    <div className="space-y-1">
+      {ddApta(row) ? (
+        <Badge className={`pointer-events-none gap-1 text-[10px] ${BADGE_STYLES.SUCCESS}`}>
+          <CheckCircle2 className="h-2.5 w-2.5" />
+          <span>{SOLICITUDES_DD_APTITUD_LABELS[SOLICITUDES_DD_APTITUD.APTO]}</span>
+        </Badge>
+      ) : (
+        <>
+          <Badge className={`pointer-events-none gap-1 text-[10px] ${BADGE_STYLES.DESTRUCTIVE}`}>
+            <XCircle className="h-2.5 w-2.5" />
+            <span>{SOLICITUDES_DD_APTITUD_LABELS[SOLICITUDES_DD_APTITUD.NO_APTO]}</span>
+          </Badge>
+          <span className="block text-[10px] leading-snug text-muted-foreground">
+            {SOLICITUDES_DD_MENSAJES.CONTACTAR_DD}
+          </span>
+        </>
+      )}
+    </div>
+  );
+
+  const renderRevision = (row: SolicitudRow) => {
+    const esPabellonInternacional = esSolicitudAdministrativa(row.tipo);
+    const estatusPendientePagoDuplicado =
+      row.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE_PAGO &&
+      row.estadoPago === ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO;
+    return (
+      <div className="space-y-1.5">
+        {(!esPabellonInternacional || !estatusPendientePagoDuplicado) && (
+        <div className="space-y-0.5">
+          {esPabellonInternacional && (
+            <span className="block text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Revisión
+            </span>
+          )}
+          {row.estadoSolicitud === ESTADOS_SOLICITUD.APROBADO ? (
+            <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.SUCCESS}`}>
+              <CheckCircle2 className="mr-0.5 h-2.5 w-2.5" />
+              {solicitudEstadoLabels[ESTADOS_SOLICITUD.APROBADO] ?? "Aprobado"}
+            </Badge>
+          ) : row.estadoSolicitud === ESTADOS_SOLICITUD.RECHAZADO ? (
+            <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.DESTRUCTIVE}`}>
+              <XCircle className="mr-0.5 h-2.5 w-2.5" />
+              {solicitudEstadoLabels[ESTADOS_SOLICITUD.RECHAZADO] ?? "Rechazado"}
+            </Badge>
+          ) : row.estadoSolicitud === ESTADOS_SOLICITUD.EN_PROCESO ? (
+            <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.INFO}`}>
+              <Clock className="mr-0.5 h-2.5 w-2.5" />
+              {solicitudEstadoLabels[ESTADOS_SOLICITUD.EN_PROCESO] ?? "En proceso"}
+            </Badge>
+          ) : row.estadoSolicitud === ESTADOS_SOLICITUD.PAGADO ? (
+            <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.SUCCESS}`}>
+              <CheckCircle2 className="mr-0.5 h-2.5 w-2.5" />
+              {solicitudEstadoLabels[ESTADOS_SOLICITUD.PAGADO] ?? "Pagado"}
+            </Badge>
+          ) : row.estadoSolicitud === ESTADOS_SOLICITUD.OBSERVADO || tieneObservacion(row) ? (
+            <Badge className={`max-w-full whitespace-normal text-left text-[10px] leading-tight pointer-events-none ${BADGE_STYLES.WARNING}`}>
+              <AlertCircle className="mr-0.5 h-2.5 w-2.5 shrink-0" />
+              <span>
+                {solicitudEstadoLabels[ESTADOS_SOLICITUD.OBSERVADO] ?? "Observado"} por{" "}
+                {areasObservadas(row).join(" · ") || "area no identificada"}
+              </span>
+            </Badge>
+          ) : row.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE_PAGO ? (
+            <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.INDIGO}`}>
+              <Clock className="mr-0.5 h-2.5 w-2.5" />
+              {solicitudEstadoLabels[ESTADOS_SOLICITUD.PENDIENTE_PAGO] ?? "Pendiente Pago"}
+            </Badge>
+          ) : row.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE ? (
+            <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.WARNING}`}>
+              <Clock className="mr-0.5 h-2.5 w-2.5" />
+              {solicitudEstadoLabels[ESTADOS_SOLICITUD.PENDIENTE] ?? "Pendiente"}
+            </Badge>
+          ) : null}
+        </div>
+        )}
+        {esPabellonInternacional && row.estadoPago && (
+          <div className="space-y-0.5">
+            <span className="block text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Facturación
+            </span>
+            {row.estadoPago === ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO && (
+              <Badge
+                className={`text-[10px] pointer-events-none ${BADGE_STYLES.INDIGO}`}
+                title={esSolicitudAdministrativa(row.tipo) ? (row.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA ? "Pabellón Internacional" : "Stands y auspicios") : undefined}
+              >
+                <Clock className="mr-0.5 h-2.5 w-2.5" />
+                {ESTADOS_PAGO_SOLICITUD_LABELS[ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO]}
+              </Badge>
+            )}
+            {row.estadoPago === ESTADOS_PAGO_SOLICITUD.PAGADO && (
+              <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.SUCCESS}`}>
+                <CheckCircle2 className="mr-0.5 h-2.5 w-2.5" />
+                {ESTADOS_PAGO_SOLICITUD_LABELS[ESTADOS_PAGO_SOLICITUD.PAGADO]}
+              </Badge>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderAcciones = (row: SolicitudRow) => (
+    <div className="flex flex-wrap items-center justify-end gap-1">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 px-2.5 text-xs text-foreground hover:border-primary/40 hover:bg-primary/5 hover:text-primary lg:w-8 lg:px-0 lg:text-muted-foreground"
+            aria-label="Ver detalle"
+            onClick={() => { setDetailRow(row); setDetailOpen(true); }}
+          >
+            <PanelRightOpen className="h-4 w-4" />
+            <span className="lg:hidden">Detalle</span>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top"><span>Ver detalle, documentos e historial</span></TooltipContent>
+      </Tooltip>
+      {userPermissions.includes(PERMISSIONS.ADMIN_FULL) && puedeEditarPlan(row) && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="outline" size="sm" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" aria-label="Editar reserva" onClick={() => setEditarPlanRow(row)}>
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top"><span>Editar reserva (3 pasos)</span></TooltipContent>
+        </Tooltip>
+      )}
+      {hasViewPerm &&
+        puedeRevisar(row) &&
+        (!row.ddEstado?.requiereDeclaracionVigencia ||
+          userPermissions.includes(PERMISSIONS.ADMIN_FULL)) && (
+        <Button variant="default" size="sm" className="h-8 gap-1.5 px-2.5 text-xs lg:w-8 lg:px-0 xl:w-auto xl:px-2.5" aria-label="Revisar" title="Revisar" onClick={() => handleOpenReview(row.id)}>
+          <ClipboardCheck className="h-3.5 w-3.5" />
+          <span className="lg:hidden xl:inline">Revisar</span>
+        </Button>
+      )}
+      {esSolicitudAdministrativa(row.tipo) &&
+        (row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.OBSERVED ||
+          row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED) && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button asChild variant="outline" size="sm" className="h-8 w-8 p-0 border-warning/50 text-warning">
+              <a href={`/dashboard/solicitudes/${encodeURIComponent(row.id)}/subsanar-sgc`} aria-label="Subsanar SGC">
+                <ShieldAlert className="h-3.5 w-3.5" />
+              </a>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top"><span>Subsanar SGC</span></TooltipContent>
+        </Tooltip>
+      )}
+      {estaRechazada(row) && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-destructive hover:text-destructive"
+              onClick={() => { setBajaRow(row); setBajaOpen(true); }}>
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top"><span>Dar de baja</span></TooltipContent>
+        </Tooltip>
+      )}
+      {canNotify && estaRechazada(row) && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="outline" size="sm" className="h-8 w-8 p-0"
+              onClick={() => { setNotificarRow(row); setNotificarOpen(true); }}>
+              <Send className="h-3.5 w-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top"><span>Notificar rechazo</span></TooltipContent>
+        </Tooltip>
+      )}
+      {tieneReevaluacionPendiente(row) && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="default" size="sm" className="h-8 w-8 p-0 bg-warning hover:bg-warning/90"
+              onClick={() => { setReevaluacionRow(row); setReevaluacionOpen(true); }}>
+              <AlertTriangle className="h-3.5 w-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top"><span>Solicitud de re-evaluacion pendiente</span></TooltipContent>
+        </Tooltip>
+      )}
+      {estaPendientePago(row) && !row.tieneFacturacion && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="default" size="sm" className="h-8 w-8 p-0 bg-primary hover:bg-primary/90"
+              onClick={async () => {
+                try {
+                  await solicitudesService.ordenPago({ solicitudId: row.id });
+                  toast.success("Facturacion generada");
+                  load(page, search, perPage);
+                } catch (e) { toast.error(e instanceof Error ? e.message : "Error al generar facturacion"); }
+              }}>
+              <CreditCard className="h-3.5 w-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top"><span>Generar facturacion</span></TooltipContent>
+        </Tooltip>
+      )}
+    </div>
+  );
+
   return (
     <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
@@ -739,6 +943,36 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
                     <SelectItem value="todos"><span>Todos los estados</span></SelectItem>
                     {Object.values(ESTADOS_SOLICITUD).map((estado) => (
                       <SelectItem key={estado} value={estado}><span>{solicitudEstadoLabels[estado] ?? ESTADOS_SOLICITUD_LABELS[estado]}</span></SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[10px] font-medium uppercase text-muted-foreground" htmlFor="filtro-etapa">Etapa</label>
+                <Select
+                  value={filters.etapa ?? "todas"}
+                  onValueChange={(v) => aplicarFiltros({ ...filters, etapa: v === "todas" ? undefined : v })}
+                >
+                  <SelectTrigger id="filtro-etapa" className="h-8 border-border text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todas"><span>Todas las etapas</span></SelectItem>
+                    {ORDEN_EMBUDO_ETAPAS_SOLICITUD.map((etapa) => (
+                      <SelectItem key={etapa} value={etapa}><span>{ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS[etapa]}</span></SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[10px] font-medium uppercase text-muted-foreground" htmlFor="filtro-moneda">Moneda</label>
+                <Select
+                  value={filters.moneda ?? "todas"}
+                  onValueChange={(v) => aplicarFiltros({ ...filters, moneda: v === "todas" ? undefined : v })}
+                >
+                  <SelectTrigger id="filtro-moneda" className="h-8 border-border text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todas"><span>Soles y dólares</span></SelectItem>
+                    {Object.values(MONEDAS_SOLICITUD).map((moneda) => (
+                      <SelectItem key={moneda} value={moneda}><span>{MONEDAS_SOLICITUD_LABELS[moneda]}</span></SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -880,266 +1114,91 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto rounded-lg border border-border">
-                <Table className="w-full min-w-0 sm:min-w-[560px] md:min-w-[916px] lg:min-w-[1016px] xl:min-w-[1392px]">
+              {/* Celular y tablet: una tarjeta por solicitud, sin scroll horizontal. */}
+              <ul className="space-y-2 lg:hidden">
+                {rows.map((row) => (
+                  <li key={row.id} className="rounded-lg border border-border bg-card p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center rounded border border-primary/20 bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-bold text-primary">
+                            {row.standCodes?.length > 1 ? `${row.standCodes.length} stands` : row.standCode}
+                          </span>
+                          {row.bloqueId && <span className="font-mono text-[10px] text-muted-foreground">{row.bloqueId}</span>}
+                          <span className="font-mono text-[10px] text-muted-foreground" title="Código de solicitud">#{codigoSolicitud(row.id)}</span>
+                        </div>
+                        <p className="mt-1 break-words text-sm font-medium text-foreground">{row.empresa ?? "-"}</p>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+                          <DdPaisBandera pais={row.pais} />
+                          <span>{row.pais ? nombrePais(row.pais) : "Sin país"}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{dateUtils.formatDateTime(row.createdAt)}</span>
+                        </p>
+                        {row.email && <p className="mt-0.5 truncate text-[11px] text-muted-foreground" title={row.email}>{row.email}</p>}
+                      </div>
+                    </div>
+                    <div className="mt-2 space-y-1.5">
+                      <EtapaSolicitudBadge etapa={etapaSeguimientoSolicitud(row)} />
+                      {renderDd(row)}
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-end justify-between gap-2 border-t border-border pt-2">
+                      <div className="min-w-0">{renderRevision(row)}</div>
+                      <div className="ml-auto">{renderAcciones(row)}</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              {/* Desktop: tabla de ancho fijo; las columnas secundarias aparecen segun el espacio. */}
+              <div className="hidden overflow-hidden rounded-lg border border-border lg:block">
+                <Table className="w-full table-fixed">
                   <TableHeader>
                     <TableRow className="bg-secondary">
-                      <TableHead className="w-[70px] min-w-[70px] bg-secondary sm:w-[92px] sm:min-w-[92px] lg:sticky lg:left-0 lg:z-20 lg:border-r lg:border-border"><span className="text-[10px] uppercase">Stand</span></TableHead>
-                      <TableHead className="w-[140px] min-w-[140px] bg-secondary sm:w-[180px] sm:min-w-[180px] lg:sticky lg:left-[92px] lg:z-20 lg:border-r lg:border-border"><span className="text-[10px] uppercase">Empresa</span></TableHead>
-                      <TableHead className="hidden w-[96px] min-w-[96px] md:table-cell"><span className="text-[10px] uppercase">País</span></TableHead>
-                      <TableHead className="hidden w-[126px] min-w-[126px] md:table-cell"><span className="text-[10px] uppercase">Debida diligencia</span></TableHead>
-                      <TableHead className="hidden w-[126px] min-w-[126px] xl:table-cell"><span className="text-[10px] uppercase">Usuario</span></TableHead>
-                      <TableHead className="hidden w-[166px] min-w-[166px] xl:table-cell"><span className="text-[10px] uppercase">Correo</span></TableHead>
-                      <TableHead className="hidden w-[136px] min-w-[136px] px-3 md:table-cell"><span className="text-[10px] uppercase">Revision</span></TableHead>
-                      <TableHead className="hidden w-[110px] min-w-[110px] xl:table-cell"><span className="text-[10px] uppercase">Fecha</span></TableHead>
-                      <TableHead className="w-[144px] min-w-[144px] bg-secondary px-1 text-right sm:w-[160px] sm:min-w-[160px] lg:sticky lg:right-0 lg:z-20 lg:border-l lg:border-border"><span className="text-[10px] uppercase">Accion</span></TableHead>
+                      <TableHead className="w-[92px]"><span className="text-[10px] uppercase">Stand</span></TableHead>
+                      <TableHead><span className="text-[10px] uppercase">Empresa</span></TableHead>
+                      <TableHead className="hidden w-[120px] xl:table-cell"><span className="text-[10px] uppercase">País</span></TableHead>
+                      <TableHead className="w-[118px]"><span className="text-[10px] uppercase">Debida diligencia</span></TableHead>
+                      <TableHead className="hidden w-[200px] 2xl:table-cell"><span className="text-[10px] uppercase">Usuario</span></TableHead>
+                      <TableHead className="w-[150px]"><span className="text-[10px] uppercase">Revision</span></TableHead>
+                      <TableHead className="hidden w-[108px] xl:table-cell"><span className="text-[10px] uppercase">Fecha</span></TableHead>
+                      <TableHead className="w-[112px] text-right xl:w-[156px]"><span className="text-[10px] uppercase">Accion</span></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {rows.map((row) => {
-                      const esPabellonInternacional = esSolicitudAdministrativa(row.tipo);
-                      const estatusPendientePagoDuplicado =
-                        row.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE_PAGO &&
-                        row.estadoPago === ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO;
-                      return (
-                        <TableRow key={row.id} className="group transition-colors hover:bg-secondary/60">
-                          <TableCell className="w-[70px] min-w-[70px] align-top bg-card font-medium sm:w-[92px] sm:min-w-[92px] lg:sticky lg:left-0 lg:z-10 lg:border-r lg:border-border lg:group-hover:bg-secondary">
-                            <span className="inline-flex items-center rounded border border-primary/20 bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-bold text-primary">
-                              {row.standCodes?.length > 1 ? `${row.standCodes.length} stands` : row.standCode}
-                            </span>
-                            {row.bloqueId && <span className="mt-0.5 block font-mono text-[10px] font-normal text-muted-foreground">{row.bloqueId}</span>}
-                          </TableCell>
-                          <TableCell className="w-[140px] max-w-[140px] truncate align-top bg-card text-xs text-foreground sm:w-[180px] sm:max-w-[180px] lg:sticky lg:left-[92px] lg:z-10 lg:border-r lg:border-border lg:group-hover:bg-secondary" title={row.empresa ?? ""}>
-                            {row.empresa ?? "-"}
-                            <span className="mt-0.5 block font-mono text-[10px] text-muted-foreground" title="Código de solicitud">
-                              #{codigoSolicitud(row.id)}
-                            </span>
-                          </TableCell>
-                          <TableCell className="hidden w-[96px] min-w-[96px] align-top md:table-cell">
-                            <span className="flex items-center gap-1.5 text-xs text-foreground">
-                              <DdPaisBandera pais={row.pais} />
-                              <span className="truncate">{row.pais ? nombrePais(row.pais) : "Sin país"}</span>
-                            </span>
-                          </TableCell>
-                          <TableCell className="hidden w-[126px] max-w-[126px] align-top md:table-cell">
-                            <div className="space-y-1">
-                              {ddApta(row) ? (
-                                <Badge className={`pointer-events-none gap-1 text-[10px] ${BADGE_STYLES.SUCCESS}`}>
-                                  <CheckCircle2 className="h-2.5 w-2.5" />
-                                  <span>{SOLICITUDES_DD_APTITUD_LABELS[SOLICITUDES_DD_APTITUD.APTO]}</span>
-                                </Badge>
-                              ) : (
-                                <>
-                                  <Badge className={`pointer-events-none gap-1 text-[10px] ${BADGE_STYLES.DESTRUCTIVE}`}>
-                                    <XCircle className="h-2.5 w-2.5" />
-                                    <span>{SOLICITUDES_DD_APTITUD_LABELS[SOLICITUDES_DD_APTITUD.NO_APTO]}</span>
-                                  </Badge>
-                                  <span className="block text-[10px] leading-snug text-muted-foreground">
-                                    {SOLICITUDES_DD_MENSAJES.CONTACTAR_DD}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell className="hidden w-[126px] max-w-[126px] truncate align-top text-xs text-foreground xl:table-cell" title={row.nombreUsuario ?? row.email ?? ""}>
-                            {row.nombreUsuario ?? "—"}
-                          </TableCell>
-                          <TableCell className="hidden w-[166px] max-w-[166px] truncate align-top text-xs text-muted-foreground xl:table-cell" title={row.email ?? ""}>
-                            {row.email ?? "—"}
-                          </TableCell>
-                          <TableCell className="hidden w-[136px] max-w-[136px] px-3 align-top whitespace-nowrap md:table-cell">
-                            <div className="space-y-1.5">
-                              {(!esPabellonInternacional || !estatusPendientePagoDuplicado) && (
-                              <div className="space-y-0.5">
-                                {esPabellonInternacional && (
-                                  <span className="block text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
-                                    Revisión
-                                  </span>
-                                )}
-                                {row.estadoSolicitud === ESTADOS_SOLICITUD.APROBADO ? (
-                                  <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.SUCCESS}`}>
-                                    <CheckCircle2 className="mr-0.5 h-2.5 w-2.5" />
-                                    {solicitudEstadoLabels[ESTADOS_SOLICITUD.APROBADO] ?? "Aprobado"}
-                                  </Badge>
-                                ) : row.estadoSolicitud === ESTADOS_SOLICITUD.RECHAZADO ? (
-                                  <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.DESTRUCTIVE}`}>
-                                    <XCircle className="mr-0.5 h-2.5 w-2.5" />
-                                    {solicitudEstadoLabels[ESTADOS_SOLICITUD.RECHAZADO] ?? "Rechazado"}
-                                  </Badge>
-                                ) : row.estadoSolicitud === ESTADOS_SOLICITUD.EN_PROCESO ? (
-                                  <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.INFO}`}>
-                                    <Clock className="mr-0.5 h-2.5 w-2.5" />
-                                    {solicitudEstadoLabels[ESTADOS_SOLICITUD.EN_PROCESO] ?? "En proceso"}
-                                  </Badge>
-                                ) : row.estadoSolicitud === ESTADOS_SOLICITUD.PAGADO ? (
-                                  <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.SUCCESS}`}>
-                                    <CheckCircle2 className="mr-0.5 h-2.5 w-2.5" />
-                                    {solicitudEstadoLabels[ESTADOS_SOLICITUD.PAGADO] ?? "Pagado"}
-                                  </Badge>
-                                ) : row.estadoSolicitud === ESTADOS_SOLICITUD.OBSERVADO || tieneObservacion(row) ? (
-                                  <Badge className={`max-w-full whitespace-normal text-left text-[10px] leading-tight pointer-events-none ${BADGE_STYLES.WARNING}`}>
-                                    <AlertCircle className="mr-0.5 h-2.5 w-2.5 shrink-0" />
-                                    <span>
-                                      {solicitudEstadoLabels[ESTADOS_SOLICITUD.OBSERVADO] ?? "Observado"} por{" "}
-                                      {areasObservadas(row).join(" · ") || "area no identificada"}
-                                    </span>
-                                  </Badge>
-                                ) : row.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE_PAGO ? (
-                                  <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.INDIGO}`}>
-                                    <Clock className="mr-0.5 h-2.5 w-2.5" />
-                                    {solicitudEstadoLabels[ESTADOS_SOLICITUD.PENDIENTE_PAGO] ?? "Pendiente Pago"}
-                                  </Badge>
-                                ) : row.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE ? (
-                                  <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.WARNING}`}>
-                                    <Clock className="mr-0.5 h-2.5 w-2.5" />
-                                    {solicitudEstadoLabels[ESTADOS_SOLICITUD.PENDIENTE] ?? "Pendiente"}
-                                  </Badge>
-                                ) : null}
-                              </div>
-                              )}
-                              {esPabellonInternacional && row.estadoPago && (
-                                <div className="space-y-0.5">
-                                  <span className="block text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
-                                    Facturación
-                                  </span>
-                                  {row.estadoPago === ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO && (
-                                    <Badge
-                                      className={`text-[10px] pointer-events-none ${BADGE_STYLES.INDIGO}`}
-                                      title={esSolicitudAdministrativa(row.tipo) ? (row.tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA ? "Pabellón Internacional" : "Stands y auspicios") : undefined}
-                                    >
-                                      <Clock className="mr-0.5 h-2.5 w-2.5" />
-                                      {ESTADOS_PAGO_SOLICITUD_LABELS[ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO]}
-                                    </Badge>
-                                  )}
-                                  {row.estadoPago === ESTADOS_PAGO_SOLICITUD.PAGADO && (
-                                    <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.SUCCESS}`}>
-                                      <CheckCircle2 className="mr-0.5 h-2.5 w-2.5" />
-                                      {ESTADOS_PAGO_SOLICITUD_LABELS[ESTADOS_PAGO_SOLICITUD.PAGADO]}
-                                    </Badge>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell className="hidden w-[110px] min-w-[110px] whitespace-nowrap align-top text-xs text-muted-foreground xl:table-cell">
-                            {dateUtils.formatDateTime(row.createdAt)}
-                          </TableCell>
-                          <TableCell className="w-[144px] min-w-[144px] bg-card px-1 text-right align-top sm:w-[160px] sm:min-w-[160px] lg:sticky lg:right-0 lg:z-10 lg:border-l lg:border-border lg:group-hover:bg-secondary">
-                            <div className="flex flex-wrap gap-0.5 justify-end">
-                              {row.revisiones.some((r) => r.updatedBy) && (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0"
-                                      onClick={() => { setHistorialStandId(row.id); setHistorialOpen(true); }}>
-                                      <History className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent side="top"><span>Historial</span></TooltipContent>
-                                </Tooltip>
-                              )}
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0"
-                                    onClick={() => { setDetailRow(row); setDetailOpen(true); }}>
-                                    <Eye className="h-3.5 w-3.5" />
-                                  </Button>
-                                </TooltipTrigger>
-                              <TooltipContent side="top"><span>Ver detalle</span></TooltipContent>
-                            </Tooltip>
-                            {userPermissions.includes(PERMISSIONS.ADMIN_FULL) && puedeEditarPlan(row) && (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button variant="outline" size="sm" className="h-7 w-7 p-0"
-                                    onClick={() => setEditarPlanRow(row)}>
-                                    <Pencil className="h-3.5 w-3.5" />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent side="top"><span>Editar reserva (3 pasos)</span></TooltipContent>
-                              </Tooltip>
-                            )}
-                              {hasViewPerm &&
-                                puedeRevisar(row) &&
-                                (!row.ddEstado?.requiereDeclaracionVigencia ||
-                                  userPermissions.includes(PERMISSIONS.ADMIN_FULL)) && (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button variant="default" size="sm" className="h-7 w-7 p-0"
-                                      onClick={() => handleOpenReview(row.id)}>
-                                      <ClipboardCheck className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent side="top"><span>Revisar</span></TooltipContent>
-                                </Tooltip>
-                              )}
-                              {esSolicitudAdministrativa(row.tipo) &&
-                                (row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.OBSERVED ||
-                                  row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED) && (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button asChild variant="outline" size="sm" className="h-7 w-7 p-0 border-warning/50 text-warning">
-                                      <a href={`/dashboard/solicitudes/${encodeURIComponent(row.id)}/subsanar-sgc`} aria-label="Subsanar SGC">
-                                        <ShieldAlert className="h-3.5 w-3.5" />
-                                      </a>
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent side="top"><span>Subsanar SGC</span></TooltipContent>
-                                </Tooltip>
-                              )}
-                              {estaRechazada(row) && (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-destructive hover:text-destructive"
-                                      onClick={() => { setBajaRow(row); setBajaOpen(true); }}>
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent side="top"><span>Dar de baja</span></TooltipContent>
-                                </Tooltip>
-                              )}
-                              {canNotify && estaRechazada(row) && (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button variant="outline" size="sm" className="h-7 w-7 p-0"
-                                      onClick={() => { setNotificarRow(row); setNotificarOpen(true); }}>
-                                      <Send className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent side="top"><span>Notificar rechazo</span></TooltipContent>
-                                </Tooltip>
-                              )}
-                              {tieneReevaluacionPendiente(row) && (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button variant="default" size="sm" className="h-7 w-7 p-0 bg-warning hover:bg-warning/90"
-                                      onClick={() => { setReevaluacionRow(row); setReevaluacionOpen(true); }}>
-                                      <AlertTriangle className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent side="top"><span>Solicitud de re-evaluacion pendiente</span></TooltipContent>
-                                </Tooltip>
-                              )}
-                              {estaPendientePago(row) && !row.tieneFacturacion && (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button variant="default" size="sm" className="h-7 w-7 p-0 bg-primary hover:bg-primary/90"
-                                      onClick={async () => {
-                                        try {
-                                          await solicitudesService.ordenPago({ solicitudId: row.id });
-                                          toast.success("Facturacion generada");
-                                          load(page, search, perPage);
-                                        } catch (e) { toast.error(e instanceof Error ? e.message : "Error al generar facturacion"); }
-                                      }}>
-                                      <CreditCard className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent side="top"><span>Generar facturacion</span></TooltipContent>
-                                </Tooltip>
-                              )}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
+                    {rows.map((row) => (
+                      <TableRow key={row.id} className="transition-colors hover:bg-secondary/60">
+                        <TableCell className="align-top font-medium">
+                          <span className="inline-flex items-center rounded border border-primary/20 bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-bold text-primary">
+                            {row.standCodes?.length > 1 ? `${row.standCodes.length} stands` : row.standCode}
+                          </span>
+                          {row.bloqueId && <span className="mt-0.5 block truncate font-mono text-[10px] font-normal text-muted-foreground">{row.bloqueId}</span>}
+                        </TableCell>
+                        <TableCell className="align-top text-xs text-foreground">
+                          <span className="line-clamp-2 whitespace-normal break-words" title={row.empresa ?? ""}>{row.empresa ?? "-"}</span>
+                          <span className="mt-0.5 block font-mono text-[10px] text-muted-foreground" title="Código de solicitud">#{codigoSolicitud(row.id)}</span>
+                          <span className="mt-0.5 flex items-center gap-1 text-[10px] text-muted-foreground xl:hidden">
+                            <DdPaisBandera pais={row.pais} />
+                            <span className="truncate">{row.pais ? nombrePais(row.pais) : "Sin país"}</span>
+                          </span>
+                        </TableCell>
+                        <TableCell className="hidden align-top xl:table-cell">
+                          <span className="flex items-center gap-1.5 text-xs text-foreground">
+                            <DdPaisBandera pais={row.pais} />
+                            <span className="truncate">{row.pais ? nombrePais(row.pais) : "Sin país"}</span>
+                          </span>
+                        </TableCell>
+                        <TableCell className="whitespace-normal align-top">{renderDd(row)}</TableCell>
+                        <TableCell className="hidden align-top 2xl:table-cell">
+                          <span className="block truncate text-xs text-foreground" title={row.nombreUsuario ?? ""}>{row.nombreUsuario ?? "—"}</span>
+                          <span className="block truncate text-[11px] text-muted-foreground" title={row.email ?? ""}>{row.email ?? "—"}</span>
+                        </TableCell>
+                        <TableCell className="whitespace-normal align-top">{renderRevision(row)}</TableCell>
+                        <TableCell className="hidden whitespace-normal align-top text-xs text-muted-foreground xl:table-cell">
+                          {dateUtils.formatDateTime(row.createdAt)}
+                        </TableCell>
+                        <TableCell className="px-1 text-right align-top">{renderAcciones(row)}</TableCell>
+                      </TableRow>
+                    ))}
                   </TableBody>
                 </Table>
               </div>
@@ -1158,247 +1217,27 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
         </CardContent>
       </Card>
 
-      {/* Detail dialog */}
-      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col !px-0 !py-0 overflow-hidden">
-          {/* Header */}
-          <div className="shrink-0 px-5 pt-4 pb-2 border-b border-border !pr-12">
-            <h3 className="text-sm font-semibold text-foreground">Detalle de solicitud</h3>
-          </div>
-          {/* Body */}
-          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-2">
-          {detailRow && (
-            <>
-              {/* Info general — siempre visible */}
-              <DetailSection id="info" title="Informacion general" open={accordionOpen === "info"} onToggle={(id) => setAccordionOpen(accordionOpen === id ? null : id)}>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div><span className="text-muted-foreground">Stand:</span> <span className="font-mono font-medium">{detailRow.standCode}</span>{detailRow.standCodes?.length > 1 && <span className="text-[10px] text-muted-foreground ml-1">({detailRow.standCodes.length} stands: {detailRow.standCodes.join(", ")})</span>}</div>
-                  <div><span className="text-muted-foreground">Bloque:</span> <span className="font-mono">{detailRow.bloqueId ?? "—"}</span></div>
-                  <div><span className="text-muted-foreground">Tipo:</span> <span>{resumenTiposStand(detailRow) ?? "—"}</span></div>
-                  <div><span className="text-muted-foreground">Precio:</span> <span>{formatearPrecioSolicitud(detailRow.precio, detailRow.moneda, detailRow.tipoCambio)}</span></div>
-                  <div className="col-span-2"><span className="text-muted-foreground">Código de solicitud:</span> <span className="select-all font-mono font-medium">{numeroSolicitudIImp(detailRow.id)}</span></div>
-                  <div className="col-span-2"><span className="text-muted-foreground">Empresa:</span> <span>{detailRow.empresa ?? "—"}</span></div>
-                  <div className="col-span-2"><span className="text-muted-foreground">Estado:</span>{" "}
-                    <Badge className={`text-[10px] ${
-                      detailRow.estadoSolicitud === ESTADOS_SOLICITUD.APROBADO ? BADGE_STYLES.SUCCESS
-                      : detailRow.estadoSolicitud === ESTADOS_SOLICITUD.RECHAZADO ? BADGE_STYLES.DESTRUCTIVE
-                      : detailRow.estadoSolicitud === ESTADOS_SOLICITUD.EN_PROCESO ? BADGE_STYLES.INFO
-                      : detailRow.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE_PAGO ? BADGE_STYLES.INDIGO
-                      : detailRow.estadoSolicitud === ESTADOS_SOLICITUD.PAGADO ? BADGE_STYLES.SUCCESS
-                      : BADGE_STYLES.WARNING
-                    }`}>
-                      {solicitudEstadoLabels[detailRow.estadoSolicitud] ?? detailRow.estadoSolicitud}
-                    </Badge>
-                  </div>
-                  <div className="col-span-2"><span className="text-muted-foreground">Fecha solicitud:</span> <span>{dateUtils.formatDateTime(detailRow.createdAt)}</span></div>
-                </div>
-              </DetailSection>
-
-              {/* Imagenes */}
-              {detailRow.imagenes.length > 0 && (
-                <DetailSection id="imagenes" title={`Imagenes (${detailRow.imagenes.length})`} open={accordionOpen === "imagenes"} onToggle={(id) => setAccordionOpen(accordionOpen === id ? null : id)}>
-                  <div className="flex gap-1.5">
-                    {detailRow.imagenes.slice(0, 4).map((url: string, i: number) => (
-                      <Button key={i} type="button" variant="ghost"                        className="h-14 w-14 overflow-hidden rounded border p-0 hover:opacity-80"
-                        onClick={() => setImgCarousel({ images: detailRow.imagenes as string[], idx: i })}>
-                        <Image width={64} height={64} src={url} alt={`Imagen ${i + 1}`} className="h-full w-full object-cover" />
-                      </Button>
-                    ))}
-                    {detailRow.imagenes.length > 4 && (
-                      <span className="flex h-14 w-14 items-center justify-center rounded border bg-muted text-xs text-muted-foreground">
-                        +{detailRow.imagenes.length - 4}
-                      </span>
-                    )}
-                  </div>
-                </DetailSection>
-              )}
-
-              {/* Documentos (legacy JSON + adjuntos del flujo nuevo, single y multi) */}
-              {((detailRow.docsAdjuntosCount ?? 0) + ((detailRow.documentos as string[])?.length ?? 0)) > 0 ? (
-                <DetailSection id="docs" title={`Documentos (${(detailRow.docsAdjuntosCount ?? 0) + ((detailRow.documentos as string[])?.length ?? 0)})`} open={accordionOpen === "docs"} onToggle={(id) => setAccordionOpen(accordionOpen === id ? null : id)}>
-                  {/* Single-stand */}
-                  {(!detailRow.standCodes || detailRow.standCodes.length <= 1) && (detailRow.documentos as string[]).length > 0 && (
-                    <div className="space-y-0.5 rounded-md border p-2">
-                      {(detailRow.documentos as string[]).map((url: string, i: number) => (
-                        <a key={i} href={url} target="_blank" className="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs text-primary hover:bg-primary/5 transition-colors">
-                          <FileText className="h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate flex-1">{url.split("/").pop() ?? url}</span>
-                          <Eye className="h-3 w-3 opacity-50 shrink-0" />
-                        </a>
-                      ))}
-                    </div>
-                  )}
-                  {/* Adjuntos del flujo nuevo (single y multi) */}
-                  {detailRow.docsAdjuntos && detailRow.docsAdjuntos.length > 0 && (() => {
-                    const adminDocs = detailRow.docsAdjuntos.filter(doc => doc.userId !== detailRow.userId);
-                    const clienteDocs = detailRow.docsAdjuntos.filter(doc => doc.userId === detailRow.userId);
-                    return (
-                      <div className="space-y-2">
-                        {adminDocs.length > 0 && (
-                          <div>
-                            <p className="mb-1.5 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Administrador ({adminDocs.length})</p>
-                            <div className="space-y-0.5 rounded-md border border-info/30 bg-info/10 p-2">
-                              {adminDocs.map((doc, i) => (
-                                <div key={i} className="flex items-center gap-2 rounded px-1.5 py-1 text-xs">
-                                  <FileText className="h-3.5 w-3.5 shrink-0 text-info" />
-                                  <a href={doc.url} target="_blank" className="text-info hover:text-info transition-colors truncate flex-1 font-medium">{doc.nombre}</a>
-                                  {doc.estado === ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO && (
-                                    <Badge className={`pointer-events-none shrink-0 text-[9px] ${BADGE_STYLES.WARNING}`} title={doc.motivoObservacion ?? undefined}><span>{documentoEstadoLabels[ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO]}</span></Badge>
-                                  )}
-                                  {doc.estado === ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO && (
-                                    <Badge className={`pointer-events-none shrink-0 text-[9px] ${BADGE_STYLES.NEUTRAL}`}><span>{documentoEstadoLabels[ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO]}</span></Badge>
-                                  )}
-                                  <span className="text-[10px] text-muted-foreground shrink-0">{dateUtils.formatDateTime(doc.createdAt)}</span>
-                                  <a href={doc.url} target="_blank" className="text-muted-foreground hover:text-foreground shrink-0">
-                                    <Eye className="h-3 w-3" />
-                                  </a>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                        {clienteDocs.length > 0 && (
-                          <div>
-                            <p className="mb-1.5 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Cliente ({clienteDocs.length})</p>
-                            <div className="space-y-0.5 rounded-md border border-success/30 bg-success/10 p-2">
-                              {clienteDocs.map((doc, i) => (
-                                <div key={i} className="flex items-center gap-2 rounded px-1.5 py-1 text-xs">
-                                  <FileText className="h-3.5 w-3.5 shrink-0 text-success" />
-                                  <a href={doc.url} target="_blank" className="text-success hover:text-green-900 transition-colors truncate flex-1 font-medium">{doc.nombre}</a>
-                                  {doc.estado === ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO && (
-                                    <Badge className={`pointer-events-none shrink-0 text-[9px] ${BADGE_STYLES.WARNING}`} title={doc.motivoObservacion ?? undefined}><span>{documentoEstadoLabels[ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO]}</span></Badge>
-                                  )}
-                                  {doc.estado === ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO && (
-                                    <Badge className={`pointer-events-none shrink-0 text-[9px] ${BADGE_STYLES.NEUTRAL}`}><span>{documentoEstadoLabels[ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO]}</span></Badge>
-                                  )}
-                                  <span className="text-[10px] text-muted-foreground shrink-0">{dateUtils.formatDateTime(doc.createdAt)}</span>
-                                  <a href={doc.url} target="_blank" className="text-muted-foreground hover:text-foreground shrink-0">
-                                    <Eye className="h-3 w-3" />
-                                  </a>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-                </DetailSection>
-              ) : null}
-
-              {/* Re-evaluacion */}
-              {detailRow.reevaluaciones && detailRow.reevaluaciones.length > 0 && (
-                <DetailSection id="reevaluacion" title={`Re-evaluacion (${detailRow.reevaluaciones.length})`} open={accordionOpen === "reevaluacion"} onToggle={(id) => setAccordionOpen(accordionOpen === id ? null : id)}>
-                  <div className="space-y-2">
-                    {detailRow.reevaluaciones.map((reev, i) => {
-                      const docs = (reev.documentos as string[]) ?? [];
-                      return (
-                      <div key={i} className={`rounded px-3 py-2 text-xs ${
-                        reev.estado === ESTADOS_REEVALUACION.APROBADO ? "bg-success/10 border border-success/30"
-                        : reev.estado === ESTADOS_REEVALUACION.RECHAZADO ? "bg-destructive/10 border border-destructive/30"
-                        : "bg-warning/10 border border-warning/30"
-                      }`}>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="font-medium">Solicitud de re-evaluacion</span>
-                          <Badge className={`text-[10px] pointer-events-none ${
-                            reev.estado === ESTADOS_REEVALUACION.APROBADO ? BADGE_STYLES.SUCCESS
-                            : reev.estado === ESTADOS_REEVALUACION.RECHAZADO ? BADGE_STYLES.DESTRUCTIVE
-                            : BADGE_STYLES.WARNING
-                          }`}>
-                            {reev.estado === ESTADOS_REEVALUACION.APROBADO ? "Aprobada"
-                              : reev.estado === ESTADOS_REEVALUACION.RECHAZADO ? "Rechazada"
-                              : "Pendiente"}
-                          </Badge>
-                        </div>
-                        {reev.motivo && (
-                          <p className="text-[11px] text-muted-foreground italic mb-1">&quot;{reev.motivo}&quot;</p>
-                        )}
-                        {docs.length > 0 && (
-                          <div className="space-y-0.5 mt-1">
-                            {docs.map((url, j) => (
-                              <a key={j} href={url} target="_blank" className="flex items-center gap-1.5 rounded px-1 py-0.5 text-xs text-primary hover:bg-primary/5 transition-colors">
-                                <FileText className="h-3 w-3 shrink-0" />
-                                <span className="truncate flex-1">{url.split("/").pop() ?? url}</span>
-                                <Eye className="h-3 w-3 opacity-50 shrink-0" />
-                              </a>
-                            ))}
-                          </div>
-                        )}
-                        <div className="flex items-center justify-between text-[10px] text-muted-foreground mt-1">
-                          <span>{dateUtils.formatDateTime(reev.createdAt)}</span>
-                          {reev.createdBy && <span>{reev.createdBy}</span>}
-                        </div>
-                      </div>
-                      );
-                    })}
-                  </div>
-                </DetailSection>
-              )}
-
-              {/* Estado de revision */}
-              <DetailSection id="revision" title="Estado de revision" open={accordionOpen === "revision"} onToggle={(id) => setAccordionOpen(accordionOpen === id ? null : id)}>
-                <div className="space-y-1.5">
-                  {areasRevisionLocal(detailRow.revisiones, { sgcEnabled: detailRow.sgcEnabled }).map((area) => {
-                    const rev = detailRow.revisiones.find((r) => r.area === area);
-                    const estado = rev?.estado ?? RESULTADOS_APROBACION.PENDIENTE;
-                    return (
-                      <div key={area} className="flex items-center justify-between rounded bg-muted/30 px-2 py-1 text-xs">
-                        <span className="font-medium">{REVISION_AREA_LABELS[area]}</span>
-                        <Badge className={`text-[10px] pointer-events-none ${estado === RESULTADOS_APROBACION.APROBADO ? BADGE_STYLES.SUCCESS : estado === RESULTADOS_APROBACION.RECHAZADO ? BADGE_STYLES.DESTRUCTIVE : estado === RESULTADOS_APROBACION.OBSERVADO ? BADGE_STYLES.WARNING : BADGE_STYLES.WARNING}`} title={estado === RESULTADOS_APROBACION.OBSERVADO ? (rev?.comentario ?? undefined) : undefined}>
-                          {estado === RESULTADOS_APROBACION.APROBADO ? "Aprobado" : estado === RESULTADOS_APROBACION.RECHAZADO ? "Rechazado" : estado === RESULTADOS_APROBACION.OBSERVADO ? "Observado" : "Pendiente"}
-                        </Badge>
-                      </div>
-                    );
-                  })}
-                  {detailRow.sgcEnabled && legalDelegadaAlSgc(detailRow.revisiones) && (
-                    <div className="flex items-center justify-between rounded bg-muted/30 px-2 py-1 text-xs">
-                      <span className="font-medium">{REVISION_AREA_SGC_LABEL}</span>
-                      <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.INFO}`}>
-                        <span>Delegado al SGC</span>
-                      </Badge>
-                    </div>
-                  )}
-                </div>
-              </DetailSection>
-
-              {/* Expediente SGC */}
-              <DetailSection id="sgc" title="Expediente SGC" open={accordionOpen === "sgc"} onToggle={(id) => setAccordionOpen(accordionOpen === id ? null : id)}>
-                <SgcExpedientePanel
-                  solicitudId={detailRow.id}
-                  tieneContratoAdmin={detailRow.docsAdjuntos.some((d) => d.userId === null)}
-                  tieneContratoFirmado={detailRow.docsAdjuntos.some(
-                    (d) => d.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO,
-                  )}
-                  tieneAnexos={
-                    detailRow.docsAdjuntos.some(
-                      (d) => d.userId !== null && d.categoria !== TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO,
-                    ) || (detailRow.documentos as string[]).length > 0
-                  }
-                  requisitosFaltantes={anexosBloqueantesFaltantes(detailRow.docsAdjuntos)}
-                  motivo={detailRow.sgcSubsanacionMotivo}
-                />
-              </DetailSection>
-            </>
-          )}
-          </div>
-          {/* Footer */}
-          {hasViewPerm &&
-            detailRow &&
-            (!estaPendientePago(detailRow) || esSolicitudAdministrativa(detailRow.tipo)) &&
-            (!detailRow.ddEstado?.requiereDeclaracionVigencia ||
-              userPermissions.includes(PERMISSIONS.ADMIN_FULL)) && (
-            <div className="shrink-0 border-t border-border px-5 py-3 flex justify-end">
-              <Button size="sm" variant="default" className="rounded-full px-4 text-xs font-semibold" onClick={() => {
+      {/* Detalle: panel lateral con pestanas */}
+      <SolicitudDetallePanel
+        row={detailRow}
+        open={detailOpen}
+        onOpenChange={setDetailOpen}
+        documentoEstadoLabels={documentoEstadoLabels}
+        estadoLabels={solicitudEstadoLabels}
+        onVerImagenes={(images, idx) => setImgCarousel({ images, idx })}
+        onIrARevision={
+          hasViewPerm &&
+          detailRow &&
+          (!estaPendientePago(detailRow) || esSolicitudAdministrativa(detailRow.tipo)) &&
+          (!detailRow.ddEstado?.requiereDeclaracionVigencia || userPermissions.includes(PERMISSIONS.ADMIN_FULL))
+            ? () => {
                 setDetailOpen(false);
                 setReviewRow(detailRow);
                 setReviewOpen(true);
-              }}>
-                Ir a revision
-              </Button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+              }
+            : null
+        }
+      />
 
       {/* Review dialog */}
       <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
@@ -1544,13 +1383,6 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
         </DialogContent>
       </Dialog>
 
-      {/* Historial dialog */}
-      <Dialog open={historialOpen} onOpenChange={setHistorialOpen}>
-        <DialogContent className="sm:max-w-md max-h-[85vh] flex flex-col !px-0 !py-0 overflow-hidden">
-          {historialStandId && <HistorialModal solicitudId={historialStandId} />}
-        </DialogContent>
-      </Dialog>
-
       {editarPlanRow && (
         <EditarReservaEmpresaWizard
           solicitud={editarPlanRow}
@@ -1585,10 +1417,10 @@ function SolicitudesManagerContent({ eventoId, tipo }: { eventoId: string; tipo:
   );
 }
 
-export function SolicitudesManager({ eventoId, tipo }: { eventoId: string; tipo: SolicitudesFiltroTipo }) {
+export function SolicitudesManager({ eventoId, tipo, filtroEtapaExterno }: SolicitudesManagerProps) {
   return (
     <Suspense fallback={null}>
-      <SolicitudesManagerContent eventoId={eventoId} tipo={tipo} />
+      <SolicitudesManagerContent eventoId={eventoId} tipo={tipo} filtroEtapaExterno={filtroEtapaExterno} />
     </Suspense>
   );
 }

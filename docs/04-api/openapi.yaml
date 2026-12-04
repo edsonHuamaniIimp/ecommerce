@@ -1907,6 +1907,61 @@ paths:
           description: Clave x-api-key ausente o invalida
         "404":
           description: Solicitud no encontrada
+  /solicitudes/listar:
+    get:
+      tags: [Solicitudes]
+      summary: Bandeja de solicitudes de stand (paginada)
+      description: >
+        Requiere sesion. Los filtros `etapa` y `dd` son calculados (etapa de seguimiento y estado de debida diligencia):
+        cuando vienen, el servidor recorre toda la bandeja con los demas filtros y pagina en memoria.
+      parameters:
+        - { name: eventoId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: per_page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: tipo, in: query, description: Bandeja (tipo de solicitud), schema: { type: string } }
+        - { name: search, in: query, schema: { type: string } }
+        - { name: estado, in: query, schema: { type: string } }
+        - name: moneda
+          in: query
+          description: Moneda del contrato
+          schema: { type: string, enum: [USD, PEN] }
+        - name: etapa
+          in: query
+          description: Etapa de seguimiento calculada
+          schema:
+            type: string
+            enum: [revision_asociado, observada_revision, contrato_por_firmar, revision_legal, por_enviar_sgc, en_sgc, observada_sgc, aprobada_sin_orden, en_facturacion, pagada, rechazada]
+      responses:
+        "200":
+          description: Pagina de solicitudes
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          description: Sin sesion
+  /solicitudes/estadisticas:
+    get:
+      tags: [Solicitudes]
+      summary: Embudo de la bandeja de solicitudes por etapa de seguimiento
+      description: >
+        Cuenta las solicitudes de la bandeja (mismo alcance que el listado del usuario) por etapa de seguimiento, en el
+        orden del embudo. Solo staff que puede ver todas las solicitudes.
+      parameters:
+        - { name: eventoId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: tipo, in: query, description: Bandeja (tipo de solicitud), schema: { type: string } }
+        - name: moneda
+          in: query
+          schema: { type: string, enum: [USD, PEN] }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SolicitudesEstadisticas"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "403":
+          description: Sin permiso para ver todas las solicitudes
   /solicitudes/contrato-sgc:
     get:
       tags: [Solicitudes]
@@ -4853,6 +4908,20 @@ components:
         history:
           type: array
           items: { $ref: "#/components/schemas/SgcHistoryItem" }
+    SolicitudesEstadisticas:
+      type: object
+      required: [total, etapas]
+      properties:
+        total: { type: integer, description: Solicitudes de la bandeja con los filtros aplicados }
+        etapas:
+          type: array
+          description: Conteo por etapa de seguimiento, en el orden del embudo (incluye etapas en 0)
+          items:
+            type: object
+            required: [etapa, total]
+            properties:
+              etapa: { type: string }
+              total: { type: integer }
     SgcWebhookPayload:
       type: object
       required: [apiVersion, eventId, eventType, createdAt, resource, data]

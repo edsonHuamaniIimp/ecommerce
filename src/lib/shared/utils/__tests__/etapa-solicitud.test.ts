@@ -5,11 +5,12 @@ import {
   ESTADOS_SOLICITUD,
   ETAPAS_SEGUIMIENTO_SOLICITUD,
   ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS,
+  ORDEN_EMBUDO_ETAPAS_SOLICITUD,
   RESPONSABLE_SEGUIMIENTO_LABELS,
   REVISION_AREAS,
   SGC_LIFECYCLE_STATUSES,
 } from "@/lib/shared/constants";
-import { etapaSeguimientoSolicitud, type SolicitudEtapaLike } from "../etapa-solicitud";
+import { contarPorEtapa, etapaSeguimientoSolicitud, type SolicitudEtapaLike } from "../etapa-solicitud";
 
 /** Valores crudos que devuelve el SGC y que antes salian tal cual en el Excel. */
 const SGC_ENVIO_CREADO = "creado";
@@ -85,5 +86,25 @@ describe("etapaSeguimientoSolicitud (columnas Etapa / Quien debe actuar del Expo
       expect(etiqueta).toBeTruthy();
       expect(etiqueta).not.toMatch(/observed|finalized|legal-review|_/);
     }
+  });
+});
+
+describe("contarPorEtapa (embudo de Estadisticas)", () => {
+  it("cuenta por etapa en el orden del embudo e incluye las etapas en cero", () => {
+    const conteo = contarPorEtapa([
+      row(),
+      row(),
+      row({ tieneFacturacion: true }),
+      row({ revisiones: [{ area: REVISION_AREAS.ASOCIADO, estado: ESTADOS_REVISION.RECHAZADO }], estadoSolicitud: ESTADOS_SOLICITUD.RECHAZADO }),
+    ]);
+    expect(conteo.map((c) => c.etapa)).toEqual([...ORDEN_EMBUDO_ETAPAS_SOLICITUD]);
+    expect(conteo.find((c) => c.etapa === ETAPAS_SEGUIMIENTO_SOLICITUD.REVISION_ASOCIADO)?.total).toBe(2);
+    expect(conteo.find((c) => c.etapa === ETAPAS_SEGUIMIENTO_SOLICITUD.EN_FACTURACION)?.total).toBe(1);
+    expect(conteo.find((c) => c.etapa === ETAPAS_SEGUIMIENTO_SOLICITUD.RECHAZADA)?.total).toBe(1);
+    expect(conteo.reduce((suma, c) => suma + c.total, 0)).toBe(4);
+  });
+
+  it("el embudo cubre todas las etapas de seguimiento", () => {
+    expect([...ORDEN_EMBUDO_ETAPAS_SOLICITUD].sort()).toEqual(Object.values(ETAPAS_SEGUIMIENTO_SOLICITUD).sort());
   });
 });

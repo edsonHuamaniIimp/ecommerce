@@ -7,6 +7,7 @@ export const { GET, POST } = createRouter({
     detalle: (req) => solicitudesController.detalle(req),
     "contrato-sgc": (req) => solicitudesController.contratoSgc(req),
     paises: (req) => solicitudesController.paisesConteo(req),
+    estadisticas: (req) => solicitudesController.estadisticas(req),
     "dd-estado": (req) => solicitudesController.ddEstado(req),
     historial: (req) => solicitudesController.historial(req),
   },

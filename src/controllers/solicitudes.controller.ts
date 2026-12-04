@@ -9,7 +9,7 @@ import type { SolicitudesFiltroContrato, SolicitudesFiltroSgc, SolicitudesFiltro
 import type { SolicitudRow } from "@/domain/models/entities";
 import type { SolicitudDdEstadoDTO } from "@/types/dto/solicitudes/solicitud-dd-estado.dto";
 import { getSession } from "@/lib/server/auth";
-import { solicitudesListarSchema, solicitudesPaisesSchema, solicitudesDetalleSchema, solicitudesCambiarMonedaSchema, solicitudesRevisarSchema, solicitudesNotificarSchema, solicitudesReenviarObservacionSchema, solicitudesHabilitarContratoSchema, uploadDocumentoSchema, solicitudesRecortePlanoSchema } from "@/validators/solicitudes.validator";
+import { solicitudesListarSchema, solicitudesEstadisticasSchema, solicitudesPaisesSchema, solicitudesDetalleSchema, solicitudesCambiarMonedaSchema, solicitudesRevisarSchema, solicitudesNotificarSchema, solicitudesReenviarObservacionSchema, solicitudesHabilitarContratoSchema, uploadDocumentoSchema, solicitudesRecortePlanoSchema } from "@/validators/solicitudes.validator";
 import { REVISION_AREA_LABELS, REVISION_AREA_PERMISSIONS, RESULTADOS_APROBACION, ESTADOS_REEVALUACION, ESTADOS_REVISION, PERMISSIONS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_DD_APTITUD, SOLICITUDES_DD_MENSAJES, SOLICITUDES_FILTRO_DD, VER_COMO } from "@/lib/shared/constants";
 import { areasRevisionLocal } from "@/lib/shared/utils/revision-areas";
 import { tieneObservacionSgcContrato } from "@/lib/shared/utils/solicitud-documentos";
@@ -22,6 +22,7 @@ import { sumarMontos } from "@/lib/shared/utils/importes";
 import { auditarVerComo } from "@/lib/server/ver-como-audit";
 import { exigirAccesoABandejaPorId, resolverBandejaDeListado, respuestaSinAccesoABandeja, sinAccesoABandeja } from "@/lib/server/acceso-bandeja-solicitud";
 import { exigirLimiteVerComo } from "@/lib/server/ver-como-rate-limit";
+import { etapaSeguimientoSolicitud } from "@/lib/shared/utils/etapa-solicitud";
 
 /** Registra un evento de auditoria sin tocar una solicitud concreta. */
 async function auditarEntidad(
@@ -141,6 +142,8 @@ export const solicitudesController = {
       desde: url.searchParams.get("desde") ?? undefined,
       hasta: url.searchParams.get("hasta") ?? undefined,
       orden: url.searchParams.get("orden") ?? undefined,
+      moneda: url.searchParams.get("moneda") ?? undefined,
+      etapa: url.searchParams.get("etapa") ?? undefined,
     });
     /* Bandeja por tipo: el personal solo lista los tipos para los que tiene permiso; el titular ve las suyas. */
     const bandeja = puedeVerTodas(session)
@@ -206,36 +209,34 @@ export const solicitudesController = {
       desde: parsed.desde,
       hasta: parsed.hasta,
       orden: parsed.orden as SolicitudesOrden,
+      moneda: parsed.moneda,
     };
 
-    if (parsed.dd) {
-      const allRows: SolicitudRow[] = [];
-      let currentPage = 1;
-      let totalPages = 1;
-      do {
-        const chunk = await services.solicitudes.listar({
-          ...baseParams,
-          page: currentPage,
-          perPage: 500,
-        });
-        allRows.push(...chunk.data);
-        totalPages = chunk.totalPages;
-        currentPage += 1;
-      } while (currentPage <= totalPages);
-
-      const evaluated = await evaluarDdSolicitudes(allRows, parsed.eventoId);
-      const filtered = evaluated.filter((row) => {
-        const apta = ddUtils.aptitudSolicitud(row.ddEstado) === SOLICITUDES_DD_APTITUD.APTO;
-        return parsed.dd === SOLICITUDES_FILTRO_DD.APTAS ? apta : !apta;
-      });
+    /* Filtros calculados (DD y etapa): se recorre la bandeja completa y se pagina en memoria. */
+    if (parsed.dd || parsed.etapa) {
+      let filas = await services.solicitudes.listarTodas(baseParams);
+      if (parsed.etapa) filas = filas.filter((row) => etapaSeguimientoSolicitud(row) === parsed.etapa);
       const start = (parsed.page - 1) * parsed.per_page;
-      const data = filtered.slice(start, start + parsed.per_page);
+      let data: SolicitudConDd[];
+      let total: number;
+      if (parsed.dd) {
+        const evaluated = await evaluarDdSolicitudes(filas, parsed.eventoId);
+        const filtered = evaluated.filter((row) => {
+          const apta = ddUtils.aptitudSolicitud(row.ddEstado) === SOLICITUDES_DD_APTITUD.APTO;
+          return parsed.dd === SOLICITUDES_FILTRO_DD.APTAS ? apta : !apta;
+        });
+        total = filtered.length;
+        data = filtered.slice(start, start + parsed.per_page);
+      } else {
+        total = filas.length;
+        data = await evaluarDdSolicitudes(filas.slice(start, start + parsed.per_page), parsed.eventoId);
+      }
       const response = success({
         data,
-        total: filtered.length,
+        total,
         page: parsed.page,
         perPage: parsed.per_page,
-        totalPages: Math.ceil(filtered.length / parsed.per_page),
+        totalPages: Math.ceil(total / parsed.per_page),
       });
       if (empresaId) response.headers.set("Cache-Control", "no-store");
       return response;
@@ -270,6 +271,24 @@ export const solicitudesController = {
     const response = success({ ...result, data });
     if (empresaId) response.headers.set("Cache-Control", "no-store");
     return response;
+  },
+
+  /** Vista Estadisticas de la bandeja: solicitudes activas por etapa (solo personal con acceso a la bandeja). */
+  async estadisticas(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    if (!puedeVerTodas(session)) return error(API_ERROR_CODES.FORBIDDEN, "Sin permisos", 403);
+
+    const url = new URL(request.url);
+    const { eventoId, tipo, moneda } = solicitudesEstadisticasSchema.parse({
+      eventoId: url.searchParams.get("eventoId") ?? "",
+      tipo: url.searchParams.get("tipo") ?? undefined,
+      moneda: url.searchParams.get("moneda") ?? undefined,
+    });
+    const bandeja = resolverBandejaDeListado(session.permissions, tipo as SolicitudesFiltroTipo | undefined);
+    if (bandeja.denegado) return respuestaSinAccesoABandeja();
+    const data = await services.solicitudes.estadisticasEtapas({ eventoId, tipo: bandeja.tipo, moneda });
+    return success(data);
   },
 
   async paisesConteo(request: Request): Promise<NextResponse> {

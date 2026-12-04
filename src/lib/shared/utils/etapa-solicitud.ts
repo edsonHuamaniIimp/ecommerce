@@ -4,6 +4,7 @@ import {
   ESTADOS_SOLICITUD,
   ETAPAS_APROBACION_SOLICITUD,
   ETAPAS_SEGUIMIENTO_SOLICITUD,
+  ORDEN_EMBUDO_ETAPAS_SOLICITUD,
   REVISION_AREAS,
   SGC_LIFECYCLE_STATUSES,
   type EtapaAprobacionSolicitud,
@@ -62,6 +63,16 @@ export function etapaAprobacionSolicitud(row: SolicitudEtapaLike): EtapaAprobaci
     return sgcAprobado(row.sgcLifecycleStatus) ? ETAPAS_APROBACION_SOLICITUD.APROBADA_SIN_ORDEN : ETAPAS_APROBACION_SOLICITUD.EN_SGC;
   }
   return row.sgcEnabled ? ETAPAS_APROBACION_SOLICITUD.POR_ENVIAR_SGC : ETAPAS_APROBACION_SOLICITUD.APROBADA_SIN_ORDEN;
+}
+
+/** Conteo por etapa de seguimiento en el orden del embudo; incluye las etapas en cero. */
+export function contarPorEtapa(rows: SolicitudEtapaLike[]): Array<{ etapa: EtapaSeguimientoSolicitud; total: number }> {
+  const conteo = new Map<EtapaSeguimientoSolicitud, number>();
+  for (const row of rows) {
+    const etapa = etapaSeguimientoSolicitud(row);
+    conteo.set(etapa, (conteo.get(etapa) ?? 0) + 1);
+  }
+  return ORDEN_EMBUDO_ETAPAS_SOLICITUD.map((etapa) => ({ etapa, total: conteo.get(etapa) ?? 0 }));
 }
 
 /** Etapa de seguimiento de cualquier solicitud: aprobacion, en Facturacion o pagada. */

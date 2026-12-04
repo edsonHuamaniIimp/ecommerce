@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ESTADOS_SOLICITUD, MODOS_NOTIFICACION, MONEDAS, REVISION_AREAS, RESULTADOS_APROBACION, REGEX_PAIS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_DD, SOLICITUDES_FILTRO_TIPO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_ORDEN } from "@/lib/shared/constants";
+import { ESTADOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD, MODOS_NOTIFICACION, MONEDAS, MONEDAS_SOLICITUD, REVISION_AREAS, RESULTADOS_APROBACION, REGEX_PAIS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_DD, SOLICITUDES_FILTRO_TIPO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_ORDEN } from "@/lib/shared/constants";
 
 export const solicitudesListarSchema = z.object({
   eventoId: z.string().uuid(),
@@ -23,6 +23,15 @@ export const solicitudesListarSchema = z.object({
   desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   orden: z.enum(Object.values(SOLICITUDES_ORDEN) as [string, ...string[]]).default(SOLICITUDES_ORDEN.RECIENTES),
+  moneda: z.enum(Object.values(MONEDAS_SOLICITUD) as [string, ...string[]]).optional(),
+  /** Etapa de seguimiento calculada (ETAPAS_SEGUIMIENTO_SOLICITUD); se filtra en memoria. */
+  etapa: z.enum(Object.values(ETAPAS_SEGUIMIENTO_SOLICITUD) as [string, ...string[]]).optional(),
+});
+
+export const solicitudesEstadisticasSchema = z.object({
+  eventoId: z.string().uuid(),
+  tipo: z.enum(Object.values(SOLICITUDES_FILTRO_TIPO) as [string, ...string[]]).optional(),
+  moneda: z.enum(Object.values(MONEDAS_SOLICITUD) as [string, ...string[]]).optional(),
 });
 
 export const solicitudesPaisesSchema = z.object({

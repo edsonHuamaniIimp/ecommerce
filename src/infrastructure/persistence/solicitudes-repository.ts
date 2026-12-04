@@ -655,6 +655,9 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
     if (params.docsObservados) {
       and.push({ docsAdjuntos: { some: { flgActivo: true, estado: ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO } } });
     }
+    if (params.moneda) {
+      and.push({ moneda: params.moneda });
+    }
     if (params.sgc === SOLICITUDES_FILTRO_SGC.CON) {
       and.push({ sgcExpediente: { isNot: null } });
     } else if (params.sgc === SOLICITUDES_FILTRO_SGC.SIN) {

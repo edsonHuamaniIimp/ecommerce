@@ -41,6 +41,8 @@ export interface SolicitudesListParams {
   desde?: string;
   hasta?: string;
   orden?: "recientes" | "antiguos";
+  /** Moneda del contrato (MONEDAS_SOLICITUD). */
+  moneda?: string;
 }
 
 export interface SolicitudesPaginatedResult {

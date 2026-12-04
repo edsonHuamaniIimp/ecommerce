@@ -817,6 +817,21 @@ export const ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS: Record<EtapaSeguimientoSolicit
 };
 
 /** Quien debe actuar en cada etapa de seguimiento ("" = nadie: cerrada). */
+/** Orden del embudo de la vista Estadisticas: el flujo de aprobacion, luego cobranza y al final las rechazadas. */
+export const ORDEN_EMBUDO_ETAPAS_SOLICITUD: readonly EtapaSeguimientoSolicitud[] = [
+  ETAPAS_SEGUIMIENTO_SOLICITUD.REVISION_ASOCIADO,
+  ETAPAS_SEGUIMIENTO_SOLICITUD.OBSERVADA_REVISION,
+  ETAPAS_SEGUIMIENTO_SOLICITUD.CONTRATO_POR_FIRMAR,
+  ETAPAS_SEGUIMIENTO_SOLICITUD.REVISION_LEGAL,
+  ETAPAS_SEGUIMIENTO_SOLICITUD.POR_ENVIAR_SGC,
+  ETAPAS_SEGUIMIENTO_SOLICITUD.EN_SGC,
+  ETAPAS_SEGUIMIENTO_SOLICITUD.OBSERVADA_SGC,
+  ETAPAS_SEGUIMIENTO_SOLICITUD.APROBADA_SIN_ORDEN,
+  ETAPAS_SEGUIMIENTO_SOLICITUD.EN_FACTURACION,
+  ETAPAS_SEGUIMIENTO_SOLICITUD.PAGADA,
+  ETAPAS_SEGUIMIENTO_SOLICITUD.RECHAZADA,
+];
+
 export const RESPONSABLE_SEGUIMIENTO_LABELS: Record<EtapaSeguimientoSolicitud, string> = {
   [ETAPAS_SEGUIMIENTO_SOLICITUD.REVISION_ASOCIADO]: RESPONSABLES_ETAPA_LABELS[RESPONSABLES_ETAPA.IIMP],
   [ETAPAS_SEGUIMIENTO_SOLICITUD.OBSERVADA_REVISION]: RESPONSABLES_ETAPA_LABELS[RESPONSABLES_ETAPA.CLIENTE],
@@ -1285,6 +1300,14 @@ export const MONEDAS = {
 } as const;
 
 export type Moneda = (typeof MONEDAS)[keyof typeof MONEDAS];
+
+/** Moneda del contrato de una solicitud (filtro de la bandeja y columna del Exportar). */
+export const MONEDAS_SOLICITUD = { USD: MONEDAS.USD, PEN: MONEDAS.PEN } as const;
+export type MonedaSolicitud = (typeof MONEDAS_SOLICITUD)[keyof typeof MONEDAS_SOLICITUD];
+export const MONEDAS_SOLICITUD_LABELS: Record<MonedaSolicitud, string> = {
+  [MONEDAS_SOLICITUD.USD]: "Dólares (US$)",
+  [MONEDAS_SOLICITUD.PEN]: "Soles (S/)",
+};
 
 /* ================================================================
    Idiomas (español por defecto / inglés)

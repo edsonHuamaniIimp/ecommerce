@@ -3,6 +3,7 @@ import 'client-only';
 import { internalApi } from "./internal-api";
 import type { SolicitudesPaginatedDTO, SolicitudDTO } from "@/types/dto/solicitudes/solicitudes-response.dto";
 import type { SolicitudDdEstadoDTO } from "@/types/dto/solicitudes/solicitud-dd-estado.dto";
+import type { SolicitudesEstadisticasDTO } from "@/types/dto/solicitudes/solicitudes-estadisticas.dto";
 import type { MonedaContrato } from "@/lib/shared/utils/moneda";
 import type { SolicitudesFiltroTipo } from "@/lib/shared/constants";
 
@@ -41,6 +42,10 @@ export interface SolicitudesListFiltros {
   desde?: string;
   hasta?: string;
   orden?: string;
+  /** Moneda del contrato (MONEDAS_SOLICITUD). */
+  moneda?: string;
+  /** Etapa de seguimiento (ETAPAS_SEGUIMIENTO_SOLICITUD). */
+  etapa?: string;
 }
 
 export const solicitudesService = {
@@ -71,8 +76,18 @@ export const solicitudesService = {
       if (filtros.desde) qs.set("desde", filtros.desde);
       if (filtros.hasta) qs.set("hasta", filtros.hasta);
       if (filtros.orden) qs.set("orden", filtros.orden);
+      if (filtros.moneda) qs.set("moneda", filtros.moneda);
+      if (filtros.etapa) qs.set("etapa", filtros.etapa);
     }
     return internalApi.get<SolicitudesPaginatedDTO>(`/api/solicitudes/listar?${qs.toString()}`);
+  },
+
+  /** Embudo de la vista Estadisticas: solicitudes activas por etapa de seguimiento. */
+  estadisticas(eventoId: string, tipo?: SolicitudesFiltroTipo, moneda?: string) {
+    const qs = new URLSearchParams({ eventoId });
+    if (tipo) qs.set("tipo", tipo);
+    if (moneda) qs.set("moneda", moneda);
+    return internalApi.get<SolicitudesEstadisticasDTO>(`/api/solicitudes/estadisticas?${qs.toString()}`);
   },
 
   async paisesConteo(eventoId: string, tipo?: SolicitudesFiltroTipo): Promise<PaisConteoDTO[]> {

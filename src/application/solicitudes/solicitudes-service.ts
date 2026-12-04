@@ -25,6 +25,11 @@ import { convertirNeto, tipoCambioValido, type MonedaContrato } from "@/lib/shar
 import { aplicarDescuentoMonto, aplicarDescuentoNeto, calcularImportes, redondear2 } from "@/lib/shared/utils/importes";
 import { planCuotasConFechas } from "@/lib/shared/utils/cuotas";
 import { puedeCambiarMonedaSolicitud } from "@/lib/shared/utils/cambio-moneda-solicitud";
+import { contarPorEtapa } from "@/lib/shared/utils/etapa-solicitud";
+import type { EstadisticasEtapasSolicitudes } from "@/domain/models/solicitudes-estadisticas";
+
+/** Filas por lote al recorrer la bandeja completa (estadisticas y filtros calculados). */
+const LOTE_RECORRIDO_BANDEJA = 500;
 
 export class SolicitudesApplicationService {
   readonly repo: ISolicitudesRepository;
@@ -77,6 +82,26 @@ export class SolicitudesApplicationService {
 
   async paisesConteo(params: { eventoId: string; incluirInactivas?: boolean; tipo?: SolicitudesFiltroTipo }) {
     return this.repo.paisesConteo?.(params) ?? [];
+  }
+
+  /** Todas las solicitudes activas que cumplen el filtro (para filtros calculados en memoria). */
+  async listarTodas(params: Omit<SolicitudesListParams, "page" | "perPage">): Promise<SolicitudRow[]> {
+    const filas: SolicitudRow[] = [];
+    let page = 1;
+    let totalPages = 1;
+    do {
+      const lote = await this.repo.listar({ ...params, page, perPage: LOTE_RECORRIDO_BANDEJA });
+      filas.push(...lote.data);
+      totalPages = lote.totalPages;
+      page += 1;
+    } while (page <= totalPages);
+    return filas;
+  }
+
+  /** Embudo de la vista Estadisticas: solicitudes activas de la bandeja por etapa de seguimiento. */
+  async estadisticasEtapas(params: { eventoId: string; tipo?: SolicitudesFiltroTipo; moneda?: string }): Promise<EstadisticasEtapasSolicitudes> {
+    const filas = await this.listarTodas(params);
+    return { total: filas.length, etapas: contarPorEtapa(filas) };
   }
 
   async detalle(solicitudId: string): Promise<SolicitudRow | null> {
