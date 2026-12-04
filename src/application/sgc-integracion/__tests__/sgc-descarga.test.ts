@@ -12,6 +12,7 @@ import type {
 } from "@/domain/models/sgc";
 import {
   SGC_APPROVAL_RESULT,
+  SGC_DESCARGA,
   SGC_DOCUMENT_CATEGORIES,
   SGC_ESTADO_ENVIO,
   SGC_LIFECYCLE_STATUSES,
@@ -108,9 +109,15 @@ function clientMock(documentos: SgcDocumentoResumen[]): ISgcClient {
     obtenerUrlDescarga: vi
       .fn()
       .mockResolvedValue({
-        url: "https://sgc/download/1",
-        expiresInSeconds: 60,
+        url: "https://sgc/api/descargas/token-1",
+        expiresInSeconds: null,
+        permanent: true,
       }),
+    descargarArchivo: vi.fn().mockResolvedValue({
+      body: new ReadableStream<Uint8Array>(),
+      contentType: "application/pdf",
+      contentLength: 10,
+    }),
     reabrirExpediente: vi.fn(),
     listarTiposContrato: vi.fn(),
     listarTemplates: vi.fn(),
@@ -142,20 +149,52 @@ function build(
     config,
   );
 }
-describe("SgcIntegracionApplicationService.obtenerDescargaContrato", () => {
-  it("deberia devolver el enlace de la version vigente del contrato", async () => {
-    const client = clientMock([
-      {
-        documentId: "doc-1",
-        category: SGC_DOCUMENT_CATEGORIES.CONTRACT,
-        title: "Contrato",
-        currentVersionId: "version-1",
-      },
-    ]);
+const CONTRATO_VIGENTE: SgcDocumentoResumen = {
+  documentId: "doc-1",
+  category: SGC_DOCUMENT_CATEGORIES.CONTRACT,
+  title: "Contrato",
+  currentVersionId: "version-1",
+  currentFileName: "contrato-firmado-E-51.pdf",
+};
+describe("SgcIntegracionApplicationService.abrirContratoFirmado", () => {
+  it("pide el enlace al momento y descarga la version vigente del contrato", async () => {
+    const client = clientMock([CONTRATO_VIGENTE]);
     const svc = build(sgcRepoMock(), client, documentoOrigenMock());
-    const enlace = await svc.obtenerDescargaContrato("sol-1");
+    const archivo = await svc.abrirContratoFirmado("sol-1");
     expect(client.obtenerUrlDescarga).toHaveBeenCalledWith("version-1");
-    expect(enlace?.url).toBe("https://sgc/download/1");
+    expect(client.descargarArchivo).toHaveBeenCalledWith("https://sgc/api/descargas/token-1");
+    expect(archivo?.fileName).toBe("contrato-firmado-E-51.pdf");
+    expect(archivo?.contentType).toBe("application/pdf");
+  });
+  it("usa un nombre por defecto si el SGC no informa el archivo", async () => {
+    const client = clientMock([{ ...CONTRATO_VIGENTE, currentFileName: null }]);
+    const svc = build(sgcRepoMock(), client, documentoOrigenMock());
+    expect((await svc.abrirContratoFirmado("sol-1"))?.fileName).toBe(SGC_DESCARGA.NOMBRE_POR_DEFECTO);
+  });
+  it("no entrega nada si el SGC aun no aprobo el tramite (borrador u observado)", async () => {
+    const client = clientMock([CONTRATO_VIGENTE]);
+    vi.mocked(client.consultarExpediente).mockResolvedValue({
+      ...expedienteDetalle([CONTRATO_VIGENTE]),
+      lifecycleStatus: SGC_LIFECYCLE_STATUSES.OBSERVED,
+    });
+    const svc = build(sgcRepoMock(), client, documentoOrigenMock());
+    expect(await svc.abrirContratoFirmado("sol-1")).toBeNull();
+    expect(client.obtenerUrlDescarga).not.toHaveBeenCalled();
+  });
+  it("si el SGC no informa el estado, decide el guardado en la BD", async () => {
+    const client = clientMock([CONTRATO_VIGENTE]);
+    vi.mocked(client.consultarExpediente).mockResolvedValue({
+      ...expedienteDetalle([CONTRATO_VIGENTE]),
+      lifecycleStatus: null as unknown as SgcExpedienteDetalle["lifecycleStatus"],
+    });
+    const repo = sgcRepoMock();
+    vi.mocked(repo.findExpedientePorSolicitud).mockResolvedValue({
+      ...expediente(),
+      lifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE,
+    });
+    expect(await build(repo, client, documentoOrigenMock()).abrirContratoFirmado("sol-1")).not.toBeNull();
+    vi.mocked(repo.findExpedientePorSolicitud).mockResolvedValue(expediente());
+    expect(await build(repo, client, documentoOrigenMock()).abrirContratoFirmado("sol-1")).toBeNull();
   });
   it("deberia devolver null si no hay contrato", async () => {
     const client = clientMock([
@@ -167,7 +206,7 @@ describe("SgcIntegracionApplicationService.obtenerDescargaContrato", () => {
       },
     ]);
     const svc = build(sgcRepoMock(), client, documentoOrigenMock());
-    expect(await svc.obtenerDescargaContrato("sol-1")).toBeNull();
+    expect(await svc.abrirContratoFirmado("sol-1")).toBeNull();
     expect(client.obtenerUrlDescarga).not.toHaveBeenCalled();
   });
   it("deberia devolver null si la integracion esta deshabilitada", async () => {
@@ -176,8 +215,39 @@ describe("SgcIntegracionApplicationService.obtenerDescargaContrato", () => {
       ...CONFIG,
       enabled: false,
     });
-    expect(await svc.obtenerDescargaContrato("sol-1")).toBeNull();
+    expect(await svc.abrirContratoFirmado("sol-1")).toBeNull();
     expect(client.consultarExpediente).not.toHaveBeenCalled();
+  });
+  it("propaga el error del SGC (la ruta responde 502)", async () => {
+    const client = clientMock([CONTRATO_VIGENTE]);
+    vi.mocked(client.descargarArchivo).mockRejectedValue(new Error("Descarga del SGC rechazada: 403"));
+    const svc = build(sgcRepoMock(), client, documentoOrigenMock());
+    await expect(svc.abrirContratoFirmado("sol-1")).rejects.toThrow("403");
+  });
+});
+describe("SgcIntegracionApplicationService.contratoFirmadoDisponible", () => {
+  it("es true con el tramite aprobado en la BD, sin llamar al SGC", async () => {
+    const repo = sgcRepoMock();
+    vi.mocked(repo.findExpedientePorSolicitud).mockResolvedValue({
+      ...expediente(),
+      lifecycleStatus: SGC_LIFECYCLE_STATUSES.FINALIZED,
+    });
+    const client = clientMock([]);
+    const svc = build(repo, client, documentoOrigenMock());
+    expect(await svc.contratoFirmadoDisponible("sol-1")).toBe(true);
+    expect(client.consultarExpediente).not.toHaveBeenCalled();
+  });
+  it("es false sin aprobacion, sin expediente o con la integracion deshabilitada", async () => {
+    const repo = sgcRepoMock();
+    vi.mocked(repo.findExpedientePorSolicitud).mockResolvedValue({
+      ...expediente(),
+      lifecycleStatus: SGC_LIFECYCLE_STATUSES.OBSERVED,
+    });
+    expect(await build(repo, clientMock([]), documentoOrigenMock()).contratoFirmadoDisponible("sol-1")).toBe(false);
+    vi.mocked(repo.findExpedientePorSolicitud).mockResolvedValue(null);
+    expect(await build(repo, clientMock([]), documentoOrigenMock()).contratoFirmadoDisponible("sol-1")).toBe(false);
+    const apagado = build(sgcRepoMock(), clientMock([]), documentoOrigenMock(), { ...CONFIG, enabled: false });
+    expect(await apagado.contratoFirmadoDisponible("sol-1")).toBe(false);
   });
 });
 describe("SgcIntegracionApplicationService.subsanarContrato", () => {

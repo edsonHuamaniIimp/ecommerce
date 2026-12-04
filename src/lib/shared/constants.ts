@@ -4213,6 +4213,37 @@ export const SGC_RECONCILIAR_TERMINALES_CADA_MS = 24 * 60 * 60 * 1000;
 /** TTL del sync-on-read para no consultar el SGC en cada apertura de detalle. */
 export const SGC_SYNC_ON_READ_TTL_MS = 2 * 60 * 1000;
 
+/**
+ * Descarga del contrato firmado del SGC. Nuestro servidor pide el enlace en el momento del clic y
+ * entrega el PDF: el enlace del SGC (permanente desde el 2026-12-03, antes S3 de 60 s) nunca llega
+ * al navegador. Destinos aceptados: el host de `SGC_API_URL` y el almacenamiento al que redirige.
+ */
+export const SGC_DESCARGA = {
+  /** Sufijos de host del almacenamiento al que el SGC redirige la descarga (S3). */
+  SUFIJOS_HOST_ALMACENAMIENTO: [".amazonaws.com"] as readonly string[],
+  /** Saltos de redireccion permitidos (enlace del SGC -> URL prefirmada de S3). */
+  MAX_REDIRECCIONES: 3,
+  PROTOCOLO: "https:",
+  /** Nombre si el SGC no informa `currentFileName`. */
+  NOMBRE_POR_DEFECTO: "contrato-firmado.pdf",
+  CONTENT_TYPE_PDF: "application/pdf",
+} as const;
+
+export const MENSAJE_CONTRATO_FIRMADO_NO_DISPONIBLE = "No hay contrato firmado disponible";
+export const MENSAJE_CONTRATO_FIRMADO_ERROR_SGC =
+  "No se pudo obtener el contrato firmado del SGC. Intenta de nuevo en unos minutos.";
+
+/** Rutas propias que entregan el contrato firmado del SGC (una por bandeja, con su control de acceso). */
+export const RUTAS_CONTRATO_FIRMADO_SGC = {
+  /** Titular o staff de solicitudes (Mis solicitudes). */
+  SOLICITUD: (solicitudId: string) => `/api/solicitudes/contrato-sgc?id=${encodeURIComponent(solicitudId)}`,
+  /** Panel SGC del staff. */
+  SGC: (solicitudId: string) => `/api/sgc/descarga?solicitudId=${encodeURIComponent(solicitudId)}`,
+  /** Bandeja de Facturacion. */
+  FACTURACION: (solicitudId: string) =>
+    `/api/facturacion/contrato-firmado?solicitudId=${encodeURIComponent(solicitudId)}`,
+} as const;
+
 export const SGC_API_VERSION = "2026-09-01";
 export const SGC_IDEMPOTENCY_PREFIX = "stands/reserva";
 /** Prefijo de la Idempotency-Key en los POST documentales (reserve/complete), guia v5. */

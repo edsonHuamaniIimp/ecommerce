@@ -6,6 +6,7 @@ import { DomainError } from "@/domain/errors/domain-error";
 import type { SgcDocumentCategory, SgcSubsanacionModo } from "@/lib/shared/constants";
 import { getSession } from "@/lib/server/auth";
 import { esErrorRevisionEnCurso } from "@/lib/shared/utils/sgc";
+import { respuestaContratoFirmadoSgc } from "@/lib/server/contrato-firmado-sgc";
 
 export const sgcController = {
   async detalle(request: Request): Promise<NextResponse> {
@@ -35,9 +36,8 @@ export const sgcController = {
     const solicitudId = new URL(request.url).searchParams.get("solicitudId")?.trim();
     if (!solicitudId) return error(API_ERROR_CODES.VALIDATION, "solicitudId requerido", 400);
 
-    const enlace = await services.sgc.obtenerDescargaContrato(solicitudId);
-    if (!enlace) return error(API_ERROR_CODES.NOT_FOUND, "No hay contrato firmado disponible", 404);
-    return success(enlace);
+    /* Entrega el PDF (el enlace del SGC se resuelve en el servidor al momento del clic). */
+    return respuestaContratoFirmadoSgc(solicitudId);
   },
 
   async subsanar(request: Request): Promise<NextResponse> {

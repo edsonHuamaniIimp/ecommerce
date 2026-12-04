@@ -35,6 +35,7 @@ import { anexosBloqueantesFaltantes, contratoClientePendienteFirma, contratoFirm
 import { casosManualSolicitud } from "@/lib/shared/utils/manual-casos";
 import { ManualCasosBoton } from "@/components/manual/manual-casos-dialog";
 import { sgcAprobado } from "@/lib/shared/utils/sgc-estado";
+import { RUTAS_CONTRATO_FIRMADO_SGC } from "@/lib/shared/constants";
 import { puedeCambiarMonedaSolicitud } from "@/lib/shared/utils/cambio-moneda-solicitud";
 import { MONEDAS_CONTRATO, type MonedaContrato } from "@/lib/shared/utils/moneda";
 import type { SolicitudDTO } from "@/types/dto/solicitudes/solicitudes-response.dto";
@@ -304,7 +305,6 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
   const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 0 });
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailRow, setDetailRow] = useState<SolicitudRow | null>(null);
-  const [sgcContratoUrl, setSgcContratoUrl] = useState<string | null>(null);
   const detailRequestRef = useRef(0);
   const [monedaRow, setMonedaRow] = useState<SolicitudRow | null>(null);
   const [nuevaMoneda, setNuevaMoneda] = useState<MonedaContrato>(MONEDAS_CONTRATO.USD);
@@ -365,15 +365,6 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
     if (requestId !== detailRequestRef.current) return;
     setDetailRow(data);
     setDetailOpen(true);
-    setSgcContratoUrl(null);
-
-    if (!data.sgcEnabled || !sgcAprobado(data.sgcLifecycleStatus)) return;
-    try {
-      const enlace = await solicitudesService.contratoSgc(id);
-      if (requestId === detailRequestRef.current) setSgcContratoUrl(enlace.url);
-    } catch {
-      /* La solicitud puede no tener contrato firmado en el SGC. */
-    }
   };
 
   const abrirCambioMoneda = (row: SolicitudRow) => {
@@ -1048,7 +1039,6 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
         setDetailOpen(open);
         if (!open) {
           detailRequestRef.current += 1;
-          setSgcContratoUrl(null);
         }
       }}>
         <DialogContent className="flex max-h-[92vh] w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden sm:max-w-3xl lg:max-w-5xl">
@@ -1361,8 +1351,9 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                 </ModalSection>
               ) : null}
 
-              {/* Contrato final firmado en el SGC */}
-              {sgcContratoUrl && (
+              {/* Contrato final firmado en el SGC: nuestra ruta pide el enlace al SGC al momento del
+                  clic (antes se pedia al abrir el detalle y vencia a los 60 s). */}
+              {detailRow.sgcEnabled && sgcAprobado(detailRow.sgcLifecycleStatus) && (
                 <ModalSection title="Contrato firmado (SGC)">
                   <div className="flex flex-col gap-3 rounded-lg border border-success/30 bg-success/10 p-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-start gap-3">
@@ -1375,7 +1366,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                       </div>
                     </div>
                     <Button size="sm" variant="outline" className="w-full gap-1.5 sm:w-auto" asChild>
-                      <a href={sgcContratoUrl} target="_blank" rel="noopener noreferrer">
+                      <a href={RUTAS_CONTRATO_FIRMADO_SGC.SOLICITUD(detailRow.id)} target="_blank" rel="noopener noreferrer">
                         <Eye className="h-3.5 w-3.5" />
                         <span>Ver contrato</span>
                       </a>

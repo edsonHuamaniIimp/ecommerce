@@ -2,6 +2,7 @@ import type { ISgcClient } from "@/domain/ports/sgc-client";
 import { SgcApiError } from "@/domain/models/sgc";
 import type {
   SgcActualizarExpedienteInput,
+  SgcArchivoDescargado,
   SgcConfirmarSubidaResult,
   SgcContractTypesCatalogo,
   SgcCrearExpedienteInput,
@@ -17,7 +18,7 @@ import type {
   SgcUrlDescarga,
   SgcVersionResuelta,
 } from "@/domain/models/sgc";
-import { HTTP_METHODS, SGC_API_PATHS, SGC_APPROVAL_RESULT, SGC_IDEMPOTENCY_DOC_PREFIX } from "@/lib/shared/constants";
+import { HTTP_METHODS, SGC_API_PATHS, SGC_APPROVAL_RESULT, SGC_DESCARGA, SGC_IDEMPOTENCY_DOC_PREFIX } from "@/lib/shared/constants";
 import { sha256Hex } from "@/lib/shared/utils/sgc";
 import type { HttpMethod } from "@/lib/shared/constants";
 
@@ -182,6 +183,70 @@ export class SgcClient implements ISgcClient {
 
   obtenerUrlDescarga(versionId: string): Promise<SgcUrlDescarga> {
     return this.request<SgcUrlDescarga>(HTTP_METHODS.GET, SGC_API_PATHS.DOCUMENT_VERSION_DOWNLOAD(versionId));
+  }
+
+  /*
+   * El enlace del SGC responde 307 a una URL prefirmada de S3. Las redirecciones se siguen a mano
+   * para validar cada destino (HTTPS, host del SGC o del almacenamiento): evita que una respuesta
+   * alterada lleve nuestro servidor a otro host. No se envia la clave: el enlace ya es la credencial.
+   * Los mensajes de error nunca incluyen la URL (contiene el token).
+   */
+  async descargarArchivo(url: string): Promise<SgcArchivoDescargado> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.cfg.timeoutMs);
+    try {
+      let destino = this.destinoDescargaPermitido(url);
+      for (let salto = 0; ; salto += 1) {
+        const res = await fetch(destino, {
+          method: HTTP_METHODS.GET,
+          redirect: "manual",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (res.status >= 300 && res.status < 400) {
+          const location = res.headers.get("location");
+          await res.body?.cancel().catch(() => {});
+          if (!location || salto >= SGC_DESCARGA.MAX_REDIRECCIONES) {
+            throw new SgcApiError(`Descarga del SGC: redireccion invalida (${res.status})`, 502);
+          }
+          destino = this.destinoDescargaPermitido(new URL(location, destino).toString());
+          continue;
+        }
+        if (!res.ok || !res.body) {
+          const detalle = await res.text().catch(() => "");
+          throw new SgcApiError(
+            `Descarga del SGC rechazada: ${res.status}${detalle ? ` - ${detalle.slice(0, 200)}` : ""}`,
+            res.status,
+          );
+        }
+        const largo = Number(res.headers.get("content-length"));
+        return {
+          body: res.body,
+          contentType: res.headers.get("content-type"),
+          contentLength: Number.isFinite(largo) && largo > 0 ? largo : null,
+        };
+      }
+    } finally {
+      /* El limite cubre conexion y cabeceras; el cuerpo sigue en streaming hacia el navegador. */
+      clearTimeout(timer);
+    }
+  }
+
+  private destinoDescargaPermitido(url: string): string {
+    let destino: URL;
+    try {
+      destino = new URL(url);
+    } catch {
+      throw new SgcApiError("Descarga del SGC: enlace invalido", 502);
+    }
+    const hostSgc = new URL(this.cfg.apiUrl).host.toLowerCase();
+    const host = destino.host.toLowerCase();
+    const permitido =
+      host === hostSgc || SGC_DESCARGA.SUFIJOS_HOST_ALMACENAMIENTO.some((sufijo) => host.endsWith(sufijo));
+    if (destino.protocol !== SGC_DESCARGA.PROTOCOLO || !permitido) {
+      throw new SgcApiError(`Descarga del SGC: destino no permitido (${destino.protocol}//${host})`, 502);
+    }
+    return destino.toString();
   }
 }
 

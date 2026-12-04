@@ -344,10 +344,27 @@ export interface SgcVersionResuelta {
   createdAt: string;
 }
 
-/** Enlace de descarga de vida corta — GET /document-versions/{versionId}/download */
+/**
+ * Enlace de descarga — GET /document-versions/{versionId}/download. Hasta el 2026-12-02 era un
+ * enlace S3 de 60 s; desde el 2026-12-03 es permanente (`permanent: true`, `expiresInSeconds: null`).
+ * Es una credencial: se resuelve en el servidor y nunca se entrega al navegador.
+ */
 export interface SgcUrlDescarga {
   url: string;
-  expiresInSeconds: number;
+  expiresInSeconds: number | null;
+  permanent?: boolean;
+}
+
+/** Archivo descargado del SGC: el cuerpo viaja en streaming, sin cargarlo en memoria. */
+export interface SgcArchivoDescargado {
+  body: ReadableStream<Uint8Array>;
+  contentType: string | null;
+  contentLength: number | null;
+}
+
+/** Contrato firmado vigente listo para entregarse desde nuestro servidor. */
+export interface SgcContratoFirmadoArchivo extends SgcArchivoDescargado {
+  fileName: string;
 }
 
 export interface SgcListarFiltros {

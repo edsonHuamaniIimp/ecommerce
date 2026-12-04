@@ -434,10 +434,11 @@ describe("Flujo completo SGC (happy path desde la solicitud)", () => {
     await webhook.procesar(webhookPayload("evt-2", SGC_EVENT_TYPES.WORKFLOW_APPROVED, contractId, { finalization: "active", documentVersionId: contrato?.currentVersionId }));
     expect((await sgcRepo.findExpedientePorSolicitud(SOLICITUD_ID))?.lifecycleStatus).toBe(SGC_LIFECYCLE_STATUSES.ACTIVE);
 
-    /* 11. Descarga del contrato firmado (enlace de vida corta) */
-    const enlace = await sgc.obtenerDescargaContrato(SOLICITUD_ID);
-    expect(enlace?.url).toContain("/download/");
-    expect(enlace?.expiresInSeconds).toBeGreaterThan(0);
+    /* 11. Descarga del contrato firmado: el servidor resuelve el enlace y entrega el PDF */
+    const archivo = await sgc.abrirContratoFirmado(SOLICITUD_ID);
+    expect(archivo).not.toBeNull();
+    expect((await new Response(archivo?.body).text()).startsWith("%PDF-")).toBe(true);
+    expect(archivo?.fileName).toMatch(/\.pdf$/);
 
     /* 12. Cierre formal */
     await webhook.procesar(webhookPayload("evt-3", SGC_EVENT_TYPES.CONTRACT_CLOSED, contractId, { cause: "finalizado" }));

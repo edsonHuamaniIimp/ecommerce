@@ -47,6 +47,25 @@ export const archivoUtils = {
     return Boolean(ext) && permitidas.includes(ext);
   },
 
+  /**
+   * Valor de `Content-Disposition` con el nombre original: `filename` en ASCII (sin tildes ni
+   * comillas) para navegadores antiguos y `filename*` en UTF-8 (RFC 6266).
+   */
+  contentDisposition(nombre: string, disposicion: "inline" | "attachment" = "attachment"): string {
+    const original = String(nombre ?? "").replace(BARRAS_DE_RUTA, " - ").trim();
+    const ascii = original
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/[^\w.-]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+    /* RFC 5987: `'`, `(`, `)` y `*` tambien se codifican (encodeURIComponent los deja). */
+    const utf8 = encodeURIComponent(original || ascii || "archivo").replace(
+      /['()*]/g,
+      (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+    return `${disposicion}; filename="${ascii || "archivo"}"; filename*=UTF-8''${utf8}`;
+  },
+
   /** Descarga un Blob en el navegador con el nombre indicado (no-op en SSR). */
   descargarBlob(blob: Blob, nombre: string): void {
     if (typeof window === "undefined") return;

@@ -2,6 +2,7 @@ import type { ISgcClient } from "@/domain/ports/sgc-client";
 import { SgcApiError } from "@/domain/models/sgc";
 import type {
   SgcActualizarExpedienteInput,
+  SgcArchivoDescargado,
   SgcConfirmarSubidaResult,
   SgcContractTypesCatalogo,
   SgcCrearExpedienteInput,
@@ -23,6 +24,10 @@ import { SGC_APPROVAL_RESULT, SGC_CREATE_STATUS, SGC_STAGES, SGC_VERSION_STATUS 
 const MOCK_BASE_URL = "https://mock-sgc.local";
 const MOCK_EXPIRES_UPLOAD_SECONDS = 300;
 const MOCK_EXPIRES_DOWNLOAD_SECONDS = 60;
+/** PDF de una pagina en blanco (el mock no tiene almacenamiento real). */
+const MOCK_PDF_CONTRATO =
+  "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n" +
+  "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
 
 interface MockDocumento {
   documentId: string;
@@ -235,6 +240,20 @@ export class SgcClientMock implements ISgcClient {
     return {
       url: `${MOCK_BASE_URL}/download/${versionId}`,
       expiresInSeconds: MOCK_EXPIRES_DOWNLOAD_SECONDS,
+    };
+  }
+
+  async descargarArchivo(): Promise<SgcArchivoDescargado> {
+    const bytes = new TextEncoder().encode(MOCK_PDF_CONTRATO);
+    return {
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(bytes);
+          controller.close();
+        },
+      }),
+      contentType: "application/pdf",
+      contentLength: bytes.byteLength,
     };
   }
 

@@ -1,5 +1,6 @@
 import type {
   SgcActualizarExpedienteInput,
+  SgcArchivoDescargado,
   SgcConfirmarSubidaResult,
   SgcContractTypesCatalogo,
   SgcCrearExpedienteInput,
@@ -40,4 +41,9 @@ export interface ISgcClient {
   consultarDocumento(documentId: string): Promise<SgcDocumentoDetalle>;
   resolverVersion(versionId: string): Promise<SgcVersionResuelta>;
   obtenerUrlDescarga(versionId: string): Promise<SgcUrlDescarga>;
+  /**
+   * Descarga el archivo de un enlace de `obtenerUrlDescarga` (sigue la redireccion a S3).
+   * Solo acepta destinos HTTPS del propio SGC o del almacenamiento; no envia la clave.
+   */
+  descargarArchivo(url: string): Promise<SgcArchivoDescargado>;
 }

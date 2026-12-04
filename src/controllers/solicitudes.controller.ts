@@ -2,6 +2,8 @@ import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
 import { NextResponse, after } from "next/server";
 import { services } from "@/lib/server/services";
 import { success, error } from "@/lib/server/api-response";
+import { respuestaContratoFirmadoSgc } from "@/lib/server/contrato-firmado-sgc";
+import { MENSAJE_CONTRATO_FIRMADO_NO_DISPONIBLE } from "@/lib/shared/constants";
 import { API_ERROR_CODES } from "@/lib/shared/constants";
 import type { SolicitudesFiltroContrato, SolicitudesFiltroSgc, SolicitudesFiltroTipo, SolicitudesOrden } from "@/lib/shared/constants";
 import type { SolicitudRow } from "@/domain/models/entities";
@@ -315,12 +317,11 @@ export const solicitudesController = {
     }
     if (sinAccesoABandeja(session, row)) return respuestaSinAccesoABandeja();
     if (!sgcAprobado(row.sgcLifecycleStatus)) {
-      return error(API_ERROR_CODES.NOT_FOUND, "No hay contrato firmado disponible", 404);
+      return error(API_ERROR_CODES.NOT_FOUND, MENSAJE_CONTRATO_FIRMADO_NO_DISPONIBLE, 404);
     }
 
-    const enlace = await services.sgc.obtenerDescargaContrato(id);
-    if (!enlace) return error(API_ERROR_CODES.NOT_FOUND, "No hay contrato firmado disponible", 404);
-    return success(enlace);
+    /* Entrega el PDF (el enlace del SGC se resuelve en el servidor al momento del clic). */
+    return respuestaContratoFirmadoSgc(id);
   },
 
   /** Estado de DD de la empresa de la solicitud (para bloquear su revision). */

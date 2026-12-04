@@ -117,6 +117,7 @@ function sgcClientVacio(): ISgcClient {
     consultarDocumento: vi.fn(),
     resolverVersion: vi.fn(),
     obtenerUrlDescarga: vi.fn(),
+    descargarArchivo: vi.fn(),
     reabrirExpediente: vi.fn(),
     listarTiposContrato: vi.fn(),
     listarTemplates: vi.fn(),

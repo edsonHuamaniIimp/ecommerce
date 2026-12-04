@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { API_ERROR_CODES } from "@/lib/shared/constants";
+import { API_ERROR_CODES, MENSAJE_CONTRATO_FIRMADO_ERROR_SGC, MENSAJE_CONTRATO_FIRMADO_NO_DISPONIBLE } from "@/lib/shared/constants";
 
 const getSession = vi.fn();
 const detalle = vi.fn();
-const obtenerDescargaContrato = vi.fn();
+const abrirContratoFirmado = vi.fn();
 
 vi.mock("@/lib/server/auth", () => ({
   getSession: (...args: unknown[]) => getSession(...args),
@@ -13,7 +13,7 @@ vi.mock("@/lib/server/services", () => ({
   services: {
     solicitudes: { detalle: (...args: unknown[]) => detalle(...args) },
     sgc: {
-      obtenerDescargaContrato: (...args: unknown[]) => obtenerDescargaContrato(...args),
+      abrirContratoFirmado: (...args: unknown[]) => abrirContratoFirmado(...args),
     },
   },
 }));
@@ -24,6 +24,15 @@ const SOLICITUD_ID = "64b43919-2074-4657-9806-28b39a9e1a4f";
 
 function request(): Request {
   return new Request(`http://localhost/api/solicitudes/contrato-sgc?id=${SOLICITUD_ID}`);
+}
+
+function archivoPdf(fileName = "Contrato firmado «E-51» (versión 3).pdf") {
+  return {
+    body: new Response("%PDF-1.4").body as ReadableStream<Uint8Array>,
+    contentType: "binary/octet-stream",
+    contentLength: 8,
+    fileName,
+  };
 }
 
 describe("GET /api/solicitudes/contrato-sgc", () => {
@@ -38,19 +47,22 @@ describe("GET /api/solicitudes/contrato-sgc", () => {
       userId: "user-1",
       sgcLifecycleStatus: "finalized",
     });
-    obtenerDescargaContrato.mockResolvedValue({
-      url: "https://sgc.example/contrato.pdf",
-      expiresInSeconds: 60,
-    });
+    abrirContratoFirmado.mockResolvedValue(archivoPdf());
   });
 
-  it("devuelve el enlace al titular de la solicitud", async () => {
+  it("entrega el PDF al titular, sin exponer el enlace del SGC", async () => {
     const response = await solicitudesController.contratoSgc(request());
-    const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(body.data.url).toBe("https://sgc.example/contrato.pdf");
-    expect(obtenerDescargaContrato).toHaveBeenCalledWith(SOLICITUD_ID);
+    expect(await response.text()).toBe("%PDF-1.4");
+    expect(response.headers.get("content-type")).toBe("application/pdf");
+    expect(response.headers.get("content-length")).toBe("8");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    const disposicion = response.headers.get("content-disposition") ?? "";
+    expect(disposicion).toMatch(/^inline; filename="[\w.-]+"; filename\*=UTF-8''/);
+    expect(disposicion).toContain(encodeURIComponent("versión"));
+    expect(abrirContratoFirmado).toHaveBeenCalledWith(SOLICITUD_ID);
   });
 
   it("rechaza a otro cliente sin permisos de staff", async () => {
@@ -65,7 +77,14 @@ describe("GET /api/solicitudes/contrato-sgc", () => {
 
     expect(response.status).toBe(403);
     expect(body.error.code).toBe(API_ERROR_CODES.FORBIDDEN);
-    expect(obtenerDescargaContrato).not.toHaveBeenCalled();
+    expect(abrirContratoFirmado).not.toHaveBeenCalled();
+  });
+
+  it("rechaza sin sesion", async () => {
+    getSession.mockResolvedValue(null);
+    const response = await solicitudesController.contratoSgc(request());
+    expect(response.status).toBe(401);
+    expect(abrirContratoFirmado).not.toHaveBeenCalled();
   });
 
   it("no expone el contrato si el SGC aun no lo aprobo", async () => {
@@ -80,16 +99,30 @@ describe("GET /api/solicitudes/contrato-sgc", () => {
 
     expect(response.status).toBe(404);
     expect(body.error.code).toBe(API_ERROR_CODES.NOT_FOUND);
-    expect(obtenerDescargaContrato).not.toHaveBeenCalled();
+    expect(abrirContratoFirmado).not.toHaveBeenCalled();
   });
 
   it("devuelve 404 si el SGC no tiene contrato descargable", async () => {
-    obtenerDescargaContrato.mockResolvedValue(null);
+    abrirContratoFirmado.mockResolvedValue(null);
 
     const response = await solicitudesController.contratoSgc(request());
     const body = await response.json();
 
     expect(response.status).toBe(404);
-    expect(body.error.message).toBe("No hay contrato firmado disponible");
+    expect(body.error.message).toBe(MENSAJE_CONTRATO_FIRMADO_NO_DISPONIBLE);
+  });
+
+  it("devuelve 502 con un mensaje claro si el SGC o el almacenamiento fallan", async () => {
+    const consola = vi.spyOn(console, "error").mockImplementation(() => {});
+    abrirContratoFirmado.mockRejectedValue(new Error("Descarga del SGC rechazada: 403"));
+
+    const response = await solicitudesController.contratoSgc(request());
+    const body = await response.json();
+
+    expect(response.status).toBe(502);
+    expect(body.error.code).toBe(API_ERROR_CODES.BAD_GATEWAY);
+    expect(body.error.message).toBe(MENSAJE_CONTRATO_FIRMADO_ERROR_SGC);
+    expect(consola).toHaveBeenCalledWith(expect.stringContaining("403"));
+    consola.mockRestore();
   });
 });

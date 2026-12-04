@@ -237,7 +237,8 @@ interface ExpedienteItem {
   moneda: string | null;
   /** Stands y auspicios: auspicios de la solicitud (referencia a KBServicios + importe pactado). */
   auspicios: AuspicioExpediente[];
-  contratoFirmadoSgc: { url: string; expiresInSeconds: number } | null;
+  /** Ruta propia que entrega el PDF (solo con el tramite aprobado por el SGC). */
+  contratoFirmadoSgc: { url: string } | null;
 }
 
 /** Par etiqueta/valor del expediente. */

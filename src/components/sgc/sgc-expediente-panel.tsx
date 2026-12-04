@@ -9,6 +9,7 @@ import { sgcService } from "@/lib/client/api/services/sgc-service";
 import {
   ANEXOS_REQUERIDOS,
   BADGE_STYLES,
+  RUTAS_CONTRATO_FIRMADO_SGC,
   SGC_APPROVAL_MARK_LABELS,
   SGC_DOCUMENT_CATEGORIES,
   SGC_LIFECYCLE_LABELS,
@@ -68,7 +69,6 @@ export function SgcExpedientePanel({
   onSolicitudChanged?: () => void;
 }) {
   const { data, loading, error, refetch } = useSgcExpediente(solicitudId);
-  const [descargando, setDescargando] = useState(false);
   const [enviandoContrato, setEnviandoContrato] = useState(false);
   const [registrando, setRegistrando] = useState(false);
   const [selMotivo, setSelMotivo] = useState("");
@@ -158,18 +158,6 @@ export function SgcExpedientePanel({
       toast.error(err instanceof Error ? err.message : "No se pudo reenviar al SGC");
     } finally {
       setReenviando(false);
-    }
-  }
-
-  async function descargarContrato() {
-    setDescargando(true);
-    try {
-      const { url } = await sgcService.descarga(solicitudId);
-      window.open(url, "_blank", "noopener,noreferrer");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "No se pudo descargar el contrato");
-    } finally {
-      setDescargando(false);
     }
   }
 
@@ -436,9 +424,13 @@ export function SgcExpedientePanel({
       )}
 
       {aprobado && (
-        <Button size="sm" variant="outline" className="w-full" disabled={descargando} onClick={descargarContrato}>
-          {descargando ? <Loader2 className="mr-2 h-3 w-3 animate-spin" /> : <Download className="mr-2 h-3 w-3" />}
-          Descargar contrato firmado
+        /* Enlace directo a nuestra ruta: sin `window.open` tras un await (lo bloqueaban los
+           navegadores) y el enlace del SGC se pide en el servidor al momento del clic. */
+        <Button size="sm" variant="outline" className="w-full" asChild>
+          <a href={RUTAS_CONTRATO_FIRMADO_SGC.SGC(solicitudId)} target="_blank" rel="noopener noreferrer">
+            <Download className="mr-2 h-3 w-3" />
+            Descargar contrato firmado
+          </a>
         </Button>
       )}
     </div>

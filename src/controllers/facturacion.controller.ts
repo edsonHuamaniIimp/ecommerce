@@ -5,6 +5,8 @@ import { success, error } from "@/lib/server/api-response";
 import { API_ERROR_CODES, VISTAS_FACTURACION, type VistaFacturacion } from "@/lib/shared/constants";
 import { getSession } from "@/lib/server/auth";
 import { services } from "@/lib/server/services";
+import { respuestaContratoFirmadoSgc } from "@/lib/server/contrato-firmado-sgc";
+import { RUTAS_CONTRATO_FIRMADO_SGC } from "@/lib/shared/constants";
 import { facturacionRepo } from "@/infrastructure/persistence/facturacion-repository";
 import { FacturacionEstadisticasApplicationService } from "@/application/facturacion/facturacion-estadisticas";
 import { FacturacionPendientesApplicationService } from "@/application/facturacion/facturacion-pendientes";
@@ -120,9 +122,20 @@ export const facturacionController = {
     if (!solicitudId) return error(API_ERROR_CODES.VALIDATION, "solicitudId requerido", 400);
 
     const expediente = await service.expediente(solicitudId);
-    /* Contrato firmado vigente del SGC (enlace de descarga de vida corta); null si no aplica. */
-    const contratoFirmadoSgc = await services.sgc.obtenerDescargaContrato(solicitudId).catch(() => null);
+    /* Boton del contrato firmado: solo si el SGC lo aprobo (segun la BD, sin llamar al SGC). Apunta a
+     * nuestra ruta, que pide el enlace al momento del clic (el del SGC vencia a los 60 s). */
+    const disponible = await services.sgc.contratoFirmadoDisponible(solicitudId).catch(() => false);
+    const contratoFirmadoSgc = disponible ? { url: RUTAS_CONTRATO_FIRMADO_SGC.FACTURACION(solicitudId) } : null;
     return success({ ...expediente, contratoFirmadoSgc });
+  },
+
+  /** Contrato firmado del SGC de la solicitud (PDF entregado por nuestro servidor). */
+  async contratoFirmado(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    const solicitudId = new URL(request.url).searchParams.get("solicitudId")?.trim();
+    if (!solicitudId) return error(API_ERROR_CODES.VALIDATION, "solicitudId requerido", 400);
+    return respuestaContratoFirmadoSgc(solicitudId);
   },
 
   /** Registra la solicitud de factura en nombre del cliente (Facturacion). */

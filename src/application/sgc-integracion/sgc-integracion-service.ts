@@ -13,7 +13,7 @@ import type {
   SgcObservacionDocumento,
   SgcPiezaDocumental,
   SgcReservarSubidaInput,
-  SgcUrlDescarga,
+  SgcContratoFirmadoArchivo,
 } from "@/domain/models/sgc";
 import { SgcApiError } from "@/domain/models/sgc";
 import { DomainError } from "@/domain/errors/domain-error";
@@ -21,6 +21,7 @@ import {
   API_ERROR_CODES,
   SGC_INTENTO_RESULTADOS,
   SGC_APPROVAL_RESULT,
+  SGC_DESCARGA,
   SGC_DOCUMENT_CATEGORIES,
   SGC_DOCUMENTO_ESTADO,
   SGC_CONTRACT_TYPE_BY_SOLICITUD,
@@ -730,18 +731,35 @@ export class SgcIntegracionApplicationService {
     });
   }
 
-  /** Devuelve un enlace de descarga (vida corta) del contrato vigente firmado. */
-  async obtenerDescargaContrato(solicitudId: string): Promise<SgcUrlDescarga | null> {
+  /**
+   * Contrato firmado vigente, para entregarlo desde nuestro servidor en el momento del clic.
+   * El enlace del SGC se pide al instante y nunca se guarda ni llega al navegador: antes se
+   * entregaba al abrir el detalle y, como vencia a los 60 s, el clic tardio fallaba en S3.
+   * Solo con el tramite aprobado segun el SGC (no un borrador ni una version observada).
+   */
+  async abrirContratoFirmado(solicitudId: string): Promise<SgcContratoFirmadoArchivo | null> {
     if (!this.config.enabled) return null;
 
     const expediente = await this.repo.findExpedientePorSolicitud(solicitudId);
     if (!expediente?.contractId) return null;
 
     const detalle = await this.client.consultarExpediente(expediente.contractId);
+    /* Manda el estado que informa el SGC (un retroceso posterior a la aprobacion bloquea la
+     * descarga); si no lo informa (modo mock / respuestas antiguas), el guardado en la BD. */
+    if (!esAprobadoSgc(detalle.lifecycleStatus ?? expediente.lifecycleStatus)) return null;
     const contrato = detalle.documents.find((doc) => doc.category === SGC_DOCUMENT_CATEGORIES.CONTRACT);
     if (!contrato?.currentVersionId) return null;
 
-    return this.client.obtenerUrlDescarga(contrato.currentVersionId);
+    const enlace = await this.client.obtenerUrlDescarga(contrato.currentVersionId);
+    const archivo = await this.client.descargarArchivo(enlace.url);
+    return { ...archivo, fileName: contrato.currentFileName?.trim() || SGC_DESCARGA.NOMBRE_POR_DEFECTO };
+  }
+
+  /** True si la BD ya registra el tramite aprobado (sin llamar al SGC): decide si se muestra el boton. */
+  async contratoFirmadoDisponible(solicitudId: string): Promise<boolean> {
+    if (!this.config.enabled) return false;
+    const expediente = await this.repo.findExpedientePorSolicitud(solicitudId);
+    return Boolean(expediente?.contractId) && esAprobadoSgc(expediente?.lifecycleStatus);
   }
 
   /** Empuja una version corregida del contrato (subsanacion) sobre el mismo documentId. */

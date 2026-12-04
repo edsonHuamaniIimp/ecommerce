@@ -8,6 +8,7 @@ export const { GET, POST, PATCH, DELETE } = createRouter({
     "exportar-pendientes": (req) => facturacionController.exportarPendientes(req),
     detalle: (req) => facturacionController.detalle(req),
     expediente: (req) => facturacionController.expediente(req),
+    "contrato-firmado": (req) => facturacionController.contratoFirmado(req),
     divisiones: (req) => facturacionController.divisionesCuota(req),
     "actualizar-datos": (req) => facturacionController.datosActualizables(req),
     recordatorios: () => facturacionController.recordatorios(),

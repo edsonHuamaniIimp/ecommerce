@@ -123,3 +123,68 @@ describe("SgcClient", () => {
     );
   });
 });
+
+describe("SgcClient.descargarArchivo", () => {
+  const ENLACE = "https://sgc.local/api/descargas/v1.token";
+  const S3 = "https://bucket.s3.us-east-1.amazonaws.com/contrato.pdf?X-Amz-Expires=60";
+
+  function redireccion(location: string | null) {
+    return new Response(null, { status: 307, headers: location ? { location } : {} });
+  }
+  function pdf() {
+    return new Response("%PDF-1.4", { status: 200, headers: { "content-type": "application/pdf", "content-length": "8" } });
+  }
+
+  it("sigue el 307 del enlace permanente a S3 y entrega el cuerpo sin enviar la clave", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(redireccion(S3)).mockResolvedValueOnce(pdf());
+    const client = new SgcClient(CFG);
+
+    const archivo = await client.descargarArchivo(ENLACE);
+
+    expect(await new Response(archivo.body).text()).toBe("%PDF-1.4");
+    expect(archivo.contentType).toBe("application/pdf");
+    expect(archivo.contentLength).toBe(8);
+    expect(fetch).toHaveBeenNthCalledWith(1, ENLACE, expect.objectContaining({ redirect: "manual" }));
+    expect(fetch).toHaveBeenNthCalledWith(2, S3, expect.objectContaining({ redirect: "manual" }));
+    for (const [, init] of vi.mocked(fetch).mock.calls) {
+      expect((init as RequestInit).headers).toBeUndefined();
+    }
+  });
+
+  it("acepta un enlace S3 directo (formato anterior al 2026-12-03)", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(pdf());
+    const archivo = await new SgcClient(CFG).descargarArchivo(S3);
+    expect(archivo.contentLength).toBe(8);
+  });
+
+  it("rechaza destinos fuera del SGC o del almacenamiento, y HTTP sin cifrar", async () => {
+    const client = new SgcClient(CFG);
+    await expect(client.descargarArchivo("https://otro-host.com/x.pdf")).rejects.toBeInstanceOf(SgcApiError);
+    await expect(client.descargarArchivo("http://sgc.local/api/descargas/t")).rejects.toThrow("destino no permitido");
+    await expect(client.descargarArchivo("no-es-url")).rejects.toThrow("enlace invalido");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("no sigue una redireccion a un host no permitido", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(redireccion("https://169.254.169.254/latest/meta-data"));
+    await expect(new SgcClient(CFG).descargarArchivo(ENLACE)).rejects.toThrow("destino no permitido");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("corta tras demasiadas redirecciones o sin Location", async () => {
+    vi.mocked(fetch).mockResolvedValue(redireccion(ENLACE));
+    await expect(new SgcClient(CFG).descargarArchivo(ENLACE)).rejects.toThrow("redireccion invalida");
+    vi.mocked(fetch).mockReset().mockResolvedValue(redireccion(null));
+    await expect(new SgcClient(CFG).descargarArchivo(ENLACE)).rejects.toThrow("redireccion invalida");
+  });
+
+  it("propaga el rechazo del almacenamiento (enlace S3 vencido) sin incluir la URL", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response("<Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>", { status: 403 }),
+    );
+    const error = await new SgcClient(CFG).descargarArchivo(S3).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SgcApiError);
+    expect((error as SgcApiError).status).toBe(403);
+    expect((error as Error).message).not.toContain("X-Amz");
+  });
+});

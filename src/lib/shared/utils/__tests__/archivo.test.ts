@@ -86,3 +86,23 @@ describe("archivoUtils.extensionPermitida", () => {
     expect(archivoUtils.extensionPermitida("contrato.docx", ["pdf", "docx"])).toBe(true);
   });
 });
+
+describe("archivoUtils.contentDisposition", () => {
+  it("da un filename ASCII y el nombre original en UTF-8 (RFC 6266)", () => {
+    expect(archivoUtils.contentDisposition("Contrato de separación «E-51».pdf", "inline")).toBe(
+      `inline; filename="Contrato_de_separacion_E-51_.pdf"; filename*=UTF-8''${encodeURIComponent("Contrato de separación «E-51».pdf")}`,
+    );
+  });
+
+  it("codifica comillas y caracteres que romperian la cabecera", () => {
+    const valor = archivoUtils.contentDisposition(`O'Brien "final" (v2)*.pdf`);
+    expect(valor.startsWith('attachment; filename="O_Brien_final_v2_.pdf"')).toBe(true);
+    expect(valor).toContain("O%27Brien%20%22final%22%20%28v2%29%2A.pdf");
+    expect(valor).not.toMatch(/filename\*=UTF-8''[^;]*['()*]/);
+  });
+
+  it("no deja barras de ruta y usa un nombre por defecto si queda vacio", () => {
+    expect(archivoUtils.contentDisposition("../../etc/passwd")).not.toContain("/");
+    expect(archivoUtils.contentDisposition("")).toBe(`attachment; filename="archivo"; filename*=UTF-8''archivo`);
+  });
+});

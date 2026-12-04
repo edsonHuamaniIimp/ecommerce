@@ -3,7 +3,6 @@ import 'client-only';
 import { internalApi } from "./internal-api";
 import type { SolicitudesPaginatedDTO, SolicitudDTO } from "@/types/dto/solicitudes/solicitudes-response.dto";
 import type { SolicitudDdEstadoDTO } from "@/types/dto/solicitudes/solicitud-dd-estado.dto";
-import type { SgcUrlDescargaDTO } from "@/types/dto/sgc/url-descarga.dto";
 import type { MonedaContrato } from "@/lib/shared/utils/moneda";
 import type { SolicitudesFiltroTipo } from "@/lib/shared/constants";
 
@@ -87,13 +86,6 @@ export const solicitudesService = {
 
   detalle(id: string) {
     return internalApi.get<SolicitudDTO>(`/api/solicitudes/detalle?id=${encodeURIComponent(id)}`);
-  },
-
-  /** Enlace temporal del contrato final firmado en el SGC (titular o staff). */
-  contratoSgc(id: string) {
-    return internalApi.get<SgcUrlDescargaDTO>(
-      `/api/solicitudes/contrato-sgc?id=${encodeURIComponent(id)}`,
-    );
   },
 
   ddEstado(id: string) {

@@ -25,7 +25,8 @@
 > verificación HMAC-SHA256 (`timingSafeEqual` propio + ventana de tolerancia), inbox
 > idempotente `SgcWebhookEvento`, procesamiento por tipo de evento y `reconciliar()` /
 > `POST /api/sgc/sincronizar` como fallback de polling.
-> Fase 5: `obtenerDescargaContrato` (`GET /api/sgc/descarga`) con botón en el panel,
+> Fase 5: descarga del contrato firmado (`GET /api/sgc/descarga`, hoy `abrirContratoFirmado`: ver
+> «Actualización 4-dic-2026») con botón en el panel,
 > y `subsanarContrato` (`POST /api/sgc/subsanar`) que reemplaza la versión sobre el mismo
 > `documentId`.
 > Fase 6: documentación (`docs/04-api/openapi.yaml` con los endpoints SGC, `docs/03-arquitectura/modelo-datos.md`
@@ -497,10 +498,11 @@ sequenceDiagram
     SGC->>WH: POST webhook workflow.approved (finalization=active)
     WH->>DB: lifecycleStatus = active
 
-    UI->>API: GET /api/sgc/descarga?solicitudId
+    UI->>API: GET /api/sgc/descarga?solicitudId (clic)
     API->>SGC: GET /document-versions/{versionId}/download
-    SGC-->>API: { url, expiresInSeconds: 60 }
-    API-->>UI: enlace de vida corta
+    SGC-->>API: { url permanente, expiresInSeconds: null }
+    API->>SGC: GET url → 307 → S3 (60 s)
+    API-->>UI: PDF (el enlace nunca llega al navegador)
     SGC->>WH: POST webhook contract.closed
     WH->>DB: lifecycleStatus = finalized
 ```
@@ -860,3 +862,36 @@ operación §10–§11 y en `docs/01-funcional/30-sgc-observaciones-30-pruebas-q
 - **Regla de `/resend` del SGC** (verificada en su código): exige versión nueva del contrato salvo que la
   devolución pida solo adjuntos (`requiredDocuments = annexes`); con adjuntos marcados exige versión nueva sobre
   cada `documentId` y tantos adjuntos nuevos como archivos pedidos; con grupos, todas las piezas aceptadas.
+
+## Actualización 4-dic-2026: descarga del contrato firmado
+
+**Problema.** Hasta el 2-dic, `GET /document-versions/{versionId}/download` devolvía una URL prefirmada de S3
+que vencía a los **60 s**. Mis solicitudes y Facturación pedían esa URL al abrir el detalle y la dejaban en el
+botón. Un clic pasado ese minuto terminaba en S3 con `AccessDenied / Request has expired`. El panel SGC del staff
+la pedía al hacer clic, pero abría la pestaña con `window.open` después de esperar la respuesta, y algunos
+navegadores lo bloqueaban.
+
+**Cambio del SGC (3-dic-2026, guía §9.1).** El enlace pasa a ser permanente (`{APP}/api/descargas/{token}`,
+`permanent: true`, `expiresInSeconds: null`). Al hacer clic, el SGC responde 307 hacia un S3 de 60 s. Verificado en
+prod el 4-dic con 3 expedientes. El enlace funciona sin sesión y cada clic queda auditado a nombre de nuestra integración.
+
+**Cambio nuestro.** El navegador ya no recibe el enlace del SGC. Nuestro servidor lo pide en el momento del clic y
+entrega el PDF:
+
+| Pantalla | Ruta propia | Acceso |
+|---|---|---|
+| Mis solicitudes (detalle) | `GET /api/solicitudes/contrato-sgc?id=` | titular o staff de solicitudes + bandeja |
+| Panel SGC (Solicitudes) | `GET /api/sgc/descarga?solicitudId=` | staff SGC (`API_SGC_PERMISOS`) |
+| Facturación (expediente) | `GET /api/facturacion/contrato-firmado?solicitudId=` | `facturacion:view` |
+
+- `SgcIntegracionApplicationService.abrirContratoFirmado` consulta el expediente y exige el trámite aprobado
+  (`active`/`finalized`). Manda el estado que informa el SGC y, si no lo informa, el de la BD. Después pide el
+  enlace y descarga la versión vigente del contrato.
+- `SgcClient.descargarArchivo` sigue las redirecciones a mano (máximo 3). Solo acepta HTTPS hacia el host de
+  `SGC_API_URL` o `*.amazonaws.com`, no envía la clave y no escribe la URL en los errores.
+- La respuesta es `application/pdf` en streaming, `inline` con el nombre del SGC y
+  `Cache-Control: private, no-store`. Si el SGC o S3 fallan, responde 502 con un mensaje claro y la causa queda
+  en el log `[SGC] contrato firmado`.
+- Mis solicitudes y Facturación ya no llaman al SGC al abrir el detalle. El botón aparece según el estado
+  guardado en la BD (`contratoFirmadoDisponible` en Facturación).
+- No había enlaces guardados en la BD ni en correos, así que no hubo nada que migrar.
