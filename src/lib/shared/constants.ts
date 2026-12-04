@@ -3422,6 +3422,36 @@ export const TIPOS_DOCUMENTO_EMPRESA_LABELS: Record<string, string> = {
   [TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO]: "No domiciliado",
 };
 
+/**
+ * Datos de facturacion de una solicitud interna que "Actualizar datos" refresca desde la ficha de la empresa
+ * (bandejas de Facturacion). `EMAIL_SOLICITANTE` es el correo de contacto de la propia solicitud.
+ */
+export const CAMPOS_DATOS_FACTURACION = {
+  RAZON_SOCIAL: "razonSocial",
+  TIPO_DOCUMENTO: "tipoDocumento",
+  NUMERO_DOCUMENTO: "numeroDocumento",
+  DIRECCION: "direccion",
+  TELEFONO: "telefono",
+  CONTACTO: "contacto",
+  EMAIL: "email",
+  REPRESENTANTE_TIPO_DOCUMENTO: "representanteTipoDocumento",
+  EMAIL_SOLICITANTE: "emailSolicitante",
+} as const;
+
+export type CampoDatosFacturacion = (typeof CAMPOS_DATOS_FACTURACION)[keyof typeof CAMPOS_DATOS_FACTURACION];
+
+export const CAMPOS_DATOS_FACTURACION_LABELS: Record<CampoDatosFacturacion, string> = {
+  [CAMPOS_DATOS_FACTURACION.RAZON_SOCIAL]: "Razón social",
+  [CAMPOS_DATOS_FACTURACION.TIPO_DOCUMENTO]: "Tipo de documento",
+  [CAMPOS_DATOS_FACTURACION.NUMERO_DOCUMENTO]: "Número de documento",
+  [CAMPOS_DATOS_FACTURACION.DIRECCION]: "Dirección fiscal",
+  [CAMPOS_DATOS_FACTURACION.TELEFONO]: "Teléfono",
+  [CAMPOS_DATOS_FACTURACION.CONTACTO]: "Contacto (representante)",
+  [CAMPOS_DATOS_FACTURACION.EMAIL]: "Correo de facturación",
+  [CAMPOS_DATOS_FACTURACION.REPRESENTANTE_TIPO_DOCUMENTO]: "Tipo de documento del representante",
+  [CAMPOS_DATOS_FACTURACION.EMAIL_SOLICITANTE]: "Correo de contacto de la solicitud",
+};
+
 /** Codigo de PERU en el catalogo de ubigeo de servicio-persona. */
 export const UBIGEO_PAIS_PERU = 75;
 

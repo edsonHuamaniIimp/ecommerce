@@ -17,6 +17,11 @@ export const adjuntarComprobanteFiscalSchema = z.object({
   url: z.string().min(1, "url requerida").max(500),
 });
 
+/** Parametro/cuerpo de `/api/facturacion/actualizar-datos` (GET vista previa, POST aplicar). */
+export const actualizarDatosFacturacionSchema = z.object({
+  solicitudId: z.string().trim().min(1, "solicitudId requerido").max(100),
+});
+
 /** Cuerpo de POST `/api/facturacion/recordatorios/enviar`. */
 export const enviarRecordatoriosSchema = z.object({
   tipo: z.enum([RECORDATORIOS_FACTURACION.SIN_SOLICITUD, RECORDATORIOS_FACTURACION.DOCUMENTOS_PENDIENTES], {

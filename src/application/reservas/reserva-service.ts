@@ -7,7 +7,7 @@ import type { StandEventPublisher } from "@/domain/ports/stand-events";
 import type { IConfiguracionRepository } from "@/domain/ports/configuracion-repository";
 import type { IEventoRepository } from "@/domain/ports/evento-repository";
 import type { ContratoApplicationService } from "@/application/contratos/contrato-service";
-import { ADMIN_USER_ID, API_ERROR_CODES, ESTADOS_EMPRESA, ESTADOS_PAGO_SOLICITUD, ESTADOS_SOLICITUD, ESTADOS_STAND, ESTADOS_STAND_LEGACY, IDIOMA_DEFAULT, MAX_AUSPICIOS_SOLICITUD, MAX_CUOTAS_PERSONALIZADAS, MAX_RESERVA_ADMIN_STANDS, MODOS_PAGO, MONEDAS, PERMISSIONS, ROLES_REVISION_ASOCIADO, TIPOS_COMPROBANTE, TIPOS_CONTRATO, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, TIPOS_SOLICITUD, type TipoDescuento, type TipoDescuentoGlobal } from "@/lib/shared/constants";
+import { ADMIN_USER_ID, API_ERROR_CODES, ESTADOS_EMPRESA, ESTADOS_PAGO_SOLICITUD, ESTADOS_SOLICITUD, ESTADOS_STAND, ESTADOS_STAND_LEGACY, IDIOMA_DEFAULT, MAX_AUSPICIOS_SOLICITUD, MAX_CUOTAS_PERSONALIZADAS, MAX_RESERVA_ADMIN_STANDS, MODOS_PAGO, MONEDAS, PERMISSIONS, ROLES_REVISION_ASOCIADO, TIPOS_COMPROBANTE, TIPOS_CONTRATO, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_EMPRESA, TIPOS_SOLICITUD, type TipoDescuento, type TipoDescuentoGlobal } from "@/lib/shared/constants";
 import { areasRevisionLocal } from "@/lib/shared/utils/revision-areas";
 import { isSgcEnabled } from "@/lib/server/sgc-config";
 import { esEmpresaDuenaPreReserva } from "@/lib/shared/utils/estado-stand";
@@ -19,7 +19,7 @@ import type { SolicitudAuspicioInput } from "@/domain/models/solicitud-auspicio"
 import { configCuotasValida, cuotasCoincidenConfig, fechasCuotasEstructuralmenteValidas, modalidadDeCuotas, porcentajesValidos, planCuotasConFechas } from "@/lib/shared/utils/cuotas";
 import { esStandComercialReservable, resolverPrecioStand } from "@/lib/shared/utils/precio-stand";
 import { validarEmpresaReservaAdministrativa } from "@/lib/shared/utils/reserva-admin-readiness";
-import { normalizarDocumentoPersona, normalizarTipoDocumentoPersona } from "@/lib/shared/utils/documento-persona";
+import { construirDatosFacturacionDeEmpresa, correoContactoEmpresa } from "@/application/facturacion/datos-facturacion-empresa";
 import { esTipoContrato, resolverTipoContrato } from "@/lib/shared/utils/tipo-contrato";
 import { getAppUrl } from "@/lib/server/app-url";
 import { enviarEmailPlantilla } from "@/lib/server/email";
@@ -281,19 +281,10 @@ export class ReservaApplicationService {
         400,
       );
     }
-    const contactEmail =
-      empresa.representanteCorreo ??
-      empresa.emailContacto ??
-      empresa.emailFacturacion ??
-      undefined;
-    /* Empresa extranjera (RUT/ID): la boleta va a la EMPRESA (tipo de documento 0), no a su representante. */
-    const esEmpresaExtranjera = empresa.tipoDocumento === TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO;
-    const esBoleta = tipoComprobante === TIPOS_COMPROBANTE.BOLETA && !esEmpresaExtranjera;
-    /* Boleta a persona: el documento del titular puede ser DNI, carne o pasaporte (se conservan las letras). */
-    const tipoDocumentoBoleta = normalizarTipoDocumentoPersona(
-      empresa.representanteLegalTipoDocumento || TIPOS_DOCUMENTO_PERSONA.DNI,
-    );
-    const representanteDni = normalizarDocumentoPersona(tipoDocumentoBoleta, empresa.representanteLegalDni);
+    const contactEmail = correoContactoEmpresa(empresa);
+    /* Empresa extranjera (RUT/ID): la boleta va a la EMPRESA (tipo de documento 0), no a su representante.
+       Boleta a persona: el titular puede ser DNI, carne o pasaporte. Misma regla que "Actualizar datos" de la bandeja. */
+    const datosEmpresa = construirDatosFacturacionDeEmpresa(empresa, tipoComprobante);
     const userSub = empresa.representanteUserId ?? undefined;
 
     const result = await this.crear({
@@ -304,17 +295,15 @@ export class ReservaApplicationService {
       actorEmail: input.actorEmail,
       omitirValidacionCronograma: true,
       datos: {
-        razonSocial: esBoleta
-          ? (empresa.representanteLegalNombre ?? empresa.razonSocial)
-          : empresa.razonSocial,
-        tipoDocumento: esBoleta ? tipoDocumentoBoleta : empresa.tipoDocumento,
-        numeroDocumento: esBoleta ? representanteDni : empresa.ruc,
-        email: contactEmail ?? "",
+        razonSocial: datosEmpresa.razonSocial,
+        tipoDocumento: datosEmpresa.tipoDocumento,
+        numeroDocumento: datosEmpresa.numeroDocumento,
+        email: datosEmpresa.email,
         tipoComprobante,
-        direccion: empresa.direccionFiscal ?? undefined,
-        telefono: empresa.telefono ?? undefined,
-        contacto: empresa.representanteLegalNombre ?? undefined,
-        representanteTipoDocumento: empresa.representanteLegalTipoDocumento ?? undefined,
+        direccion: datosEmpresa.direccion ?? undefined,
+        telefono: datosEmpresa.telefono ?? undefined,
+        contacto: datosEmpresa.contacto ?? undefined,
+        representanteTipoDocumento: datosEmpresa.representanteTipoDocumento ?? undefined,
       },
       moneda: input.moneda,
       cuotas: input.cuotas,

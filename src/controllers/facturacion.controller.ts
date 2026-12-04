@@ -9,10 +9,10 @@ import { facturacionRepo } from "@/infrastructure/persistence/facturacion-reposi
 import { FacturacionEstadisticasApplicationService } from "@/application/facturacion/facturacion-estadisticas";
 import { FacturacionPendientesApplicationService } from "@/application/facturacion/facturacion-pendientes";
 import { construirExcelPendientesFacturacion } from "@/lib/server/facturacion-pendientes-excel";
-import { adjuntarComprobanteFiscalSchema, correosCopiaSchema, documentosCuotaSchema, enviarRecordatoriosSchema } from "@/validators/facturacion.validator";
+import { actualizarDatosFacturacionSchema, adjuntarComprobanteFiscalSchema, correosCopiaSchema, documentosCuotaSchema, enviarRecordatoriosSchema } from "@/validators/facturacion.validator";
 import type { RequisitosFacturacionInput } from "@/application/facturacion-iimp/solicitar-factura-service";
 import type { ReservaIimpArchivoInput } from "@/domain/ports/reserva-iimp-client";
-import type { AdjuntarComprobanteFiscalRequestDTO, EnviarRecordatoriosRequestDTO } from "@/types/dto/facturacion";
+import type { ActualizarDatosFacturacionRequestDTO, AdjuntarComprobanteFiscalRequestDTO, EnviarRecordatoriosRequestDTO } from "@/types/dto/facturacion";
 
 const service = services.facturacion;
 const estadisticasService = new FacturacionEstadisticasApplicationService(facturacionRepo, services.facturacionProgramada);
@@ -198,6 +198,27 @@ export const facturacionController = {
     const lista = Array.isArray(archivos) ? (archivos as ReservaIimpArchivoInput[]) : [];
     await services.solicitarFactura.completarRequisitosComoStaff(cuotaId, lista, requisitos ?? null);
     return success({ ok: true });
+  },
+
+  /** Vista previa de "Actualizar datos": que cambiaria en la solicitud con la ficha vigente de su empresa (GET ?solicitudId=). */
+  async datosActualizables(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    service.autorizarGestion(session.permissions);
+    const parsed = actualizarDatosFacturacionSchema.safeParse({ solicitudId: new URL(request.url).searchParams.get("solicitudId") ?? "" });
+    if (!parsed.success) return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
+    return success(await services.actualizarDatosFacturacion.previsualizar(parsed.data.solicitudId));
+  },
+
+  /** Aplica "Actualizar datos": refresca los datos de facturacion de la solicitud desde la ficha de su empresa. */
+  async actualizarDatos(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    service.autorizarGestion(session.permissions);
+    const parsed = actualizarDatosFacturacionSchema.safeParse(await request.json().catch(() => ({})));
+    if (!parsed.success) return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
+    const body: ActualizarDatosFacturacionRequestDTO = parsed.data;
+    return success(await services.actualizarDatosFacturacion.aplicar(body.solicitudId, session.email ?? null));
   },
 
   /** Candidatos a recordatorio: sin solicitud de factura y con documentos declarados pendientes. */  async recordatorios(): Promise<NextResponse> {

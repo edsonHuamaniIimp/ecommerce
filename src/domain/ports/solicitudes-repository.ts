@@ -147,6 +147,15 @@ export interface ISolicitudesRepository {
   }): Promise<void>;
   /** Actualiza la declaracion de requisitos de facturacion de una solicitud ya registrada. */
   actualizarRequisitosFacturacion(solicitudId: string, requisitos: unknown): Promise<void>;
+  /**
+   * Reemplaza los datos de facturacion (snapshot) de una solicitud y, si se indica, su correo de contacto.
+   * Auditoria en `updatedBy`. No toca lo ya registrado en el SIE.
+   */
+  actualizarDatosFacturacion(
+    solicitudId: string,
+    datos: DatosFacturacionSolicitud,
+    opciones: { email?: string | null; actor?: string | null },
+  ): Promise<void>;
   /** Datos para armar el payload de `POST /stands/reserva` del IIMP. */
   datosReservaIImp(solicitudId: string): Promise<{    iimpContrato: string | null;
     iimpCuentaCorriente: string | null;

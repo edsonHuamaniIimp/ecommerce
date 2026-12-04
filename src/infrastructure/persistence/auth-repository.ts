@@ -165,6 +165,11 @@ export class AuthPrismaRepository implements IAuthRepository {
     return u?.empresaId ?? null;
   }
 
+  async findEmpresaIdPorUserId(userId: string): Promise<string | null> {
+    const u = await prisma.userRole.findFirst({ where: { userId, empresaId: { not: null } }, select: { empresaId: true } });
+    return u?.empresaId ?? null;
+  }
+
   async findSieCodePorEmail(email: string): Promise<string | null> {
     const u = await prisma.userRole.findFirst({ where: emailNormalizado(email), select: { sieCode: true } });
     return u?.sieCode ?? null;

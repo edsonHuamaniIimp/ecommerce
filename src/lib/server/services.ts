@@ -50,6 +50,7 @@ import { FacturacionProgramadaApplicationService } from "@/application/facturaci
 import { ArchivosCuentaCorrienteApplicationService } from "@/application/facturacion-iimp/archivos-cuenta-service";
 import { FacturacionApplicationService } from "@/application/facturacion/facturacion-service";
 import { RecordatoriosFacturacionApplicationService } from "@/application/facturacion/recordatorios-facturacion-service";
+import { ActualizarDatosFacturacionApplicationService } from "@/application/facturacion/actualizar-datos-facturacion-service";
 import { tipoStandImagenRepo } from "@/infrastructure/persistence/tipo-stand-imagen-repository";
 import { TiposStandImagenApplicationService } from "@/application/stands/tipos-stand-imagen-service";
 import { ContratoApplicationService } from "@/application/contratos/contrato-service";
@@ -146,6 +147,7 @@ export const services = {
   reportesSolicitudes: new ReportesSolicitudesApplicationService(reportesSolicitudesRepo),
   pendientesAprobacion: new PendientesAprobacionApplicationService(solicitudesRepo),
   facturacion: new FacturacionApplicationService(facturacionRepo, authRepo, solicitudesRepo, empresaRepo, reservaIimpClient),
+  actualizarDatosFacturacion: new ActualizarDatosFacturacionApplicationService(solicitudesRepo, empresaRepo, authRepo),
   recordatoriosFacturacion: new RecordatoriosFacturacionApplicationService(facturacionRepo, reservaIimpClient, authRepo),
   solicitarFactura: solicitarFacturaApp,
   facturacionProgramada: facturacionProgramadaApp,

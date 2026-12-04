@@ -3,6 +3,9 @@ import 'client-only';
 import { internalApi } from "./internal-api";
 import type { RequisitosFacturacionDTO, ArchivoIImpInputDTO, ResultadoSolicitudFacturaDTO } from "./pagos-service";
 import type {
+  ActualizarDatosFacturacionRequestDTO,
+  ActualizarDatosFacturacionResponseDTO,
+  DatosFacturacionActualizablesResponseDTO,
   DivisionCuotaDTO,
   FacturaCuotaResponseDTO,
   EnviarRecordatoriosRequestDTO,
@@ -50,6 +53,19 @@ export const facturacionService = {
   /** Factura de una cuota de stands y auspicios: la ya solicitada y la distribucion sugerida por concepto. */
   divisionesCuota(cuotaId: string) {
     return internalApi.get<FacturaCuotaResponseDTO>(`/api/facturacion/divisiones?cuotaId=${encodeURIComponent(cuotaId)}`);
+  },
+
+  /** Vista previa de "Actualizar datos": que cambiaria en la solicitud con la ficha vigente de su empresa. */
+  previsualizarActualizacionDatos(solicitudId: string) {
+    return internalApi.get<DatosFacturacionActualizablesResponseDTO>(
+      `/api/facturacion/actualizar-datos?solicitudId=${encodeURIComponent(solicitudId)}`,
+    );
+  },
+
+  /** Aplica "Actualizar datos": refresca los datos de facturacion de la solicitud desde su empresa. */
+  actualizarDatos(solicitudId: string) {
+    const body: ActualizarDatosFacturacionRequestDTO = { solicitudId };
+    return internalApi.post<ActualizarDatosFacturacionResponseDTO>("/api/facturacion/actualizar-datos", body);
   },
 
   /** Cancela la solicitud de factura programada de la solicitud. */

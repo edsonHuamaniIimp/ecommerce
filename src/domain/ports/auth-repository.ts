@@ -83,6 +83,8 @@ export interface IAuthRepository {
   actualizarDatosUsuarioDeEmpresa(empresaId: string, data: { nombre?: string | null; telefono?: string | null }): Promise<void>;
   /** Empresa del Portal (PK) a la que pertenece la cuenta, si tiene. */
   findEmpresaIdDeUsuario(email: string): Promise<string | null>;
+  /** Empresa del Portal (PK) a la que pertenece la cuenta identificada por su userId; null si no tiene. */
+  findEmpresaIdPorUserId(userId: string): Promise<string | null>;
   /** Identificador de la persona en servicio-persona (sie_code) del usuario; null si no tiene. */
   findSieCodePorEmail(email: string): Promise<string | null>;
   /** true si ya existe una cuenta local con ese RUC (evita recrear cuentas de empresa). */

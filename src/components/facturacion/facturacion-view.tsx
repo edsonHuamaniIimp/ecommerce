@@ -4,7 +4,7 @@ import { esSolicitudAdministrativa, esSolicitudConAuspicios } from "@/lib/shared
 import { numeroSolicitudIImp } from "@/lib/shared/utils/numero-solicitud";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, Badge, Button, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@nrivera-iimp/ui-kit-iimp";
-import { CreditCard, CheckCircle2, Clock, Download, ExternalLink, Eye, Info, Loader2, Check, Plus, Search, Pencil, Trash2, X, Upload, FileText, Archive, Receipt, XCircle, Bell } from "lucide-react";
+import { CreditCard, CheckCircle2, Clock, Download, ExternalLink, Eye, Info, Loader2, Check, Plus, Search, Pencil, Trash2, X, Upload, FileText, Archive, Receipt, XCircle, Bell, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { internalApi } from "@/lib/client/api/services/internal-api";
 import { facturacionService } from "@/lib/client/api/services/facturacion-service";
@@ -15,6 +15,7 @@ import { useConfirm } from "@/hooks/use-confirm";
 import { StatsCard } from "@/components/dashboard/stats-card";
 import { DocumentoPreviewDialog } from "@/components/shared/documento-preview-dialog";
 import { NotificarRecordatoriosDialog } from "@/components/facturacion/notificar-recordatorios-dialog";
+import { ActualizarDatosFacturacionDialog } from "@/components/facturacion/actualizar-datos-facturacion-dialog";
 import { EnviarReservaIimp } from "@/components/pagos/enviar-reserva-iimp";
 import { requisitosVacios } from "@/lib/shared/utils/requisitos-facturacion";
 import { diasParaHabilitarSolicitudFactura, solicitudFacturaHabilitada } from "@/lib/shared/utils/facturacion";
@@ -311,6 +312,8 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
     cuotasDocumentos?: Array<{ id: string; numero: number; monto: number; estado: string; facturada: boolean; montoSolicitado: number }>;
     moneda?: string;
   } | null>(null);
+  /** Solicitud interna cuyos datos de facturacion se refrescan desde la ficha de su empresa (modal de confirmacion). */
+  const [actualizarDatosId, setActualizarDatosId] = useState<string | null>(null);
   /** Documento abierto en la vista previa (modal en la misma pagina). */
   const [previewDoc, setPreviewDoc] = useState<{ url: string; nombre: string } | null>(null);
   const [payOpen, setPayOpen] = useState(false);
@@ -527,6 +530,9 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
   const totalPages = Math.ceil(total / ITEMS_PER_PAGE);
   const puedeSolicitarFactura =
     permissions.includes(PERMISSIONS.FACTURACION_SOLICITAR) || permissions.includes(PERMISSIONS.ADMIN_FULL);
+  /** Gestion de Facturacion (mismo permiso que exige el backend para "Actualizar datos"). */
+  const puedeGestionar =
+    permissions.includes(PERMISSIONS.FACTURACION_VIEW) || permissions.includes(PERMISSIONS.ADMIN_FULL);
 
   return (
     <main className="flex-1 py-6">
@@ -842,6 +848,12 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                                       <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => handleOpenDetail(row)} title="Ver detalle">
                                         <Eye className="h-3.5 w-3.5" />
                                       </Button>
+                                      {puedeGestionar && esSolicitudAdministrativa(row.tipoSolicitud) && row.estado !== ESTADOS_FACTURACION.ARCHIVADO && (
+                                        <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-sky-600 hover:text-sky-700"
+                                          onClick={() => setActualizarDatosId(row.solicitudId)} title="Actualizar datos desde la empresa">
+                                          <RefreshCw className="h-3.5 w-3.5" />
+                                        </Button>
+                                      )}
                                       {row.estado === ESTADOS_FACTURACION.PAGADO && (
                                         <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-purple-500 hover:text-purple-600"
                                           onClick={() => setArchiveId(row.id)} title="Archivar">
@@ -1536,6 +1548,12 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
           )}
         </DialogContent>
       </Dialog>
+
+      <ActualizarDatosFacturacionDialog
+        solicitudId={actualizarDatosId}
+        onOpenChange={(abierto) => { if (!abierto) setActualizarDatosId(null); }}
+        onActualizado={() => { void load(page); }}
+      />
 
       {/* Confirm delete dialog */}
       <Dialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>

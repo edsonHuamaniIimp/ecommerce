@@ -5,6 +5,7 @@
 > **nombre del documento emitido** (factura/boleta) y su **estado** codificado
 > (`0` PAGADA · `1` PENDIENTE · `2` ANULADA o RECHAZO).
 > **No se envían archivos**: solo el nombre del documento y el estado.
+> **Cómo se obtiene y se descarga el PDF a partir de ese nombre:** `descarga-facturas.md`
 > **Documento marco del acuerdo (flujo y responsabilidades por lado):** `acuerdo-integracion-facturacion.md`
 
 ## 0. Flujo de comunicación (extremo a extremo)
@@ -26,8 +27,8 @@ sequenceDiagram
     participant SIE as Sistema de facturacion SIE
 
     Note over Cliente,SIE: Solicitud de reserva/factura con documentos
-    Cliente->>CS: Registra reserva y adjunta OC y HES - obligatorios
-    Note right of CS: Sin al menos 1 OC y 1 HES no se permite<br/>solicitar la factura - validado en UI y backend
+    Cliente->>CS: Registra reserva y adjunta OC y HES - si aplica
+    Note right of CS: OC y HES son declarativos y referenciales -<br/>no bloquean la solicitud de factura
     CS->>EV: POST /stands/reserva - Stands, Cuotas, Archivos
     EV-->>CS: 201 Contrato + CuentaCorriente + NumeroSolicitud
     CS-->>Cliente: Reserva registrada - pendiente de pago
@@ -64,7 +65,7 @@ sequenceDiagram
 
 | # | Quién → Quién | Medio | Estado |
 |---|---|---|---|
-| 1 | Cliente → ContratosStands | Solicitud con **OC y HES de la 1ª cuota obligatorios** (opcionales en cuotas 2–3; la detracción y la diferencia se adjuntan después, al pagar) | Implementado |
+| 1 | Cliente → ContratosStands | Solicitud con los requisitos que declare (OC, HES, plataforma, valorización, otros o «ninguna»; **declarativos**, no bloquean); la detracción y la diferencia se adjuntan después, al pagar | Implementado |
 | 2 | ContratosStands → servicio-eventos | `POST /stands/reserva` con `Archivos` (ver doc de reserva del IIMP) | Implementado |
 | 3 | **SIE → ContratosStands** | **`POST /api/integracion/factura`** — factura emitida (nombre del documento + estado) | **Esta guía** |
 | 4 | Cliente → ContratosStands | Adjunta los **vouchers** en "Mis pagos": diferencia/detracción (orden libre; detracción **hasta 1 mes después**) o **pago total** (`PAGO_TOTAL`) | Implementado |
@@ -75,12 +76,12 @@ sequenceDiagram
 
 ### Reglas y casuísticas del proceso
 
-**A. Solicitud de factura (requisito OC + HES)**
+**A. Solicitud de factura (requisitos declarativos)**
 
 | # | Casuística | Comportamiento |
 |---|---|---|
-| 1 | Cliente adjunta la **OC y HES de la primera cuota** (cada cuota puede llevar sus propias OC/HES; en las cuotas 2 y 3 son opcionales) y solicita la reserva/factura | ContratosStands envía `POST /stands/reserva` con `Archivos`. El SIE procesa de forma **asíncrona** y notifica la factura emitida (documento + `estadoPago: 1`) |
-| 2 | Cliente intenta solicitar **sin OC/HES en la primera cuota** | No permitido: la **primera cuota** requiere al menos 1 OC y 1 HES (validación en UI y backend; cuentan los documentos generales sin cuota) |
+| 1 | Cliente adjunta las **OC y HES** que correspondan (cada cuota puede llevar las suyas) y solicita la reserva/factura | ContratosStands envía `POST /stands/reserva` con `Archivos`. El SIE procesa de forma **asíncrona** y notifica la factura emitida (documento + `estadoPago: 1`) |
+| 2 | Cliente solicita **sin OC/HES** | Permitido: los requisitos son declarativos y referenciales; basta declarar al menos uno o marcar «Ninguna de las anteriores» |
 | 3 | Cliente adjunta la **valorización / cotización** del servicio | Opcional en cualquier cuota (`VALORIZACION_COTIZACION`, v5; sin cuota = de toda la cuenta) |
 
 **B. Pago de la cuota (vouchers de detracción y de diferencia)**
@@ -105,9 +106,8 @@ sequenceDiagram
 |---|---|
 | Producción | `https://ecommerce.sistemasiimp.org.pe` |
 | Local / desarrollo | `http://localhost:3001` (solo pruebas internas; en local no se exige clave) |
-| **Prueba en curso (túnel)** | `https://officially-apollo-hybrid-assigned.trycloudflare.com` — túnel al local del equipo ContratosStands. **URL efímera**: cambia si el túnel se reinicia. En este ambiente **no se exige `x-api-key`** |
 
-Endpoint (los dos ambientes):
+Endpoint:
 
 ```
 POST {URL base}/api/integracion/factura
@@ -121,7 +121,7 @@ x-api-key: <clave compartida>
 ```
 
 - La clave se entrega por canal seguro (misma clave del Sistema de Montaje).
-- Clave ausente o inválida → `401`. En el ambiente local/túnel **no** se exige.
+- Clave ausente o inválida → `401`. En local no se exige.
 - El servidor debe tener configurada la variable `INTEGRACION_API_KEY` (QA y producción).
   Si la variable **no existe**, el endpoint rechaza **todas** las peticiones con `401`
   aunque llegue el header (fail-safe). Usar una clave distinta por ambiente.
@@ -144,7 +144,7 @@ x-api-key: <clave compartida>
 |---|---|---|---|
 | `numeroSolicitud` | string | Uno de los dos | `NumeroSolicitud` devuelto por la reserva (`POST /stands/reserva`) |
 | `contrato` | string | Uno de los dos | Alternativa: `Contrato` devuelto por la reserva (ej. `0000000008`) |
-| `cuota` | number | Sí | Número de cuota de la cuenta (**1 a 3**, en el orden de `Cuotas` de la reserva). El plan tiene **hasta 3 cuotas** y la notificación es **por cuota** |
+| `cuota` | number | Sí | Número de cuota de la cuenta (**1 a 9**, en el orden de `Cuotas` de la reserva). El plan tiene **hasta 9 cuotas** y la notificación es **por cuota** |
 | `documento` | string | Sí | **Nombre del documento** emitido (máx. 250 caracteres). No es el archivo |
 | `estadoPago` | number | Sí | Código del estado: `0` PAGADA · `1` PENDIENTE · `2` ANULADA |
 | `fechaEmision` | string | No | **Fecha de emisión real** de la factura (`YYYY-MM-DD`). No puede ser futura. Si se omite, la web muestra la fecha de emisión programada de la cuota. En una anulación no aplica |
@@ -252,13 +252,6 @@ curl -X POST https://ecommerce.sistemasiimp.org.pe/api/integracion/factura \
   -d '{"numeroSolicitud":"CTRS-dbef0d24ff1246b1b419edd05","cuota":1,"documento":"F001-1234.pdf","estadoPago":2,"justificacion":"Rechazada: RUC incorrecto en la factura"}'
 ```
 
-```bash
-# Prueba en curso contra el túnel (sin clave) — usar la URL vigente de §1
-curl -X POST https://officially-apollo-hybrid-assigned.trycloudflare.com/api/integracion/factura \
-  -H "Content-Type: application/json" \
-  -d '{"contrato":"0000000008","cuota":1,"documento":"PRUEBA.pdf","estadoPago":1}'
-```
-
 ## 8. Estado de la verificación
 
 Verificado por el equipo ContratosStands contra el túnel de pruebas (14-10-2026):
@@ -288,13 +281,14 @@ Verificado por el equipo ContratosStands contra el túnel de pruebas (14-10-2026
 
 ## 10. Notas
 
-- La notificación es **por cuota**: el plan de la reserva puede tener **hasta 3 cuotas**; cada una se notifica con su número. La reserva se registra **una sola vez** (desde la cuota que la dispara).
+- La notificación es **por cuota**: el plan de la reserva puede tener **hasta 9 cuotas**; cada una se notifica con su número. La reserva se registra **una sola vez** (desde la cuota que la dispara).
 - Tipos de archivo de la cuenta corriente (v5): `OC`, `HES`, `DETRACCION`, `DIFERENCIA`, `PAGO_TOTAL` y `VALORIZACION_COTIZACION`. En la UI de "Mis pagos", `PAGO_TOTAL` es **excluyente** con `DETRACCION`/`DIFERENCIA` de una misma cuota (la lista de tipos es dinámica).
 - El `documento` es solo el **nombre**; el archivo no se transfiere por esta vía.
 - `fechaEmision` es la **fecha real de emisión de la factura** (opcional). La web muestra en la cuota
   la fecha real cuando la envía el SIE (o el IIMP al emitir); si no, muestra la fecha programada del plan.
   La fecha no puede derivarse del nombre del PDF.
 - Si el documento se reemite, basta con enviarlo de nuevo (reemplaza el anterior).
+- **Stands y auspicios:** la factura de una cuota lleva **una línea por concepto** (exhibición, auspicio) dentro de **un solo documento por cuota**; se notifica igual, por cuota. En la reserva, `Cuotas[].Fecha` es la **fecha de vencimiento** y la emisión la pone el SIE el día de la solicitud (ver `integracion-reserva-iimp.md`).
 - `estadoPago: 1` **no cambia el estado de la cuota**: si estaba pagada, sigue pagada; si
   estaba pendiente, sigue pendiente. Solo `0` marca pagada y solo `2` limpia el documento.
 - `estadoPago` es **numérico** (`0`/`1`/`2`); el texto (`"PAGADO"`) responde `400`.

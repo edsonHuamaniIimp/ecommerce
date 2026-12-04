@@ -1602,6 +1602,21 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
     });
   }
 
+  async actualizarDatosFacturacion(
+    solicitudId: string,
+    datos: DatosFacturacionSolicitud,
+    opciones: { email?: string | null; actor?: string | null },
+  ): Promise<void> {
+    await prisma.solicitud.update({
+      where: { id: solicitudId },
+      data: {
+        datosFacturacion: datos as never,
+        ...(opciones.email ? { email: opciones.email } : {}),
+        updatedBy: opciones.actor ?? null,
+      },
+    });
+  }
+
   async datosReservaIImp(solicitudId: string) {    const row = await prisma.solicitud.findUnique({
       where: { id: solicitudId },
       include: {

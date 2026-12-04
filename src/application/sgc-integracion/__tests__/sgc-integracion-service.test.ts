@@ -170,6 +170,8 @@ function solicitudRepoMock(row: SolicitudRow | null): ISolicitudesRepository {
     findSolicitudIdPorContrato: vi.fn(),
     listarIdsPorEmpresa: vi.fn().mockResolvedValue([]),
     actualizarRequisitosFacturacion: vi.fn(),
+
+    actualizarDatosFacturacion: vi.fn(),
     guardarAuspicios: vi.fn(),
     listarAuspicios: vi.fn(),
   };

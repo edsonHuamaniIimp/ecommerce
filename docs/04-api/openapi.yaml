@@ -1556,6 +1556,88 @@ paths:
           description: Cuota no encontrada
         "409":
           description: La cuota no esta pagada
+  /facturacion/actualizar-datos:
+    get:
+      tags: [Facturacion]
+      summary: Vista previa de "Actualizar datos" de una solicitud interna (no guarda nada)
+      description: >
+        Compara los datos de facturacion que guardo la solicitud interna (razon social, documento, direccion fiscal,
+        telefono, contacto, correo de facturacion, correo de contacto) con la ficha vigente de su empresa y devuelve
+        solo lo que cambiaria. Un dato vacio en la ficha no borra el de la solicitud. Requiere permiso de gestion de
+        Facturacion (facturacion:view) o admin.
+      parameters:
+        - { name: solicitudId, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Cambios que se aplicarian (lista vacia = ya esta al dia)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  solicitudId: { type: string }
+                  empresa: { type: string }
+                  registradaEnSie: { type: boolean, description: La solicitud ya tiene contrato en el SIE; lo ya enviado no se modifica }
+                  cambios:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        campo: { type: string, enum: [razonSocial, tipoDocumento, numeroDocumento, direccion, telefono, contacto, email, representanteTipoDocumento, emailSolicitante] }
+                        etiqueta: { type: string }
+                        actual: { type: string, nullable: true }
+                        nuevo: { type: string, nullable: true }
+        "400":
+          description: solicitudId requerido o la solicitud no es interna
+        "401":
+          description: Sin sesion
+        "403":
+          description: Sin permiso de facturacion
+        "404":
+          description: Solicitud o empresa no encontrada
+    post:
+      tags: [Facturacion]
+      summary: Aplica "Actualizar datos" de una solicitud interna
+      description: >
+        Recalcula en el servidor lo que cambia (no confia en la vista previa) y guarda los datos de facturacion de la
+        solicitud con los de la ficha vigente de su empresa; el correo de contacto actualiza el correo de la solicitud.
+        Conserva el tipo de comprobante de la solicitud. No modifica lo ya registrado en el SIE: los datos nuevos rigen
+        en los siguientes envios. Auditoria en updatedBy.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [solicitudId]
+              properties:
+                solicitudId: { type: string }
+      responses:
+        "200":
+          description: Resultado (actualizado=false si ya estaba al dia)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  actualizado: { type: boolean }
+                  cambios:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        campo: { type: string }
+                        etiqueta: { type: string }
+                        actual: { type: string, nullable: true }
+                        nuevo: { type: string, nullable: true }
+        "400":
+          description: solicitudId requerido o la solicitud no es interna
+        "401":
+          description: Sin sesion
+        "403":
+          description: Sin permiso de facturacion
+        "404":
+          description: Solicitud o empresa no encontrada
   /pagos/solicitar-factura:
     post:
       tags: [Facturacion]

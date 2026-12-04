@@ -17,6 +17,12 @@ export type {
   FacturacionEstadisticasProximaDTO,
   TramoVencidaFacturacion,
 } from "./facturacion-estadisticas-response.dto";
+export type { ActualizarDatosFacturacionRequestDTO } from "./actualizar-datos-facturacion-request.dto";
+export type {
+  CambioDatoFacturacionDTO,
+  DatosFacturacionActualizablesResponseDTO,
+  ActualizarDatosFacturacionResponseDTO,
+} from "./actualizar-datos-facturacion-response.dto";
 export type { RecordatorioCandidatoDTO } from "./recordatorio-candidato.dto";
 export type { RecordatoriosResponseDTO } from "./recordatorios-response.dto";
 export type { EnviarRecordatoriosRequestDTO } from "./enviar-recordatorios-request.dto";
