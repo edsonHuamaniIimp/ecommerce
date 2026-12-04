@@ -21,8 +21,8 @@ export const montoNetoCuotaSchema = z
   .refine((monto) => tieneDecimalesMaximos(monto, 2), { message: "El monto sin IGV admite hasta 2 decimales" });
 
 /**
- * Cuota de la regeneracion de una solicitud existente. En stands y auspicios lleva su monto sin IGV (el monto manda y
- * el porcentaje es informativo); el servicio exige que esten todos y que sumen el neto del contrato.
+ * Cuota de la regeneracion de una solicitud existente. En stands y auspicios puede llevar su monto sin IGV (si llega,
+ * manda y el porcentaje es informativo); el servicio exige que este en todas o en ninguna y que sumen el neto.
  */
 const cuotaRegeneracionSchema = cuotaSchema.extend({
   montoNeto: montoNetoCuotaSchema.optional(),

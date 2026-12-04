@@ -215,10 +215,26 @@ describe("ReservaApplicationService - solicitud con auspicios", () => {
     expect(contratoService.generar).toHaveBeenCalledWith(expect.objectContaining({ cuotas }));
   });
 
-  it("montos sin IGV que no suman el neto o cuotas sin monto: 400 antes de tocar stands o crear la solicitud", async () => {
+  it("cuotas por porcentaje (como antes): plan por porcentaje con 2 decimales y sin modo monto", async () => {
+    const { svc, solicitudesRepo, contratoService } = crearServicio();
+    const cuotas = [
+      { porcentaje: 47.39, fechaVencimiento: "2026-11-15" },
+      { porcentaje: 52.61, fechaVencimiento: "2027-01-15" },
+    ];
+    await svc.crearAdministrativaConAuspicios({ ...BASE, cuotas, standIds: ["g1"], auspicios: [AUSPICIO] });
+
+    const plan = vi.mocked(solicitudesRepo.guardarPlanCuotas).mock.calls[0]?.[1];
+    expect(plan?.modoCuotas).toBeUndefined();
+    expect(plan?.total).toBe(9959.2);
+    expect(plan?.cuotas.map((c) => c.porcentaje)).toEqual([47.39, 52.61]);
+    expect(plan?.cuotas.every((c) => c.montoNeto === undefined)).toBe(true);
+    expect(plan?.cuotas.reduce((s, c) => s + Math.round(c.monto * 100), 0)).toBe(995920);
+    expect(contratoService.generar).toHaveBeenCalledWith(expect.objectContaining({ cuotas }));
+  });
+
+  it("montos sin IGV que no suman el neto o mezcla con y sin monto: 400 antes de tocar stands o crear la solicitud", async () => {
     const casos = [
       [{ porcentaje: 50, fechaVencimiento: "2026-11-15", montoNeto: 4000 }, { porcentaje: 50, fechaVencimiento: "2027-01-15", montoNeto: 4441 }],
-      [{ porcentaje: 100, fechaVencimiento: "2026-11-15" }],
       [{ porcentaje: 50, fechaVencimiento: "2026-11-15", montoNeto: 4000 }, { porcentaje: 50, fechaVencimiento: "2027-01-15" }],
     ];
     for (const cuotas of casos) {

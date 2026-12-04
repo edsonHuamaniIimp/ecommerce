@@ -284,15 +284,16 @@ pendiente de nuestro lado en la recepción.
   siempre sumando la cuota) y los requisitos habituales (OC, HES, plataforma, valorización, otros, archivos). Al enviar,
   primero se guardan las líneas y luego se arma el envío.
 - La cuota se solicita **una sola vez**, completa; con la factura ya solicitada el modal no permite repetirla.
-- El cronograma de cuotas de stands y auspicios se fija **por monto** (monto sin IGV por cuota, `modoCuotas = monto`):
-  cada cuota es su neto más su IGV y la última recibe el redondeo del IGV (centavos); el porcentaje se guarda con
-  2 decimales, solo informativo. Al SIE viaja `Porcentaje` entero (§3.3) con los importes exactos de cada cuota. Los
-  planes por porcentaje y los demás tipos de solicitud no cambian.
+- El cronograma de cuotas de stands y auspicios se configura **por porcentaje** (paso 4 "Condiciones", como en
+  pabellones): % con 2 decimales y monto con IGV editables; el monto de cada cuota sale de su % sobre el total. Las
+  solicitudes que ya guardaron un plan **por monto** (`modoCuotas = monto`, 03-dic-2026) lo conservan. Al SIE viaja
+  siempre `Porcentaje` entero (§3.3) con los importes de cada cuota.
   **Confirmado en QA (03-dic-2026):** el SIE valida que la base de cada cuota sea su `Porcentaje` entero del neto
   (*"Cuotas[1].BaseImponible (48500.00) no corresponde a su Porcentaje (33 % de 146120.00 = 48219.60)"*). Por eso, con
-  el envío encendido, si alguna cuota no es un % entero del neto la web **no la envía**: la solicitud queda registrada en
-  la web, pendiente de SIE (`MOTIVOS_PENDIENTE_SIE.CUOTAS_NO_PROPORCIONALES`), con los montos pactados intactos, y
-  Facturación la gestiona en el SIE. Los planes cuyas cuotas sí son % enteros se envían como siempre (pregunta 10).
+  el envío encendido, si alguna cuota no es un % entero (p. ej. 33.19 / 33.40 / 33.41) la web **no la envía**: la
+  solicitud queda registrada en la web, pendiente de SIE (`MOTIVOS_PENDIENTE_SIE.CUOTAS_NO_PROPORCIONALES`), y
+  Facturación la gestiona en el SIE. Los planes con % enteros (50/50, 33/33/34, ...) se envían como siempre
+  (pregunta 10; pedido al SIE en `pedido-sie-validar-cuotas-por-monto.md`).
 - Mientras `SIE_AUSPICIOS_HABILITADO` ≠ `true`, la solicitud **no se envía al SIE**: se registra en la web (líneas
   `pendiente_sie`, requisitos y archivos). Con la bandera encendida, la primera solicitud arma y envía el payload de este
   documento; las de otras cuotas quedan registradas hasta que exista la operación del §3.5.

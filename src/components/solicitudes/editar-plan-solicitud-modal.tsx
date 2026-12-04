@@ -11,8 +11,7 @@ import { CuotasEditor, type CuotaFila } from "@/components/shared/cuotas-editor"
 import { aplicarDescuentoMonto, aplicarDescuentoNeto, calcularImportes, descuentoMontoValido, descuentoPorcentajeValido } from "@/lib/shared/utils/importes";
 import { formatearMonto } from "@/lib/shared/utils/moneda";
 import { TIPOS_DESCUENTO, type TipoDescuentoGlobal } from "@/lib/shared/constants";
-import { calcularCuotasPorMonto, porcentajesValidos, sumarPorcentajes } from "@/lib/shared/utils/cuotas";
-import { esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
+import { porcentajesValidos, sumarPorcentajes } from "@/lib/shared/utils/cuotas";
 import type { SolicitudDTO } from "@/types/dto/solicitudes/solicitudes-response.dto";
 
 interface Props {
@@ -28,7 +27,6 @@ function filasDesdePlan(plan: NonNullable<SolicitudDTO["planCuotas"]>): CuotaFil
     fecha: cuota.fechaVencimiento ?? "",
     porcentaje: String(cuota.porcentaje),
     monto: cuota.monto.toFixed(2),
-    ...(cuota.montoNeto !== undefined ? { neto: cuota.montoNeto.toFixed(2) } : {}),
   }));
 }
 
@@ -83,13 +81,10 @@ export function EditarPlanSolicitudModal({ solicitud, onClose, onSaved }: Props)
         ? aplicarDescuentoMonto(netoLista, valorDescuento)
         : aplicarDescuentoNeto(netoLista, valorDescuento);
   const total = calcularImportes(neto).total;
-  /* Stands y auspicios: las cuotas se fijan por monto exacto sobre el neto; el resto, por porcentaje. */
-  const montoNetoCuotas = esSolicitudConAuspicios(solicitud.tipo) ? calcularImportes(neto).valorVenta : undefined;
   const porcentajes = filas.map((fila) => Number(fila.porcentaje) || 0);
   const cuotasValidas = filas.length > 0 &&
     porcentajesValidos(porcentajes, filas.length) &&
     sumarPorcentajes(porcentajes) === 100 &&
-    (montoNetoCuotas === undefined || calcularCuotasPorMonto(filas.map((fila) => Number(fila.neto)), montoNetoCuotas).cuadra) &&
     filas.every((fila) => fila.fecha.trim() !== "");
   const puedeGuardar = !cargando && !guardando && plan?.cuotas?.length && netoLista > 0 && descuentoValido && cuotasValidas;
 
@@ -109,7 +104,6 @@ export function EditarPlanSolicitudModal({ solicitud, onClose, onSaved }: Props)
         cuotas: filas.map((fila) => ({
           porcentaje: Number(fila.porcentaje),
           fechaVencimiento: fila.fecha,
-          ...(montoNetoCuotas !== undefined ? { montoNeto: Number(fila.neto) } : {}),
         })),
         descuentoTipo: planPorStand ? undefined : aplicarDescuento ? tipoDescuento : TIPOS_DESCUENTO.PORCENTAJE,
         descuentoValor: planPorStand ? undefined : aplicarDescuento ? valorDescuento : 0,
@@ -210,7 +204,6 @@ export function EditarPlanSolicitudModal({ solicitud, onClose, onSaved }: Props)
               filas={filas}
               onChange={setFilas}
               montoTotal={total}
-              montoNeto={montoNetoCuotas}
               moneda={moneda}
               disabled={guardando}
               ayuda="El contrato se regenera con las fechas y porcentajes guardados. La última cuota absorbe el redondeo."

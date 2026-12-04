@@ -62,14 +62,14 @@ export const auspicioSolicitudSchema = z.object({
 });
 
 /**
- * Reserva administrativa de stands y/o auspicios (`reserva_empresa_auspicio`). Sus cuotas se fijan por monto: cada una
- * lleva su monto sin IGV (manda) y el porcentaje informativo; el servidor exige que sumen el neto del contrato.
+ * Reserva administrativa de stands y/o auspicios (`reserva_empresa_auspicio`). Sus cuotas van por porcentaje, como en
+ * pabellones; el monto sin IGV por cuota es opcional (si viene en todas, manda y debe sumar el neto del contrato).
  */
 export const reservaAdminAuspicioSchema = reservaAdminSchema
   .extend({
     standIds: z.array(z.string()).max(MAX_RESERVA_ADMIN_STANDS).default([]),
     auspicios: z.array(auspicioSolicitudSchema).max(MAX_AUSPICIOS_SOLICITUD).default([]),
-    cuotas: z.array(reservaAdminSchema.shape.cuotas.element.extend({ montoNeto: montoNetoCuotaSchema })).min(1).max(9),
+    cuotas: z.array(reservaAdminSchema.shape.cuotas.element.extend({ montoNeto: montoNetoCuotaSchema.optional() })).min(1).max(9),
   })
   .refine((v) => v.standIds.length > 0 || v.auspicios.length > 0, {
     message: "Selecciona al menos un stand o un auspicio.",

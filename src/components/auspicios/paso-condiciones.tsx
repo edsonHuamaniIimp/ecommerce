@@ -15,8 +15,6 @@ interface Props {
   filasCuotas: CuotaFila[];
   onFilasCuotas: (filas: CuotaFila[]) => void;
   total: number;
-  /** Neto (sin IGV) de la solicitud: las cuotas se fijan por monto exacto sobre este valor. */
-  montoNeto: number;
   moneda: string;
   disabled: boolean;
   ayudaCronograma: string;
@@ -38,7 +36,6 @@ export function PasoCondiciones({
   filasCuotas,
   onFilasCuotas,
   total,
-  montoNeto,
   moneda,
   disabled,
   ayudaCronograma,
@@ -103,7 +100,6 @@ export function PasoCondiciones({
         filas={filasCuotas}
         onChange={onFilasCuotas}
         montoTotal={total}
-        montoNeto={montoNeto}
         moneda={moneda}
         disabled={disabled}
         ayuda={ayudaCronograma}

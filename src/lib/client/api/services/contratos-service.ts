@@ -12,8 +12,8 @@ export const contratosService = {
     /** Moneda del contrato. */
     moneda?: "USD" | "PEN";
     /**
-     * Cuotas configuradas: porcentaje + fecha de pago (yyyy-mm-dd); en stands y auspicios tambien el monto sin IGV
-     * (`montoNeto`), que manda. Si faltan (admin regenerando) se usa el plan persistido.
+     * Cuotas configuradas: porcentaje + fecha de pago (yyyy-mm-dd); en stands y auspicios, opcionalmente el monto sin
+     * IGV (`montoNeto`), que manda si llega. Si faltan (admin regenerando) se usa el plan persistido.
      */
     cuotas?: Array<{ porcentaje: number; fechaVencimiento: string; montoNeto?: number }>;
     /** Descuento administrado desde la bandeja. */

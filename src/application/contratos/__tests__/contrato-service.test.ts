@@ -1589,11 +1589,24 @@ describe("ContratoApplicationService.generar — cuotas por monto sin IGV (stand
     expect(guardado?.cuotas.map((c) => c.monto)).toEqual(MONTOS);
   });
 
-  it("stands y auspicios: sin monto sin IGV o con montos que no suman el neto, 400 sin guardar nada", async () => {
-    const sinMonto = cuotasPorMonto.map(({ porcentaje, fechaVencimiento }) => ({ porcentaje, fechaVencimiento }));
+  it("stands y auspicios por porcentaje (como antes): plan por porcentaje de 2 decimales, sin modo monto", async () => {
+    const { svc, solicitudes } = build({ detalle: detalleAuspicio("reserva_empresa_auspicio") });
+    const cuotas = [33.19, 33.4, 33.41].map((porcentaje, i) => ({ porcentaje, fechaVencimiento: FECHAS[i] as string }));
+
+    await svc.generar({ solicitudId, cuotas, userSub: "admin", userPermissions: [PERMISSIONS.ADMIN_FULL] });
+
+    const guardado = vi.mocked(solicitudes.guardarPlanCuotas).mock.calls[0]?.[1];
+    expect(guardado?.total).toBe(TOTAL_CON_IGV);
+    expect(guardado?.modoCuotas).toBeUndefined();
+    expect(guardado?.cuotas.map((c) => c.porcentaje)).toEqual([33.19, 33.4, 33.41]);
+    expect(guardado?.cuotas.every((c) => c.montoNeto === undefined)).toBe(true);
+    expect(guardado?.cuotas.reduce((s, c) => s + Math.round(c.monto * 100), 0)).toBe(Math.round(TOTAL_CON_IGV * 100));
+  });
+
+  it("stands y auspicios: montos sin IGV que no suman el neto o mezcla con y sin monto, 400 sin guardar nada", async () => {
     const descuadre = cuotasPorMonto.map((c, i) => (i === 2 ? { ...c, montoNeto: 48811 } : c));
     const mezcla = cuotasPorMonto.map((c, i) => (i === 1 ? { porcentaje: c.porcentaje, fechaVencimiento: c.fechaVencimiento } : c));
-    for (const cuotas of [sinMonto, descuadre, mezcla]) {
+    for (const cuotas of [descuadre, mezcla]) {
       const { svc, solicitudes, storage } = build({ detalle: detalleAuspicio("reserva_empresa_auspicio") });
       await expect(svc.generar({ solicitudId, cuotas, userSub: "admin", userPermissions: [PERMISSIONS.ADMIN_FULL] })).rejects.toMatchObject({ status: 400 });
       expect(solicitudes.guardarPlanCuotas).not.toHaveBeenCalled();

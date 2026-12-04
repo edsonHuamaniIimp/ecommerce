@@ -193,7 +193,7 @@ export interface GenerarContratoInput {
   /** Moneda solicitada (la solicitud ya guarda el snapshot; se conserva por compatibilidad). */
   moneda?: MonedaContrato;
   /** Cuotas configuradas por el cliente (1..3); si falta usa el plan persistido. */
-  /** En stands y auspicios cada cuota lleva su monto sin IGV (`montoNeto`), que manda sobre el porcentaje. */
+  /** En stands y auspicios cada cuota puede llevar su monto sin IGV (`montoNeto`, en todas o en ninguna); si llega, manda. */
   cuotas?: CuotaSolicitada[];
   /** Descuento comercial administrado desde la bandeja (solo admin). */
   descuentoTipo?: TipoDescuentoGlobal;
@@ -401,7 +401,7 @@ export class ContratoApplicationService {
     if (input.cuotas?.some((c) => !tieneDecimalesMaximos(c.porcentaje, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR))) {
       throw new DomainError("El porcentaje admite hasta 2 decimales", API_ERROR_CODES.VALIDATION, 400);
     }
-    /* Stands y auspicios: el monto sin IGV de cada cuota manda. El plan guardado conserva su modo al regenerar. */
+    /* Por porcentaje; en stands y auspicios, si llega el monto sin IGV de cada cuota, ese manda. El plan guardado conserva su modo al regenerar. */
     const modoCuotas: ModoCuotas = usandoPlanPersistido
       ? (planGuardadoPorMonto ? MODOS_CUOTAS.MONTO : MODOS_CUOTAS.PORCENTAJE)
       : modoCuotasSolicitado(detalle.tipo, input.cuotas ?? []);

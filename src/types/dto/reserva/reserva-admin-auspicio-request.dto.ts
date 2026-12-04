@@ -23,6 +23,6 @@ export interface ReservaAdminAuspicioRequestDTO {
   descuentoPorcentaje?: number;
   descuentoMonto?: number;
   descuentosPorStand?: Array<{ standId: string; tipo: TipoDescuentoGlobal; valor: number }>;
-  /** Cuotas por monto: `montoNeto` (sin IGV) manda; el porcentaje es informativo. */
-  cuotas: Array<{ porcentaje: number; fechaVencimiento: string; montoNeto: number }>;
+  /** Cuotas por porcentaje (2 decimales). `montoNeto` (sin IGV) es opcional: si viene en todas, manda. */
+  cuotas: Array<{ porcentaje: number; fechaVencimiento: string; montoNeto?: number }>;
 }

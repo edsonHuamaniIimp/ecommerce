@@ -14,8 +14,9 @@ export interface CuotaSolicitada {
 const invalido = (message: string) => new DomainError(message, API_ERROR_CODES.VALIDATION, 400);
 
 /**
- * Modo de las cuotas que envia el cliente. Stands y auspicios se fijan SIEMPRE por monto (todas con `montoNeto`); el
- * resto, por porcentaje (sin `montoNeto`). Cualquier mezcla se rechaza: nunca se adivina como repartir el dinero.
+ * Modo de las cuotas que envia el cliente. Por defecto, por porcentaje (sin `montoNeto`), como en todas las
+ * solicitudes. Stands y auspicios admiten ademas el plan por monto (todas con `montoNeto`) de las solicitudes que ya lo
+ * guardaron. Cualquier mezcla se rechaza: nunca se adivina como repartir el dinero.
  */
 export function modoCuotasSolicitado(tipoSolicitud: string | null | undefined, cuotas: CuotaSolicitada[]): ModoCuotas {
   const conMonto = cuotas.filter((cuota) => cuota.montoNeto !== undefined).length;
@@ -23,9 +24,6 @@ export function modoCuotasSolicitado(tipoSolicitud: string | null | undefined, c
     throw invalido("Indica el monto sin IGV de todas las cuotas.");
   }
   const porMonto = cuotas.length > 0 && conMonto === cuotas.length;
-  if (esSolicitudConAuspicios(tipoSolicitud) && !porMonto) {
-    throw invalido("Las cuotas de stands y auspicios se fijan por monto sin IGV. Actualiza la pagina e ingresa el monto de cada cuota.");
-  }
   if (!esSolicitudConAuspicios(tipoSolicitud) && porMonto) {
     throw invalido("Las cuotas por monto solo aplican a solicitudes de stands y auspicios.");
   }
@@ -33,8 +31,8 @@ export function modoCuotasSolicitado(tipoSolicitud: string | null | undefined, c
 }
 
 /**
- * Plan por monto si la solicitud lo exige (stands y auspicios) o null si sus cuotas van por porcentaje. Valida el modo
- * en ambos casos (ver `modoCuotasSolicitado`).
+ * Plan por monto si el cliente lo envio (solo stands y auspicios) o null si sus cuotas van por porcentaje. Valida el
+ * modo en ambos casos (ver `modoCuotasSolicitado`).
  */
 export function planPorMontoSiCorresponde(
   tipoSolicitud: string | null | undefined,

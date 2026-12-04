@@ -14,6 +14,7 @@ import { DomainError } from "@/lib/server/router";
 import type { RegistrarIntentoFacturaData } from "@/domain/ports/facturacion-intento-repository";
 import { repartirCuotaPorConcepto } from "@/lib/shared/utils/division-factura-cuota";
 import { pesosConceptosAuspicios } from "../extension-reserva-iimp";
+import { planCuotasConFechas } from "@/lib/shared/utils/cuotas";
 
 vi.mock("@/lib/server/router", () => ({
   DomainError: class DomainError extends Error {
@@ -1158,6 +1159,39 @@ describe("SolicitarFacturaApplicationService: stands y auspicios (envio al SIE, 
         [33, "48219.60", "56899.13"],
         [33, "48219.60", "56899.13"],
         [34, "49680.80", "58623.34"],
+      ]);
+      expect(input?.comercial).toMatchObject({ baseImponible: "146120.00", total: "172421.60" });
+    });
+
+    /* Paso 4 por porcentaje (como antes): el monto de cada cuota sale del porcentaje sobre el total con IGV. */
+    const planPorPorcentaje = (porcentajes: number[]) => {
+      const cuotas = planCuotasConFechas(comunes.total, porcentajes, fechas).map((c, i) => ({ ...c, numero: i + 1 }));
+      return { plan: { ...comunes, cuotas }, montosPlan: cuotas.map((c) => c.monto) };
+    };
+
+    it("plan por porcentaje con decimales (33.19 / 33.40 / 33.41): queda registrada en la web, pendiente de SIE", async () => {
+      const { plan, montosPlan } = planPorPorcentaje([33.19, 33.4, 33.41]);
+      const { m, fac, lineas } = armarQa(plan, montosPlan);
+
+      const r = await solicitar(servicio(m), lineas);
+
+      expect(m.reserva.reservar).not.toHaveBeenCalled();
+      expect(r).toMatchObject({ soloRegistrada: true, motivoPendiente: "cuotas_no_proporcionales" });
+      expect(fac.agregarDocumentosCuota).toHaveBeenCalledWith("c1", lineas, "pendiente_sie", "ventas@iimp.org.pe");
+    });
+
+    it("plan por porcentaje entero (33 / 33 / 34): se envia al SIE como antes", async () => {
+      const { plan, montosPlan } = planPorPorcentaje([33, 33, 34]);
+      const { m, lineas } = armarQa(plan, montosPlan);
+
+      const r = await solicitar(servicio(m), lineas);
+
+      expect(r.soloRegistrada).toBeUndefined();
+      const input = vi.mocked(m.reserva.reservar).mock.calls[0]?.[0];
+      expect(input?.cuotas.map((c) => [c.porcentaje, c.baseImponible])).toEqual([
+        [33, "48219.60"],
+        [33, "48219.60"],
+        [34, "49680.80"],
       ]);
       expect(input?.comercial).toMatchObject({ baseImponible: "146120.00", total: "172421.60" });
     });

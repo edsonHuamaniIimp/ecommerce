@@ -146,9 +146,8 @@ export function SolicitudAuspiciosWizard() {
   });
   const total = resumen.importes.total;
 
-  /* Cuotas por monto: el monto sin IGV manda; el porcentaje (2 decimales) es referencial. */
-  const cuotas = filasCuotas.map((fila) => ({ porcentaje: Number(fila.porcentaje), fechaVencimiento: fila.fecha, montoNeto: Number(fila.neto) }));
-  const cuotasValidas = validarFilasCuotas(filasCuotas, resumen.importes.valorVenta) && cuotas.length > 0;
+  const cuotas = filasCuotas.map((fila) => ({ porcentaje: Number(fila.porcentaje), fechaVencimiento: fila.fecha }));
+  const cuotasValidas = validarFilasCuotas(filasCuotas) && cuotas.length > 0;
   const hayItems = standsElegidos.size + auspiciosElegidos.length > 0;
 
   const pasoValido = [
@@ -361,7 +360,6 @@ export function SolicitudAuspiciosWizard() {
                 filasCuotas={filasCuotas}
                 onFilasCuotas={setFilasCuotas}
                 total={total}
-                montoNeto={resumen.importes.valorVenta}
                 moneda={monedaPago}
                 disabled={guardando}
                 ayudaCronograma={AYUDA_CRONOGRAMA}
