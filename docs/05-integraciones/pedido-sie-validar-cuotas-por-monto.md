@@ -1,8 +1,13 @@
 # Pedido al SIE: validar las cuotas por monto en stands y auspicios
 
+> **Estado: implementado por el SIE (03-dic-2026), en QA y producción.** Prueba en QA: `CTRS-e8a17e15f348423ab49601598`
+> (contrato 0000000063). El caso de producción del §1.1 se reenvió y quedó registrado como contrato **0000000080**,
+> cuenta corriente 80, cuota 1 = 49,470.00 + 8,904.60 = 58,374.60. La web ya no deja estas cuotas pendientes de SIE.
+
 **Endpoint:** `POST /stands/reserva`
 **Alcance:** solo solicitudes con `Origen.TipoSolicitud = "RESERVA_EMPRESA_AUSPICIO"` (stands y auspicios).
-**Ambiente donde se detectó:** QA, 03-dic-2026.
+**Ambiente donde se detectó:** QA, 03-dic-2026. **Ya ocurre en producción** (03-dic-2026, caso del §1.1): hay una
+factura de cuota pendiente que Facturación tiene que registrar a mano.
 
 ## 1. Problema
 
@@ -26,6 +31,22 @@ El IGV no cambia la proporción. Ningún porcentaje entero da esos montos, y con
 (33.19 % de 146,120.00 = 48,497.23). Hoy, entonces,
 **ninguna solicitud con cuotas pactadas por monto puede registrarse en el SIE**: queda pendiente en la web y Facturación
 tiene que registrarla a mano.
+
+### 1.1 Caso en producción
+
+Solicitud `CTRS-0277ee5658f94b1fb13ecbd08` · ZOOMLION HEAVY INDUSTRY PERU S.A.C (RUC 20609878836) · PERUMIN 2027
+(`TipEvCod` 2, `EvenCod` 19) · stands E-102, E-103, E-104 y M-05 · USD · factura. El cliente pactó la primera cuota
+en **58,374.60 con IGV**:
+
+| Cuota | Vence | Base imponible | IGV 18 % | Monto | % real del neto | `Porcentaje` entero que enviaríamos | Base que exige el SIE |
+|---|---|---|---|---|---|---|---|
+| 1 | 2026-12-08 | 49,470.00 | 8,904.60 | 58,374.60 | 33.86 % | 34 | 49,680.80 |
+| 2 | 2027-03-09 | 48,325.00 | 8,698.50 | 57,023.50 | 33.07 % | 33 | 48,219.60 |
+| 3 | 2027-04-05 | 48,325.00 | 8,698.50 | 57,023.50 | 33.07 % | 33 | 48,219.60 |
+| **Total** | | **146,120.00** | **26,301.60** | **172,421.60** | 100 % | 100 | |
+
+Ya se pidió la factura de la cuota 1: la web no la envió porque el SIE la rechazaría (`Cuotas[1].BaseImponible
+(49470.00) no corresponde a su Porcentaje (34 % de 146120.00 = 49680.80)`). Queda pendiente de SIE.
 
 ## 2. Lo que pedimos
 

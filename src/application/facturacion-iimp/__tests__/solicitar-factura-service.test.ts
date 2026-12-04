@@ -1062,9 +1062,9 @@ describe("SolicitarFacturaApplicationService: stands y auspicios (envio al SIE, 
 
   /*
    * Caso QA (03-dic-2026): 172,421.60 US$ en 3 cuotas fijadas por monto (48,500 / 48,810 / 48,810 sin IGV sobre 146,120).
-   * El SIE exige Porcentaje ENTERO ("Cuotas[1].Porcentaje debe ser un entero mayor que 0") y que la base de cada cuota sea
-   * ese % del neto ("Cuotas[1].BaseImponible (48500.00) no corresponde a su Porcentaje (33 % de 146120.00 = 48219.60)").
-   * Esas cuotas no se envian: la solicitud queda registrada en la web, pendiente de SIE, con los montos pactados intactos.
+   * El SIE exige Porcentaje ENTERO ("Cuotas[1].Porcentaje debe ser un entero mayor que 0"). Desde el 03-12-2026 valida
+   * `RESERVA_EMPRESA_AUSPICIO` por monto (Base + Igv = Monto y sumas del contrato): el Porcentaje entero es referencial y
+   * las cuotas se envian con sus importes exactos, aunque no sean un % entero del neto.
    */
   describe("plan por monto con el envio al SIE encendido (caso QA 172,421.60)", () => {
     const comunes = {
@@ -1125,19 +1125,23 @@ describe("SolicitarFacturaApplicationService: stands y auspicios (envio al SIE, 
     }
 
     for (const [nombre, planQa] of Object.entries(planes)) {
-      it(`${nombre}: no se envia al SIE (lo rechazaria); queda registrada en la web, pendiente de SIE`, async () => {
+      it(`${nombre}: se envia al SIE con Porcentaje entero referencial (33/33/34) y los importes exactos`, async () => {
         const { m, fac, lineas } = armarQa(planQa, montos);
 
         const r = await solicitar(servicio(m), lineas, ["sandy@iimp.org.pe"]);
 
-        expect(m.reserva.reservar).not.toHaveBeenCalled();
-        expect(r).toMatchObject({ soloRegistrada: true, motivoPendiente: "cuotas_no_proporcionales", payloadEnviado: null, lote: 1, saldoCuota: 0 });
-        /* La factura de la cuota queda con sus lineas por concepto y el monto pactado intacto (57,230.00). */
-        expect(fac.agregarDocumentosCuota).toHaveBeenCalledWith("c1", lineas, "pendiente_sie", "ventas@iimp.org.pe");
+        expect(r.soloRegistrada).toBeUndefined();
+        const input = vi.mocked(m.reserva.reservar).mock.calls[0]?.[0];
+        expect(input?.cuotas.map((c) => [c.porcentaje, c.baseImponible, c.igv, c.monto])).toEqual([
+          [33, "48500.00", "8730.00", "57230.00"],
+          [33, "48810.00", "8785.80", "57595.80"],
+          [34, "48810.00", "8785.80", "57595.80"],
+        ]);
+        expect(input?.comercial).toMatchObject({ baseImponible: "146120.00", igv: "26301.60", total: "172421.60" });
+        expect(input?.correosCopia).toEqual(["sandy@iimp.org.pe"]);
+        /* La factura de la cuota queda enviada con sus lineas por concepto y el monto pactado intacto (57,230.00). */
+        expect(fac.agregarDocumentosCuota).toHaveBeenCalledWith("c1", lineas, "enviado", "ventas@iimp.org.pe");
         expect(lineas.reduce((s, l) => s + Math.round(l.monto * 100), 0)).toBe(5723000);
-        expect(m.solicitudes.actualizarRequisitosFacturacion).toHaveBeenCalledWith("s1", expect.objectContaining({
-          historial: [expect.objectContaining({ correosCopia: ["sandy@iimp.org.pe"] })],
-        }));
       });
     }
 
@@ -1169,15 +1173,17 @@ describe("SolicitarFacturaApplicationService: stands y auspicios (envio al SIE, 
       return { plan: { ...comunes, cuotas }, montosPlan: cuotas.map((c) => c.monto) };
     };
 
-    it("plan por porcentaje con decimales (33.19 / 33.40 / 33.41): queda registrada en la web, pendiente de SIE", async () => {
+    it("plan por porcentaje con decimales (33.19 / 33.40 / 33.41): se envia al SIE con Porcentaje entero 33/33/34", async () => {
       const { plan, montosPlan } = planPorPorcentaje([33.19, 33.4, 33.41]);
       const { m, fac, lineas } = armarQa(plan, montosPlan);
 
       const r = await solicitar(servicio(m), lineas);
 
-      expect(m.reserva.reservar).not.toHaveBeenCalled();
-      expect(r).toMatchObject({ soloRegistrada: true, motivoPendiente: "cuotas_no_proporcionales" });
-      expect(fac.agregarDocumentosCuota).toHaveBeenCalledWith("c1", lineas, "pendiente_sie", "ventas@iimp.org.pe");
+      expect(r.soloRegistrada).toBeUndefined();
+      const input = vi.mocked(m.reserva.reservar).mock.calls[0]?.[0];
+      expect(input?.cuotas.map((c) => c.porcentaje)).toEqual([33, 33, 34]);
+      expect(input?.cuotas.map((c) => c.monto)).toEqual(montosPlan.map((monto) => monto.toFixed(2)));
+      expect(fac.agregarDocumentosCuota).toHaveBeenCalledWith("c1", lineas, "enviado", "ventas@iimp.org.pe");
     });
 
     it("plan por porcentaje entero (33 / 33 / 34): se envia al SIE como antes", async () => {

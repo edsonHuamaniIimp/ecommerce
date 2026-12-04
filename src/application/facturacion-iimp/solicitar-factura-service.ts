@@ -34,7 +34,7 @@ import type { IFacturacionIntentoRepository } from "@/domain/ports/facturacion-i
 import type { IReservaIimpClient, ReservaIimpArchivoInput, ReservaIimpCuotaInput, ReservaIimpDocumento, ReservaIimpInput } from "@/domain/ports/reserva-iimp-client";
 import { validarArchivoIImp, normalizarLinkArchivoIImp } from "./validar-archivo-iimp";
 import { numeroSolicitudIImp } from "./numero-solicitud";
-import { cuotasRechazadasPorSie, extensionAuspicios, extensionReserva, pesosConceptosAuspicios } from "./extension-reserva-iimp";
+import { extensionAuspicios, extensionReserva, pesosConceptosAuspicios } from "./extension-reserva-iimp";
 import { normalizarDocumentoEmpresa, resolverTipoDocumentoEmpresa, validarDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 import { normalizarDocumentoPersona, normalizarTipoDocumentoPersona, validarDocumentoPersona } from "@/lib/shared/utils/documento-persona";
 import { codigoUbigeoDePais } from "@/lib/shared/utils/pais";
@@ -389,17 +389,12 @@ export class SolicitarFacturaApplicationService {
         );
       }
       /*
-       * La solicitud queda registrada en la web (pendiente de envio) con el envio al SIE apagado o, si el contrato aun no
-       * esta en el SIE, con cuotas por monto que no son un % entero del neto: el SIE las rechazaria. Facturacion la
-       * gestiona en el SIE; nunca se cambian los montos pactados para que el SIE los acepte.
+       * Con el envio al SIE apagado la solicitud queda registrada en la web (pendiente de envio). Encendido, se envia
+       * aunque las cuotas no sean un % entero del neto: desde el 03-12-2026 el SIE valida `RESERVA_EMPRESA_AUSPICIO` por
+       * monto (Base + Igv = Monto y sumas del contrato) y `Porcentaje` entero es solo referencial.
        */
-      const motivoPendiente: MotivoPendienteSie | null = process.env[SIE_AUSPICIOS_HABILITADO] !== "true"
-        ? MOTIVOS_PENDIENTE_SIE.ENVIO_DESHABILITADO
-        : !datos.iimpContrato && cuotasRechazadasPorSie(datos.planCuotas, this.cuotasDeReserva(datos)).length > 0
-          ? MOTIVOS_PENDIENTE_SIE.CUOTAS_NO_PROPORCIONALES
-          : null;
-      if (motivoPendiente) {
-        return this.registrarSoloEnWeb(cuotaId, cuotaOrigen.numero, fact.solicitudId, datos, documentosNuevos, archivos, requisitos, origen, correosCopia, motivoPendiente);
+      if (process.env[SIE_AUSPICIOS_HABILITADO] !== "true") {
+        return this.registrarSoloEnWeb(cuotaId, cuotaOrigen.numero, fact.solicitudId, datos, documentosNuevos, archivos, requisitos, origen, correosCopia, MOTIVOS_PENDIENTE_SIE.ENVIO_DESHABILITADO);
       }
     } else if (datos.iimpContrato) {
       throw new DomainError(`La reserva ya fue registrada en el IIMP (contrato ${datos.iimpContrato})`, API_ERROR_CODES.CONFLICT, 409);

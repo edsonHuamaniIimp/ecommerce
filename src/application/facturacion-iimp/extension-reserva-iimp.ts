@@ -299,24 +299,6 @@ function repartirCentavos(totalC: number, pesos: number[]): number[] {
 }
 
 /**
- * Cuotas que el SIE rechazaria: solo acepta cuotas cuya base corresponda a su `Porcentaje` ENTERO sobre la base del
- * contrato (tolerancia 0.05); si no, responde "Cuotas[n].BaseImponible (...) no corresponde a su Porcentaje (...)".
- * Pasa con los planes por porcentaje entero y NO con montos libres (p. ej. 48,500 de 146,120 no es un % entero).
- * Devuelve los numeros de cuota rechazados (vacio = el SIE las acepta). Plan incompleto = vacio: el armado del envio
- * da su propio error.
- */
-export function cuotasRechazadasPorSie(plan: PlanCuotasSolicitud | null, cuotasSie: Array<{ porcentaje: number }>): number[] {
-  if (!plan || plan.cuotas.length === 0 || plan.cuotas.length !== cuotasSie.length) return [];
-  if (typeof plan.total !== "number" || typeof plan.igv !== "number") return [];
-  const baseC = typeof plan.netoDescontado === "number" ? aCentavos(plan.netoDescontado) : aCentavos(plan.total) - aCentavos(plan.igv);
-  const importes = importesPorCuota(plan.cuotas.map((c) => c.monto), baseC / 100);
-  return cuotasSie.flatMap((c, i) => {
-    const baseCuotaC = aCentavos(Number(importes[i]?.baseImponible ?? 0));
-    return Math.abs(baseCuotaC - (baseC * c.porcentaje) / 100) > TOLERANCIA_CUOTA_C ? [i + 1] : [];
-  });
-}
-
-/**
  * Base neta del contrato y la parte que corresponde a los auspicios. El descuento global alcanza a los auspicios; el
  * descuento por stand no (entran a precio pactado). Lo que no es auspicio es exhibicion (stands).
  */
