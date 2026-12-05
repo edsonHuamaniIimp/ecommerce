@@ -29,6 +29,7 @@
   DD_VIGENCIA_MESES,
   DD_VINCULO_LABELS,
   DD_VINCULOS,
+  PAIS_DEFAULT,
   SOLICITUDES_DD_APTITUD,
   type DdDocumentoTipo,
   type DdEstado,
@@ -45,6 +46,8 @@ import {
   normalizarTipoDocumentoVinculo,
 } from "./debida-diligencia-v2";
 import { dateUtils } from "./date";
+import { errorPaisEmpresa, paisFijadoPorDocumento } from "./documento-empresa";
+import { paisDeTexto } from "./pais";
 
 /** Resultado de vigencia calculado (no es un estado persistido). */
 export const DD_VIGENCIAS = {
@@ -123,6 +126,8 @@ export const ddUtils = {
 
   /** Validacion del paso 2: datos de la empresa. */
   validarEmpresa(datos: {
+    /** RUC/documento de la empresa: con RUC peruano el pais de constitucion es Peru. */
+    documentoEmpresa: string;
     tipoRelacionComercial: string[];
     tipoRelacionComercialOtro?: string;
     actividadEconomica: string;
@@ -145,12 +150,38 @@ export const ddUtils = {
     if (datos.actividadEconomica === DD_ACTIVIDAD_OTRO && !datos.actividadEconomicaOtro.trim()) {
       return DD_MENSAJES.ACTIVIDAD_OTRO;
     }
-    if (!datos.paisConstitucion.trim()) return "Ingrese el país de constitución.";
+    const errorPais = errorPaisEmpresa(datos.documentoEmpresa, datos.paisConstitucion);
+    if (errorPais) return errorPais;
     if (!datos.sitioWeb.trim()) return "Ingrese el sitio web de la empresa.";
     if (!REGEX_EMAIL.test(datos.emailRepresentante.trim())) {
       return "Ingrese un correo válido para el representante legal.";
     }
     return null;
+  },
+
+  /**
+   * Pais de constitucion (ISO) con el que abre el formulario de DD:
+   * - RUC peruano: Peru, fijo.
+   * - Sin RUC peruano: el del expediente; nunca Peru (antes el campo venia con Peru por
+   *   defecto y algunas extranjeras lo dejaron asi). No se toma el pais de origen de la ficha
+   *   de la empresa: es otro dato.
+   */
+  paisConstitucionInicial(datos: {
+    documentoEmpresa: string | null | undefined;
+    paisConstitucion: string | null | undefined;
+  }): string {
+    const fijo = paisFijadoPorDocumento(datos.documentoEmpresa);
+    if (fijo) return fijo;
+    const iso = paisDeTexto(datos.paisConstitucion);
+    return iso && iso !== PAIS_DEFAULT ? iso : "";
+  },
+
+  /**
+   * Pais de constitucion que se guarda: Peru con RUC peruano; si no, el codigo ISO
+   * reconocido o el texto tal cual (la validacion de envio exige un pais valido).
+   */
+  paisConstitucionGuardado(documentoEmpresa: string | null | undefined, valor: string | null | undefined): string | null {
+    return paisFijadoPorDocumento(documentoEmpresa) ?? paisDeTexto(valor) ?? (valor?.trim() || null);
   },
 
   /** Compara documentos ignorando espacios, guiones y mayusculas. */
@@ -506,6 +537,8 @@ export const ddUtils = {
 
   /** Errores que impiden enviar el expediente a revision. */
   erroresDeEnvio(expediente: {
+    /** Empresa del expediente: con RUC peruano el pais de constitucion es Peru. */
+    empresa?: { ruc: string } | null;
     aceptaDatos: boolean;
     aceptaVerificacion: boolean;
     declaraVerdad: boolean;
@@ -546,7 +579,12 @@ export const ddUtils = {
     if (expediente.actividadEconomica === DD_ACTIVIDAD_OTRO && !expediente.actividadEconomicaOtro?.trim()) {
       errores.push(DD_MENSAJES.ACTIVIDAD_OTRO);
     }
-    if (!expediente.paisConstitucion?.trim()) errores.push("Ingrese el país de constitución de la empresa.");
+    if (expediente.empresa) {
+      const errorPais = errorPaisEmpresa(expediente.empresa.ruc, expediente.paisConstitucion);
+      if (errorPais) errores.push(errorPais);
+    } else if (!expediente.paisConstitucion?.trim()) {
+      errores.push("Ingrese el país de constitución de la empresa.");
+    }
     if (!expediente.sitioWeb?.trim()) errores.push("Ingrese el sitio web de la empresa.");
     if (!expediente.emailRepresentante?.trim() || !REGEX_EMAIL.test(expediente.emailRepresentante)) {
       errores.push("Ingrese un correo válido para el representante legal.");

@@ -52,6 +52,8 @@ export interface DdMatrizExpedienteContexto {
   estado: string;
   empresaRazonSocial: string;
   empresaRuc: string;
+  /** Tipo de documento de la empresa (Empresa.tipoDocumento: 6 = RUC, 0 = no domiciliado). */
+  empresaTipoDocumento: string | null;
   empresaDireccionFiscal: string | null;
   /** Pais ISO de la empresa (Empresa.pais). */
   empresaPais: string;
@@ -136,6 +138,7 @@ export interface DdMatrizFilaEntity {
     | "estado"
     | "empresaRazonSocial"
     | "empresaRuc"
+    | "empresaTipoDocumento"
     | "motivo"
     | "eventoProyecto"
     | "fechaIngreso"

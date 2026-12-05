@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { TIPOS_DOCUMENTO_EMPRESA } from "@/lib/shared/constants";
+import { EMPRESA_PAIS_MENSAJES, TIPOS_DOCUMENTO_EMPRESA } from "@/lib/shared/constants";
 import {
+  errorPaisEmpresa,
+  esRucPeruano,
   etiquetaTipoDocumentoEmpresa,
+  nombreTipoDocumentoEmpresa,
   normalizarDocumentoEmpresa,
+  paisFijadoPorDocumento,
   resolverTipoDocumentoEmpresa,
   validarDocumentoEmpresa,
 } from "../documento-empresa";
@@ -57,5 +61,54 @@ describe("etiquetaTipoDocumentoEmpresa", () => {
     expect(etiquetaTipoDocumentoEmpresa(TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO)).toBe("RUT/ID");
     expect(etiquetaTipoDocumentoEmpresa(TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO, "12345678")).toBe("DNI");
     expect(etiquetaTipoDocumentoEmpresa(undefined, "20601234567")).toBe("RUC");
+  });
+});
+
+describe("nombreTipoDocumentoEmpresa", () => {
+  it("usa el tipo guardado y, si falta, lo deduce del numero", () => {
+    expect(nombreTipoDocumentoEmpresa(TIPOS_DOCUMENTO_EMPRESA.RUC, "20330822661")).toBe("RUC");
+    expect(nombreTipoDocumentoEmpresa(TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO, "2099998002032432")).toBe("No domiciliado");
+    /* Extranjera de 11 digitos registrada como no domiciliada: manda el tipo guardado. */
+    expect(nombreTipoDocumentoEmpresa(TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO, "33585510489")).toBe("No domiciliado");
+    expect(nombreTipoDocumentoEmpresa(null, "20330822661")).toBe("RUC");
+    expect(nombreTipoDocumentoEmpresa(null, "G50807345")).toBe("No domiciliado");
+  });
+});
+
+describe("esRucPeruano (pais de la empresa segun su documento)", () => {
+  it("reconoce RUC peruanos por prefijo de contribuyente y 11 digitos", () => {
+    expect(esRucPeruano("20330822661")).toBe(true); // HENKEL PERUANA S.A.
+    expect(esRucPeruano("20545481333")).toBe(true); // registrada como no domiciliada, pero es RUC peruano
+    expect(esRucPeruano("10401234565")).toBe(true); // persona natural con negocio
+    expect(esRucPeruano(" 20.330.822-661 ")).toBe(true);
+  });
+
+  it("rechaza documentos extranjeros aunque tengan 11 digitos", () => {
+    expect(esRucPeruano("33585510489")).toBe(false); // CUIT argentino
+    expect(esRucPeruano("00745780155")).toBe(false); // partida IVA italiana
+    expect(esRucPeruano("04080107172")).toBe(false); // registro sudafricano
+    expect(esRucPeruano("2033082266")).toBe(false);
+    expect(esRucPeruano("FR48305461063")).toBe(false);
+    expect(esRucPeruano(null)).toBe(false);
+  });
+
+  it("solo el RUC peruano fija el pais en Peru", () => {
+    expect(paisFijadoPorDocumento("20330822661")).toBe("PE");
+    expect(paisFijadoPorDocumento("33585510489")).toBeNull();
+  });
+});
+
+describe("errorPaisEmpresa", () => {
+  it("con RUC peruano no hay error: el pais se fija a Peru aunque venga otro", () => {
+    expect(errorPaisEmpresa("20330822661", "DE")).toBeNull();
+    expect(errorPaisEmpresa("20330822661", "")).toBeNull();
+  });
+
+  it("sin RUC peruano el pais es obligatorio y no puede ser Peru", () => {
+    expect(errorPaisEmpresa("63114951000", "")).toBe(EMPRESA_PAIS_MENSAJES.OBLIGATORIO);
+    expect(errorPaisEmpresa("63114951000", "PE")).toBe(EMPRESA_PAIS_MENSAJES.NO_DOMICILIADA_PERU);
+    expect(errorPaisEmpresa("63114951000", "Perú")).toBe(EMPRESA_PAIS_MENSAJES.NO_DOMICILIADA_PERU);
+    expect(errorPaisEmpresa("63114951000", "US")).toBeNull();
+    expect(errorPaisEmpresa("FR48305461063", "Francia")).toBeNull();
   });
 });

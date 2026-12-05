@@ -17,6 +17,7 @@ import { DdMatrizResultadoFinalBadge } from "./dd-matriz-badges";
 import { BADGE_STYLES, DD_RUTAS } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { etiquetaCantidadVinculos } from "@/lib/shared/utils/dd-matriz-evaluacion";
+import { etiquetaTipoDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 import type { DdMatrizAreaResumen, DdMatrizExpedienteResumen } from "@/lib/shared/utils/dd-matriz-expediente-resumen";
 
 const ESTILO_AREA: Record<DdMatrizAreaResumen["estado"], string> = {
@@ -75,7 +76,7 @@ export function DdMatrizExpedientesTabla({ expedientes }: Props) {
                 <p className="truncate text-xs font-semibold text-foreground" title={expediente.empresaRazonSocial}>
                   {expediente.empresaRazonSocial}
                 </p>
-                <p className="font-mono text-[10px] text-muted-foreground">RUC {expediente.empresaRuc}</p>
+                <p className="font-mono text-[10px] text-muted-foreground">{etiquetaTipoDocumentoEmpresa(expediente.empresaTipoDocumento, expediente.empresaRuc)} {expediente.empresaRuc}</p>
               </TableCell>
               <TableCell>
                 <p className="font-mono text-[11px] font-medium text-foreground">{expediente.codigo}</p>

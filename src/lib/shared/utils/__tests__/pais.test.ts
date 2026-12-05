@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codigoUbigeoDePais, esPaisPeru, nombrePais, ordenarPaisesPorConteo, paisDeTexto } from "../pais";
+import { codigoUbigeoDePais, esPaisPeru, nombrePais, nombrePaisDeTexto, ordenarPaisesPorConteo, paisDeTexto } from "../pais";
 
 describe("paisDeTexto (mapper de pais: ISO, nombre y gentilicio)", () => {
   it("acepta codigo ISO alpha-2 y alpha-3 en cualquier caja", () => {
@@ -139,5 +139,15 @@ describe("codigoUbigeoDePais (codigo numerico del catalogo del SIE)", () => {
     expect(codigoUbigeoDePais("ZZ", catalogo)).toBeNull();
     expect(codigoUbigeoDePais("", catalogo)).toBeNull();
     expect(codigoUbigeoDePais(null, catalogo)).toBeNull();
+  });
+});
+
+describe("nombrePaisDeTexto", () => {
+  it("muestra el nombre del pais guardado como codigo o como texto libre", () => {
+    expect(nombrePaisDeTexto("PE")).toBe("Perú");
+    expect(nombrePaisDeTexto("Perú")).toBe("Perú");
+    expect(nombrePaisDeTexto("ESTADOS UNIDOS")).toBe("Estados Unidos");
+    expect(nombrePaisDeTexto("Lima Metropolitana")).toBe("Lima Metropolitana");
+    expect(nombrePaisDeTexto(null)).toBe("");
   });
 });

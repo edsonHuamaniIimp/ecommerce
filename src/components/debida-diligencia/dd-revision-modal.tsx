@@ -73,7 +73,7 @@ import {
   resultadoFinalPermitidoSinRevision,
   resultadoFinalRequiereComentarioInterno,
 } from "@/lib/shared/utils/dd-matriz-evaluacion";
-import { paisDeTexto } from "@/lib/shared/utils/pais";
+import { nombrePaisDeTexto, paisDeTexto } from "@/lib/shared/utils/pais";
 import type {
   DdBandejaRowDTO,
   DdExpedienteDTO,
@@ -805,7 +805,7 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                         {detalle.paisConstitucion ? (
                           <span className="inline-flex items-center gap-1.5">
                             <DdPaisBandera pais={paisDeTexto(detalle.paisConstitucion)} />
-                            <span>{detalle.paisConstitucion}</span>
+                            <span>{nombrePaisDeTexto(detalle.paisConstitucion)}</span>
                           </span>
                         ) : "—"}
                       </DatoResumen>

@@ -42,6 +42,7 @@ import {
 } from "@/lib/shared/constants";
 import { normalizarTexto } from "@/lib/shared/utils/normalizar-texto";
 import { esPaisNacional, paisDeTexto } from "@/lib/shared/utils/pais";
+import { paisFijadoPorDocumento } from "@/lib/shared/utils/documento-empresa";
 
 /** Normaliza un texto para comparar (ver `normalizarTexto`). */
 export const normalizarTextoMatriz = normalizarTexto;
@@ -216,6 +217,31 @@ export function derivarAmbito(datos: DatosAmbito): DdMatrizAmbito {
   if (DOCUMENTOS_EXTRANJEROS.has(documento)) return DD_MATRIZ_AMBITOS.EXTRANJERO;
   if (DOCUMENTOS_NACIONALES.has(documento)) return DD_MATRIZ_AMBITOS.NACIONAL;
   return DD_MATRIZ_AMBITOS.NACIONAL;
+}
+
+/**
+ * Pais y ambito de la fila "Empresa" de la matriz (decide que listas restrictivas aplican):
+ * 1. RUC peruano: Peru y nacional, aunque la ficha o la DD digan otro pais (caso Henkel
+ *    Peruana, que registro Alemania como "pais de origen").
+ * 2. Sin RUC peruano la empresa es extranjera: el pais de constitucion declarado en la DD y,
+ *    si falta o dice Peru (antes venia por defecto), el de la ficha. Extranjera aunque no se
+ *    conozca el pais.
+ */
+export function paisAmbitoEmpresa(datos: {
+  documento: string | null | undefined;
+  paisConstitucion: string | null | undefined;
+  paisEmpresa: string | null | undefined;
+}): { pais: string | null; ambito: DdMatrizAmbito } {
+  const fijo = paisFijadoPorDocumento(datos.documento);
+  if (fijo) return { pais: fijo, ambito: DD_MATRIZ_AMBITOS.NACIONAL };
+  const extranjero = (valor: string | null | undefined) => {
+    const iso = paisDeTexto(valor);
+    return iso && !esPaisNacional(iso) ? iso : null;
+  };
+  return {
+    pais: extranjero(datos.paisConstitucion) ?? extranjero(datos.paisEmpresa),
+    ambito: DD_MATRIZ_AMBITOS.EXTRANJERO,
+  };
 }
 
 /** Etiqueta de cantidad de vinculos con plural correcto. */

@@ -14,7 +14,6 @@ import {
 import {
   Building2,
   CheckCircle2,
-  Globe2,
   Handshake,
   Info,
   Mail,
@@ -26,8 +25,15 @@ import {
   DD_ACTIVIDAD_OTRO,
   DD_VINCULO_LABELS,
   DD_VINCULOS,
+  EMPRESA_PAIS_MENSAJES,
   type DdVinculo,
 } from "@/lib/shared/constants";
+import {
+  errorPaisEmpresa,
+  etiquetaTipoDocumentoEmpresa,
+  paisFijadoPorDocumento,
+} from "@/lib/shared/utils/documento-empresa";
+import { PaisSelect } from "@/components/shared/pais-select";
 import type { DdEmpresaDTO } from "@/types/dto/debida-diligencia";
 import type { FormState } from "./dd-wizard";
 
@@ -61,6 +67,9 @@ const DESCRIPCIONES: Partial<Record<DdVinculo, string>> = {
 };
 
 export function DdWizardPaso2({ empresa, form, setCampo }: Props) {
+  /* Con RUC peruano la empresa es peruana: el pais de constitucion es Peru y no se elige. */
+  const paisFijo = paisFijadoPorDocumento(empresa?.ruc);
+  const errorPais = !paisFijo && form.paisConstitucion ? errorPaisEmpresa(empresa?.ruc, form.paisConstitucion) : null;
   const alternarVinculo = (vinculo: DdVinculo) => {
     const marcado = form.tipoRelacionComercial.includes(vinculo);
     setCampo(
@@ -81,13 +90,17 @@ export function DdWizardPaso2({ empresa, form, setCampo }: Props) {
               <span>Datos de la empresa</span>
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Información registrada en el portal y validada contra SUNAT.
+              {paisFijo
+                ? "Información registrada en el portal y validada contra SUNAT."
+                : "Información registrada en el portal."}
             </p>
           </div>
-          <Badge className={`pointer-events-none gap-1 text-[10px] ${BADGE_STYLES.SUCCESS}`}>
-            <CheckCircle2 className="h-3 w-3" />
-            <span>Validado SUNAT</span>
-          </Badge>
+          {paisFijo ? (
+            <Badge className={`pointer-events-none gap-1 text-[10px] ${BADGE_STYLES.SUCCESS}`}>
+              <CheckCircle2 className="h-3 w-3" />
+              <span>Validado SUNAT</span>
+            </Badge>
+          ) : null}
         </div>
 
         <div className="grid gap-4 rounded-xl border border-border bg-secondary/20 p-4 md:grid-cols-2">
@@ -96,20 +109,23 @@ export function DdWizardPaso2({ empresa, form, setCampo }: Props) {
             <Input value={empresa?.razonSocial ?? ""} readOnly className="mt-1 h-9 bg-secondary text-sm" />
           </div>
           <div>
-            <Label className="text-xs"><span>RUC</span></Label>
+            <Label className="text-xs"><span>{etiquetaTipoDocumentoEmpresa(empresa?.tipoDocumento, empresa?.ruc)}</span></Label>
             <Input value={empresa?.ruc ?? ""} readOnly className="mt-1 h-9 bg-secondary font-mono text-sm" />
           </div>
           <div>
-            <Label className="text-xs"><span>País de constitución *</span></Label>
-            <div className="relative mt-1">
-              <Globe2 className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={form.paisConstitucion}
-                onChange={(event) => setCampo("paisConstitucion", event.target.value)}
-                className="h-9 pl-9 text-sm"
-                placeholder="Perú"
+            <Label htmlFor="dd-pais-constitucion" className="text-xs"><span>País de constitución *</span></Label>
+            <div className="mt-1">
+              <PaisSelect
+                id="dd-pais-constitucion"
+                value={paisFijo ?? form.paisConstitucion}
+                onChange={(codigo) => setCampo("paisConstitucion", codigo)}
+                disabled={Boolean(paisFijo)}
+                error={errorPais ?? undefined}
               />
             </div>
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              {paisFijo ? EMPRESA_PAIS_MENSAJES.RUC_PERUANO : "País donde se constituyó la empresa (no el de su grupo o casa matriz)."}
+            </p>
           </div>
           <div>
             <Label className="text-xs"><span>Actividad económica principal *</span></Label>

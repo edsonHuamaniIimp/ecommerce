@@ -172,3 +172,13 @@ export function esPaisNacional(codigo: string | null | undefined): boolean {
 export function esPaisPeru(valor: string | null | undefined): boolean {
   return esPaisNacional(paisDeTexto(valor));
 }
+
+/**
+ * Nombre en espanol de un pais guardado como codigo ISO o como texto libre (los
+ * expedientes antiguos guardan "Perú", "ESTADOS UNIDOS"...). Si no se reconoce, devuelve
+ * el texto tal cual.
+ */
+export function nombrePaisDeTexto(valor: string | null | undefined): string {
+  const iso = paisDeTexto(valor);
+  return iso ? nombrePais(iso) : (valor ?? "").trim();
+}

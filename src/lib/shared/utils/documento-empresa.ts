@@ -1,4 +1,14 @@
-import { REGEX_RUC, REGEX_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_EMPRESA, type TipoDocumentoEmpresa } from "@/lib/shared/constants";
+import {
+  EMPRESA_PAIS_MENSAJES,
+  PAIS_DEFAULT,
+  REGEX_RUC,
+  REGEX_DOCUMENTO_EMPRESA,
+  RUC_PERUANO_PREFIJOS,
+  TIPOS_DOCUMENTO_EMPRESA,
+  TIPOS_DOCUMENTO_EMPRESA_LABELS,
+  type TipoDocumentoEmpresa,
+} from "@/lib/shared/constants";
+import { paisDeTexto } from "./pais";
 
 /**
  * Normaliza el documento de una empresa (RUC o RUT/no domiciliado): sin espacios,
@@ -57,4 +67,45 @@ export function etiquetaTipoDocumentoEmpresa(
   if (!tipo && /^\d{11}$/.test(normalizado)) return "RUC";
   if (/^\d{8}$/.test(normalizado)) return "DNI";
   return "RUT/ID";
+}
+
+/**
+ * Nombre del tipo de documento de la empresa tal como se elige en el portal ("RUC" o
+ * "No domiciliado"), segun el tipo guardado o, si falta, el numero.
+ */
+export function nombreTipoDocumentoEmpresa(
+  tipo: string | null | undefined,
+  documento: string | null | undefined,
+): string {
+  const resuelto = resolverTipoDocumentoEmpresa(tipo, documento ?? "");
+  return resuelto ? TIPOS_DOCUMENTO_EMPRESA_LABELS[resuelto] ?? resuelto : etiquetaTipoDocumentoEmpresa(tipo, documento);
+}
+
+/**
+ * true cuando el documento es un RUC peruano: 11 digitos con prefijo de contribuyente
+ * (RUC_PERUANO_PREFIJOS). No depende del tipo de documento guardado: hay empresas peruanas
+ * registradas como no domiciliadas y documentos extranjeros de 11 digitos registrados como RUC.
+ */
+export function esRucPeruano(documento: string | null | undefined): boolean {
+  const ruc = normalizarDocumentoEmpresa(documento);
+  return REGEX_RUC.test(ruc) && (RUC_PERUANO_PREFIJOS as readonly string[]).includes(ruc.slice(0, 2));
+}
+
+/** Pais que impone el documento: Peru con RUC peruano; null cuando el pais se elige. */
+export function paisFijadoPorDocumento(documento: string | null | undefined): string | null {
+  return esRucPeruano(documento) ? PAIS_DEFAULT : null;
+}
+
+/**
+ * Valida el pais de constitucion de la empresa contra su documento.
+ * - Con RUC peruano el pais es Peru: no hay error (se fija a Peru al guardar).
+ * - Sin RUC peruano es obligatorio y no puede ser Peru.
+ * Acepta codigo ISO o nombre del pais.
+ */
+export function errorPaisEmpresa(documento: string | null | undefined, pais: string | null | undefined): string | null {
+  if (esRucPeruano(documento)) return null;
+  const iso = paisDeTexto(pais);
+  if (!iso) return EMPRESA_PAIS_MENSAJES.OBLIGATORIO;
+  if (iso === PAIS_DEFAULT) return EMPRESA_PAIS_MENSAJES.NO_DOMICILIADA_PERU;
+  return null;
 }

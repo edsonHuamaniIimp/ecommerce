@@ -35,6 +35,7 @@ function fila(cambios: Partial<DdMatrizEvaluacionFilaDTO>): DdMatrizEvaluacionFi
     expedienteEstado: "en_revision",
     empresaRazonSocial: "Empresa Uno S.A.C.",
     empresaRuc: "20100000001",
+    empresaTipoDocumento: "6",
     motivo: null,
     eventoProyecto: "PERUMIN 38",
     fechaIngreso: "2026-01-01T00:00:00.000Z",

@@ -20,6 +20,7 @@ export interface DdMatrizExpedienteResumen {
   eventoLabel: string;
   empresaRazonSocial: string;
   empresaRuc: string;
+  empresaTipoDocumento: string | null;
   motivo: string | null;
   fechaIngreso: string;
   expedienteEstado: string;
@@ -71,6 +72,7 @@ export function resumenesPorExpediente(filas: DdMatrizEvaluacionFilaDTO[]): DdMa
       eventoLabel: empresa.eventoLabel,
       empresaRazonSocial: empresa.empresaRazonSocial,
       empresaRuc: empresa.empresaRuc,
+      empresaTipoDocumento: empresa.empresaTipoDocumento,
       motivo: empresa.motivo,
       fechaIngreso: empresa.fechaIngreso,
       expedienteEstado: empresa.expedienteEstado,

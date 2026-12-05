@@ -116,6 +116,7 @@ import {
 import { COLUMNAS_MATRIZ_CSV, exportarMatrizExcel } from "@/lib/shared/utils/dd-matriz-excel";
 import { exportarTablaCsv, nombreArchivoExport } from "@/lib/shared/utils/export-tabla";
 import { nombrePais } from "@/lib/shared/utils/pais";
+import { etiquetaTipoDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 import { rangoDeFiltroFecha } from "@/lib/shared/utils/dd-matriz-filtro-fecha";
 import { DdPaisMultiSelect } from "./dd-pais-multi-select";
 
@@ -160,6 +161,7 @@ interface GrupoEmpresa {
   eventoLabel: string;
   empresaRazonSocial: string;
   empresaRuc: string;
+  empresaTipoDocumento: string | null;
   codigo: string;
   motivo: string | null;
   eventoProyecto: string | null;
@@ -558,6 +560,7 @@ export function DdMatrizBandeja() {
         eventoLabel: fila.eventoLabel,
         empresaRazonSocial: fila.empresaRazonSocial,
         empresaRuc: fila.empresaRuc,
+        empresaTipoDocumento: fila.empresaTipoDocumento,
         codigo: fila.codigo,
         motivo: fila.motivo,
         eventoProyecto: fila.eventoProyecto,
@@ -1288,7 +1291,7 @@ export function DdMatrizBandeja() {
                               <Badge className={`pointer-events-none text-[9px] ${BADGE_STYLES.INFO}`}>
                                 <span>{grupo.eventoLabel}</span>
                               </Badge>
-                              <span className="font-mono text-[10px] text-muted-foreground">RUC {grupo.empresaRuc}</span>
+                              <span className="font-mono text-[10px] text-muted-foreground">{etiquetaTipoDocumentoEmpresa(grupo.empresaTipoDocumento, grupo.empresaRuc)} {grupo.empresaRuc}</span>
                               <Badge className={`pointer-events-none text-[9px] ${BADGE_STYLES.NEUTRAL}`}>
                                 <span>{grupo.codigo}</span>
                               </Badge>

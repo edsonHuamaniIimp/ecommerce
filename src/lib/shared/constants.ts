@@ -3446,6 +3446,23 @@ export const TIPOS_DOCUMENTO_EMPRESA_LABELS: Record<string, string> = {
 };
 
 /**
+ * Prefijos de contribuyente del RUC peruano (SUNAT): 10/15/16/17 personas, 20 empresas.
+ * Un registro extranjero de 11 digitos (CUIT argentino 30/33, registro sudafricano 04,
+ * partida IVA italiana 00...) no los usa.
+ */
+export const RUC_PERUANO_PREFIJOS = ["10", "15", "16", "17", "20"] as const;
+
+/**
+ * Pais de la empresa segun su documento: con RUC peruano es Peru (no se elige); sin RUC
+ * peruano (no domiciliada) se elige y no puede ser Peru.
+ */
+export const EMPRESA_PAIS_MENSAJES = {
+  OBLIGATORIO: "Selecciona el país de constitución de la empresa",
+  RUC_PERUANO: "Empresa con RUC peruano: el país de constitución es Perú.",
+  NO_DOMICILIADA_PERU: "Sin RUC peruano la empresa es extranjera: elige su país de constitución (no puede ser Perú).",
+} as const;
+
+/**
  * Datos de facturacion de una solicitud interna que "Actualizar datos" refresca desde la ficha de la empresa
  * (bandejas de Facturacion). `EMAIL_SOLICITANTE` es el correo de contacto de la propia solicitud.
  */

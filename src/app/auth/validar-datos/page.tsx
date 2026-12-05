@@ -458,6 +458,41 @@ function ValidarDatosContent() {
           <SeccionFormulario titulo="Datos generales" className="lg:col-span-2">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <Campo contractual requerido label="Razon social" valor={form.razonSocial} onChange={(v) => setCampo("razonSocial", v)} placeholder="Minera Cordillera S.A.C." error={erroresVisibles.razonSocial} resaltado={marcarPendiente("razonSocial")} />
+              {/* Tipo de documento junto al RUC/RUT: no toda empresa tiene RUC. */}
+              <CampoTipoDocumentoEmpresa
+                value={form.tipoDocumento}
+                onChange={(v) => {
+                  setSunatValidado(false);
+                  setCampo("tipoDocumento", v);
+                  setCampo(
+                    "ruc",
+                    v === TIPOS_DOCUMENTO_EMPRESA.RUC
+                      ? form.ruc.replace(/\D/g, "").slice(0, 11)
+                      : form.ruc.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 20),
+                  );
+                }}
+                id="empresaTipoDocumento"
+              />
+              <Campo
+                contractual
+                requerido
+                label={form.tipoDocumento === TIPOS_DOCUMENTO_EMPRESA.RUC ? "RUC" : "RUT / No domiciliado"}
+                valor={form.ruc}
+                onChange={(v) => {
+                  setSunatValidado(false);
+                  setCampo(
+                    "ruc",
+                    form.tipoDocumento === TIPOS_DOCUMENTO_EMPRESA.RUC
+                      ? v.replace(/\D/g, "").slice(0, 11)
+                      : v.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 20),
+                  );
+                }}
+                placeholder={form.tipoDocumento === TIPOS_DOCUMENTO_EMPRESA.RUC ? "20601234567" : "RUT o documento"}
+                mono
+                error={erroresVisibles.ruc}
+                resaltado={marcarPendiente("ruc")}
+                nota={sunatCargando ? "Consultando SUNAT..." : sunatValidado ? "Datos validados con SUNAT." : undefined}
+              />
               <div className={`rounded-lg border p-3 ${marcarPendiente("pais") ? "border-warning bg-warning/10 ring-2 ring-warning/20" : "border-border bg-secondary/30"}`}>
                 <Label className="mb-1 block text-xs font-semibold text-primary">
                   <span>Pais Origen</span> <span className="text-destructive">*</span>
@@ -551,40 +586,6 @@ function ValidarDatosContent() {
 
           <SeccionFormulario titulo="Datos de facturacion" className="lg:col-span-2">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <CampoTipoDocumentoEmpresa
-                value={form.tipoDocumento}
-                onChange={(v) => {
-                  setSunatValidado(false);
-                  setCampo("tipoDocumento", v);
-                  setCampo(
-                    "ruc",
-                    v === TIPOS_DOCUMENTO_EMPRESA.RUC
-                      ? form.ruc.replace(/\D/g, "").slice(0, 11)
-                      : form.ruc.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 20),
-                  );
-                }}
-                id="empresaTipoDocumento"
-              />
-              <Campo
-                contractual
-                requerido
-                label={form.tipoDocumento === TIPOS_DOCUMENTO_EMPRESA.RUC ? "RUC" : "RUT / No domiciliado"}
-                valor={form.ruc}
-                onChange={(v) => {
-                  setSunatValidado(false);
-                  setCampo(
-                    "ruc",
-                    form.tipoDocumento === TIPOS_DOCUMENTO_EMPRESA.RUC
-                      ? v.replace(/\D/g, "").slice(0, 11)
-                      : v.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 20),
-                  );
-                }}
-                placeholder={form.tipoDocumento === TIPOS_DOCUMENTO_EMPRESA.RUC ? "20601234567" : "RUT o documento"}
-                mono
-                error={erroresVisibles.ruc}
-                resaltado={marcarPendiente("ruc")}
-                nota={sunatCargando ? "Consultando SUNAT..." : sunatValidado ? "Datos validados con SUNAT." : undefined}
-              />
               <Campo
                 contractual
                 requerido={esRucEmpresa}

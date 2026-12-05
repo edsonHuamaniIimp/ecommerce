@@ -8,6 +8,8 @@ export interface DdMatrizEvaluacionFilaDTO {
   expedienteEstado: string;
   empresaRazonSocial: string;
   empresaRuc: string;
+  /** Tipo de documento de la empresa (6 = RUC, 0 = no domiciliado). */
+  empresaTipoDocumento: string | null;
   motivo: string | null;
   eventoProyecto: string | null;
   fechaIngreso: string;

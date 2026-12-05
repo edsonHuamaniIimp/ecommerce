@@ -70,6 +70,8 @@ export interface DdMatrizExpedienteDTO {
   estado: string;
   empresaRazonSocial: string;
   empresaRuc: string;
+  /** Tipo de documento de la empresa (6 = RUC, 0 = no domiciliado). */
+  empresaTipoDocumento: string | null;
   paisConstitucion: string | null;
   actividadEconomica: string | null;
   tipoRelacionComercial: string[];

@@ -52,12 +52,14 @@ import {
 } from "@/lib/shared/constants";
 import {
   derivarAmbito,
+  paisAmbitoEmpresa,
   estadoExpedienteDeResultadoFinal,
   resultadoFinalEfectivo,
   resolverPais,
 } from "@/lib/shared/utils/dd-matriz-evaluacion";
 import { dateUtils } from "@/lib/shared/utils/date";
-import { esPaisNacional, paisDeTexto } from "@/lib/shared/utils/pais";
+import { nombrePaisDeTexto } from "@/lib/shared/utils/pais";
+import { nombreTipoDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 import { tipoDocumentoEmpresaVinculada } from "@/lib/shared/utils/debida-diligencia-v2";
 
 /**
@@ -127,7 +129,7 @@ const include = {
       fechaRevision: true,
       decisionLegal: true,
       evento: { select: { id: true, tipoEvento: true, codigoEvento: true, anio: true } },
-      empresa: { select: { razonSocial: true, ruc: true, direccionFiscal: true, pais: true, actividadEconomica: true } },
+      empresa: { select: { razonSocial: true, ruc: true, tipoDocumento: true, direccionFiscal: true, pais: true, actividadEconomica: true } },
     },
   },
 } satisfies Prisma.DdMatrizVinculoInclude;
@@ -171,6 +173,7 @@ function mapContexto(row: VinculoRow["expediente"]): DdMatrizExpedienteContexto 
     estado: row.estado,
     empresaRazonSocial: row.empresa.razonSocial,
     empresaRuc: row.empresa.ruc,
+    empresaTipoDocumento: row.empresa.tipoDocumento ?? null,
     empresaDireccionFiscal: row.empresa.direccionFiscal ?? null,
     empresaPais: row.empresa.pais,
     paisConstitucion: row.paisConstitucion ?? null,
@@ -399,6 +402,7 @@ function mapFila(row: VinculoRow, reputacion: ReputacionConteo = SIN_REPUTACION)
       estado: ctx.estado,
       empresaRazonSocial: ctx.empresaRazonSocial,
       empresaRuc: ctx.empresaRuc,
+      empresaTipoDocumento: ctx.empresaTipoDocumento,
       motivo: ctx.motivo,
       eventoProyecto: ctx.eventoProyecto,
       fechaIngreso: ctx.fechaIngreso,
@@ -451,7 +455,7 @@ export class DdMatrizEvaluacionPrismaRepository implements IDdMatrizEvaluacionRe
         representanteDocumento: true,
         representanteNacionalidad: true,
         empresa: {
-          select: { razonSocial: true, ruc: true, direccionFiscal: true, pais: true, estadoContribuyente: true, actividadEconomica: true },
+          select: { razonSocial: true, ruc: true, tipoDocumento: true, direccionFiscal: true, pais: true, estadoContribuyente: true, actividadEconomica: true },
         },
         beneficiarios: {
           select: {
@@ -471,22 +475,24 @@ export class DdMatrizEvaluacionPrismaRepository implements IDdMatrizEvaluacionRe
 
     const deseadas: FilaDeseada[] = [];
     for (const exp of expedientes) {
-      /* Una nacionalidad distinta de Peru gana: Empresa.pais nace en PE para todas las
-       * empresas, mientras que el pais de constitucion del expediente lo declara el cliente. */
-      const paisConstitucion = paisDeTexto(exp.paisConstitucion);
-      const paisEmpresa =
-        exp.empresa.pais && !esPaisNacional(exp.empresa.pais) ? exp.empresa.pais : (paisConstitucion ?? exp.empresa.pais);
+      /* RUC peruano: Peru y nacional. Sin RUC peruano: extranjera, con el pais de constitucion
+       * de la DD o, si falta, el de la ficha (ver paisAmbitoEmpresa). */
+      const empresaPaisAmbito = paisAmbitoEmpresa({
+        documento: exp.empresa.ruc,
+        paisConstitucion: exp.paisConstitucion,
+        paisEmpresa: exp.empresa.pais,
+      });
       deseadas.push({
         expedienteId: exp.id,
         tipo: DD_MATRIZ_TIPOS_VINCULO.EMPRESA,
         refKey: DD_MATRIZ_TIPOS_VINCULO.EMPRESA,
         nombre: exp.empresa.razonSocial,
-        tipoDocumento: "RUC",
+        tipoDocumento: nombreTipoDocumentoEmpresa(exp.empresa.tipoDocumento, exp.empresa.ruc),
         documento: exp.empresa.ruc,
-        nacionalidad: exp.paisConstitucion,
+        nacionalidad: empresaPaisAmbito.pais ? nombrePaisDeTexto(empresaPaisAmbito.pais) : null,
         cargo: null,
-        pais: paisEmpresa,
-        ambito: derivarAmbito({ paisIso: paisEmpresa, tipoDocumento: "RUC" }),
+        pais: empresaPaisAmbito.pais,
+        ambito: empresaPaisAmbito.ambito,
         direccionLegal: exp.empresa.direccionFiscal ?? null,
         estadoContribuyente: exp.empresa.estadoContribuyente ?? null,
         actividadEconomica: exp.actividadEconomica ?? exp.empresa.actividadEconomica ?? null,

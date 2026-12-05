@@ -48,6 +48,7 @@ import { DdVinculoResumen } from "./dd-vinculo-resumen";
 import { DdVinculoSkeleton } from "./dd-vinculo-skeleton";
 import { DdVinculoSwitcher } from "./dd-vinculo-switcher";
 import { DdPaisBandera } from "./dd-pais-bandera";
+import { DdMatrizPaisAmbito, type DdMatrizCambioPaisAmbito } from "./dd-matriz-pais-ambito";
 import { DdRevisionModal } from "./dd-revision-modal";
 import { useConfirm } from "@/hooks/use-confirm";
 import { debidaDiligenciaService } from "@/lib/client/api/services/debida-diligencia-service";
@@ -399,6 +400,26 @@ export function DdMatrizDecisionVinculo({ id, onVolverRevision }: Props) {
       setGuardando(false);
     }
   };
+  /** SIG corrige el pais o el ambito del vinculo (o vuelve al valor automatico). */
+  const cambiarPaisAmbito = async (cambio: DdMatrizCambioPaisAmbito) => {
+    if (!detalle || guardando) return;
+    const ok = await confirm({
+      title: "Cambiar país o ámbito",
+      description:
+        "El ámbito decide qué listas restrictivas se evalúan. Guarda antes los criterios que estés editando: la vista se recarga con los criterios del nuevo ámbito.",
+      confirmLabel: "Cambiar",
+    });
+    if (!ok) return;
+    setGuardando(true);
+    try {
+      aplicar(await ddMatrizEvaluacionService.guardar({ id: detalle.id, identidad: cambio }));
+      toast.success("pais" in cambio && cambio.pais === "" ? "País y ámbito restablecidos al valor automático" : "País y ámbito actualizados");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo actualizar el país o el ámbito");
+    } finally {
+      setGuardando(false);
+    }
+  };
   const enviarComunicaciones = async () => {
     if (!detalle) return;
     setGuardando(true);
@@ -481,6 +502,10 @@ export function DdMatrizDecisionVinculo({ id, onVolverRevision }: Props) {
           </div>
         </CardContent>
       </Card>
+
+      {detalle.permisos.editarIdentidad ? (
+        <DdMatrizPaisAmbito detalle={detalle} guardando={guardando} onCambiar={(cambio) => { void cambiarPaisAmbito(cambio); }} />
+      ) : null}
 
       <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
         <Card>

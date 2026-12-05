@@ -76,6 +76,7 @@ import {
 } from "@/lib/shared/constants";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
 import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
+import { paisFijadoPorDocumento } from "@/lib/shared/utils/documento-empresa";
 import {
   esEmpresaVinculada,
   tipoDocumentoEmpresaVinculada,
@@ -171,7 +172,11 @@ function formDesde(empresa: DdEmpresaDTO | null, expediente: DdExpedienteDTO | n
     tipoRelacionComercialOtro: expediente?.tipoRelacionComercialOtro ?? "",
     actividadEconomica: expediente?.actividadEconomica ?? "",
     actividadEconomicaOtro: expediente?.actividadEconomicaOtro ?? "",
-    paisConstitucion: expediente?.paisConstitucion ?? DD_PAIS_DEFAULT,
+    /* ISO: Peru fijo con RUC peruano; sin RUC peruano, el que declaro en el expediente. */
+    paisConstitucion: ddUtils.paisConstitucionInicial({
+      documentoEmpresa: empresa?.ruc,
+      paisConstitucion: expediente?.paisConstitucion,
+    }),
     sitioWeb: expediente?.sitioWeb ?? empresa?.sitioWeb ?? "",
     emailRepresentante:
       expediente?.emailRepresentante ??
@@ -629,7 +634,7 @@ export function DdWizard({
 
   const validarPaso = (numero: number): string | null => {
     if (numero === 1) return ddUtils.validarConsentimientos(form);
-    if (numero === 2) return ddUtils.validarEmpresa(form);
+    if (numero === 2) return ddUtils.validarEmpresa({ ...form, documentoEmpresa: empresa?.ruc ?? "" });
     if (numero === 3) return ddUtils.validarRepresentante({ ...form, beneficiarios });
     return ddUtils.validarDocumentos({
       documentos: documentos.map((d) => ({ tipo: d.tipo, url: d.url, estado: d.estado })),
@@ -662,7 +667,7 @@ export function DdWizard({
     tipoRelacionComercialOtro: form.tipoRelacionComercialOtro || null,
     actividadEconomica: form.actividadEconomica || null,
     actividadEconomicaOtro: form.actividadEconomicaOtro || null,
-    paisConstitucion: form.paisConstitucion || null,
+    paisConstitucion: paisFijadoPorDocumento(empresa?.ruc) ?? (form.paisConstitucion || null),
     sitioWeb: form.sitioWeb || null,
     emailRepresentante: form.emailRepresentante || null,
     aceptaDatos: form.aceptaDatos,

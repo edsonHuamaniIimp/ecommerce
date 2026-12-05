@@ -3,6 +3,7 @@ import {
   normalizarResultadoReputacional,
   complianceDesbloqueado,
   derivarAmbito,
+  paisAmbitoEmpresa,
   evaluarBloqueArea,
   listasAplicables,
   normalizarConclusion,
@@ -566,5 +567,32 @@ describe("Documentacion recibida en el resultado final", () => {
     }
     expect(E.DOCUMENTACION_RECIBIDA).toMatch(/^[a-z_]+$/);
     expect(F.DOCUMENTACION_RECIBIDA).toMatch(/^[a-z_]+$/);
+  });
+});
+
+describe("paisAmbitoEmpresa (fila Empresa de la matriz)", () => {
+  it("RUC peruano: Peru y nacional aunque la ficha o la DD digan otro pais (caso Henkel Peruana)", () => {
+    expect(paisAmbitoEmpresa({ documento: "20330822661", paisConstitucion: "Perú", paisEmpresa: "DE" })).toEqual({
+      pais: "PE",
+      ambito: DD_MATRIZ_AMBITOS.NACIONAL,
+    });
+    expect(paisAmbitoEmpresa({ documento: "20545481333", paisConstitucion: "Alemania", paisEmpresa: "CL" }).ambito).toBe(
+      DD_MATRIZ_AMBITOS.NACIONAL,
+    );
+  });
+
+  it("sin RUC peruano es extranjera: manda el pais de constitucion de la DD y, si falta, el de la ficha", () => {
+    expect(paisAmbitoEmpresa({ documento: "11111111", paisConstitucion: "ESTADOS UNIDOS", paisEmpresa: "US" })).toEqual({
+      pais: "US",
+      ambito: DD_MATRIZ_AMBITOS.EXTRANJERO,
+    });
+    expect(paisAmbitoEmpresa({ documento: "04080107172", paisConstitucion: "Sudafrica", paisEmpresa: "PE" }).pais).toBe("ZA");
+    /* "Perú" que venia por defecto no cuenta: se usa el pais de la ficha. */
+    expect(paisAmbitoEmpresa({ documento: "63114951000", paisConstitucion: "Perú", paisEmpresa: "US" }).pais).toBe("US");
+    /* Sin pais conocido sigue siendo extranjera. */
+    expect(paisAmbitoEmpresa({ documento: "G50807345", paisConstitucion: null, paisEmpresa: "PE" })).toEqual({
+      pais: null,
+      ambito: DD_MATRIZ_AMBITOS.EXTRANJERO,
+    });
   });
 });

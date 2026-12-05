@@ -1,5 +1,6 @@
 ﻿import { describe, expect, it } from "vitest";
 import {
+  EMPRESA_PAIS_MENSAJES,
   DD_ACCIONES_LEGAL,
   DD_DOCUMENTO_ESTADOS,
   DD_DOCUMENTOS,
@@ -194,6 +195,22 @@ describe("documentos y errores de envio", () => {
     expect(ddUtils.erroresDeEnvio(EXPEDIENTE_COMPLETO)).toEqual([]);
   });
 
+  it("valida el pais de constitucion contra el documento de la empresa", () => {
+    /* Extranjera que dejo el "Perú" que venia por defecto: no se envia hasta elegir su pais. */
+    expect(
+      ddUtils.erroresDeEnvio({ ...EXPEDIENTE_COMPLETO, empresa: { ruc: "63114951000" }, paisConstitucion: "Perú" }),
+    ).toContain(EMPRESA_PAIS_MENSAJES.NO_DOMICILIADA_PERU);
+    expect(
+      ddUtils.erroresDeEnvio({ ...EXPEDIENTE_COMPLETO, empresa: { ruc: "63114951000" }, paisConstitucion: "US" }),
+    ).toEqual([]);
+    /* RUC peruano: el pais es Peru aunque el expediente diga otro. */
+    expect(
+      ddUtils.erroresDeEnvio({ ...EXPEDIENTE_COMPLETO, empresa: { ruc: "20330822661" }, paisConstitucion: null }),
+    ).toEqual([]);
+    expect(ddUtils.paisConstitucionGuardado("20330822661", "Alemania")).toBe("PE");
+    expect(ddUtils.paisConstitucionGuardado("63114951000", "ESTADOS UNIDOS")).toBe("US");
+  });
+
   it("solo exige la declaracion de vigencia cuando la empresa tiene una DD importada vigente", () => {
     const documentos = DD_DOCUMENTOS_REQUERIDOS.map((requisito) => ({
       tipo: requisito.tipo,
@@ -344,6 +361,7 @@ describe("validaciones por paso", () => {
 
   it("acepta varios vinculos comerciales y exige al menos uno", () => {
     const empresa = {
+      documentoEmpresa: "20330822661",
       tipoRelacionComercial: ["exhibidor", "proveedor"],
       actividadEconomica: "Servicios",
       actividadEconomicaOtro: "",
@@ -369,6 +387,36 @@ describe("validaciones por paso", () => {
         tipoRelacionComercialOtro: "Convenio de cooperación",
       }),
     ).toBeNull();
+  });
+
+  it("pais de constitucion segun el documento de la empresa (caso Henkel Peruana)", () => {
+    const empresa = {
+      documentoEmpresa: "20330822661",
+      tipoRelacionComercial: ["exhibidor"],
+      actividadEconomica: "Servicios",
+      actividadEconomicaOtro: "",
+      paisConstitucion: "",
+      sitioWeb: "https://empresa.pe",
+      emailRepresentante: "contacto@empresa.pe",
+    };
+    /* RUC peruano: el pais es Peru aunque el campo venga vacio u otro. */
+    expect(ddUtils.validarEmpresa(empresa)).toBeNull();
+    expect(ddUtils.validarEmpresa({ ...empresa, paisConstitucion: "DE" })).toBeNull();
+    /* Sin RUC peruano: obligatorio y no puede ser Peru. */
+    const extranjera = { ...empresa, documentoEmpresa: "63114951000" };
+    expect(ddUtils.validarEmpresa(extranjera)).toBe(EMPRESA_PAIS_MENSAJES.OBLIGATORIO);
+    expect(ddUtils.validarEmpresa({ ...extranjera, paisConstitucion: "Perú" })).toBe(EMPRESA_PAIS_MENSAJES.NO_DOMICILIADA_PERU);
+    expect(ddUtils.validarEmpresa({ ...extranjera, paisConstitucion: "US" })).toBeNull();
+  });
+
+  it("abre el formulario con el pais de constitucion que corresponde", () => {
+    const inicial = ddUtils.paisConstitucionInicial;
+    expect(inicial({ documentoEmpresa: "20330822661", paisConstitucion: null })).toBe("PE");
+    expect(inicial({ documentoEmpresa: "20330822661", paisConstitucion: "Alemania" })).toBe("PE");
+    expect(inicial({ documentoEmpresa: "11111111", paisConstitucion: "ESTADOS UNIDOS" })).toBe("US");
+    /* Extranjera que dejo el "Perú" por defecto o nunca lo lleno: debe elegirlo (no se usa el pais de origen). */
+    expect(inicial({ documentoEmpresa: "63114951000", paisConstitucion: "Perú" })).toBe("");
+    expect(inicial({ documentoEmpresa: "63114951000", paisConstitucion: null })).toBe("");
   });
 
   it("acepta participación 0 o vacía y rechaza porcentajes fuera de rango", () => {

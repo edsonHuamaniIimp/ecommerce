@@ -75,7 +75,8 @@ import {
 } from "@/lib/shared/utils/dd-informe";
 import { esHallazgo, resultadoFinalEfectivo } from "@/lib/shared/utils/dd-matriz-evaluacion";
 import { dateUtils } from "@/lib/shared/utils/date";
-import { nombrePais } from "@/lib/shared/utils/pais";
+import { nombrePais, nombrePaisDeTexto } from "@/lib/shared/utils/pais";
+import { esRucPeruano, paisFijadoPorDocumento } from "@/lib/shared/utils/documento-empresa";
 import type {
   DdExpedienteDTO,
   DdMatrizEvaluacionDetalleDTO,
@@ -234,10 +235,8 @@ export function DdInformeDetalle({ expedienteId }: Props) {
     if (!empresa) return;
     if (empresa.generales.estadoContribuyente?.trim()) return;
     const ruc = empresa.expediente.empresaRuc;
-    const esPeruano =
-      /^\d{11}$/.test(ruc) &&
-      (!empresa.expediente.paisConstitucion || empresa.expediente.paisConstitucion === "PE");
-    if (!esPeruano) return;
+    /* Con RUC peruano la empresa es peruana (el pais de constitucion puede venir como "Perú" o "PE"). */
+    if (!esRucPeruano(ruc)) return;
     let activo = true;
     sunatService.consultarRuc(ruc).then((respuesta) => {
       if (!activo || respuesta.error) return;
@@ -319,7 +318,8 @@ export function DdInformeDetalle({ expedienteId }: Props) {
   const recibida = finalEfectivo === DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_RECIBIDA;
   const finalLabel = DD_MATRIZ_RESULTADO_FINAL_LABELS[(finalEfectivo ?? DD_MATRIZ_RESULTADOS_FINALES.EN_REVISION) as DdMatrizResultadoFinal];
   const tiposRelacion = exp.tipoRelacionComercial.map((tipo) => DD_VINCULO_LABELS[tipo] ?? tipo);
-  const pais = exp.paisConstitucion ? nombrePais(exp.paisConstitucion) : "Perú";
+  /* Con RUC peruano es Peru; sin RUC peruano, el declarado en la DD (texto antiguo o ISO). */
+  const pais = nombrePaisDeTexto(paisFijadoPorDocumento(exp.empresaRuc) ?? exp.paisConstitucion) || "No registrado";
   const reportDate = empresa.finalFecha ?? empresa.updatedAt;
   const representanteVinculo = vinculos.find((vinculo) => vinculo.tipo === "representante") ?? null;
   const documentosBase = expediente?.documentos ?? [];
@@ -335,9 +335,7 @@ export function DdInformeDetalle({ expedienteId }: Props) {
   const totalListas = listasEvaluables.length;
   const listasConResultado = listasEvaluables.filter((lista) => Boolean(lista.valor)).length;
   const datosEmpresa = empresa.generales;
-  const esEmpresaPeruana =
-    /^\d{11}$/.test(exp.empresaRuc) &&
-    (!exp.paisConstitucion || exp.paisConstitucion === "PE");
+  const esEmpresaPeruana = esRucPeruano(exp.empresaRuc);
   const estadoContribuyente =
     datosEmpresa.estadoContribuyente?.trim() ||
     estadoSunat ||

@@ -68,6 +68,7 @@ function vinculo(parcial: Partial<DdMatrizVinculoEntity> = {}): DdMatrizVinculoE
       codigo: "DD-2026-0001",
       estado: "en_revision",
       empresaRazonSocial: "MINERA DEMO S.A.C.",
+      empresaTipoDocumento: "6",
       empresaRuc: "20100000001",
       empresaDireccionFiscal: null,
       empresaPais: "PE",

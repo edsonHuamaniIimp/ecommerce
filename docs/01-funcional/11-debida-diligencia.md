@@ -84,7 +84,11 @@ Legal ve **Revision legal**. Comunicaciones ve **Revision reputacional**.
      aceptar los dos. Las respuestas se guardan y se recuperan al reabrir.
    - **Paso 2 - Empresa:** tipo de relacion comercial, razon social y RUC
      prellenados, pais de constitucion, actividad economica, sitio web y correo del
-     representante legal. La actividad economica se alimenta del diccionario
+     representante legal. El pais de constitucion es un selector de paises (se guarda
+     el codigo ISO): con **RUC peruano** (11 digitos, prefijo 10/15/16/17/20) queda fijo
+     en Peru y no se edita; sin RUC peruano la empresa es extranjera y es obligatorio
+     elegir un pais distinto de Peru. Es un dato propio de la DD: no se toma del "Pais Origen"
+     que la empresa registra en Validar datos / Mi perfil. La actividad economica se alimenta del diccionario
      independiente `DD_ACTIVIDADES_ECONOMICAS` y se valida en frontend y backend.
    - **Paso 3 - Representante y beneficiarios:** nombre, tipo y numero de
      documento, nacionalidad y beneficiarios con 10% o mas. El documento del
@@ -676,11 +680,12 @@ cualquier otro pais es extranjero; **sin pais se asume nacional** (muchos expedi
 
 | Vinculo | Origen del pais |
 |---|---|
-| Empresa | `Empresa.pais`; si es `PE` (valor por defecto) pero el expediente declara otro pais de constitucion, gana el declarado |
+| Empresa | El documento decide: con **RUC peruano** (11 digitos, prefijo 10/15/16/17/20) es `PE` y nacional, sin importar el pais que figure en la ficha. Sin RUC peruano es **extranjero** siempre: pais de constitucion del expediente y, si falta o dice Peru, `Empresa.pais` (si tampoco es extranjero queda sin pais, ambito extranjero) |
 | Representante / beneficiario | Nacionalidad en texto libre, reconocida por el mapper de pais (ISO, nombre en espanol/ingles o gentilicio: "Peruana", "Chile"...) |
 | Vinculo manual | El pais indicado o, si falta, su nacionalidad |
 
-SIG puede fijar el pais a mano (recalcula el ambito) o corregir solo el ambito. Lo corregido a mano no
+SIG puede fijar el pais a mano (recalcula el ambito) o corregir solo el ambito desde la tarjeta **Pais y
+ambito** del modo edicion del vinculo (pide confirmacion: la vista se recarga con los criterios del nuevo ambito). Lo corregido a mano no
 se pisa en la sincronizacion; "Restablecer automatico" vuelve al valor calculado. Si cambia el ambito, las
 respuestas de listas que dejan de aplicar **se conservan ocultas** y el backend rechaza guardar listas que no
 aplican al ambito actual. Si no hay pais, se usa el tipo de documento como respaldo (CE/pasaporte = extranjero;

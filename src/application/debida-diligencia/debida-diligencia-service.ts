@@ -510,7 +510,11 @@ export class DebidaDiligenciaApplicationService {
       tipoRelacionComercialOtro: dto.tipoRelacionComercialOtro ?? null,
       actividadEconomica: dto.actividadEconomica ?? null,
       actividadEconomicaOtro: dto.actividadEconomicaOtro ?? null,
-      paisConstitucion: dto.paisConstitucion ?? null,
+      /* Con RUC peruano la empresa es peruana: se guarda Peru aunque llegue otro pais. */
+      paisConstitucion: ddUtils.paisConstitucionGuardado(
+        expediente?.empresa.ruc ?? (await this.repo.findEmpresaResumen(empresaId))?.ruc,
+        dto.paisConstitucion,
+      ),
       sitioWeb: dto.sitioWeb ?? null,
       emailRepresentante: dto.emailRepresentante ?? null,
       aceptaDatos: dto.aceptaDatos,

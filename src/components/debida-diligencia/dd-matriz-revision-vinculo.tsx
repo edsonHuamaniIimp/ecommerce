@@ -50,7 +50,8 @@ import {
   DD_MATRIZ_LISTA_OTROS,
 } from "@/lib/shared/constants";
 import { esHallazgo, esRespuestaFavorable, urlFuenteLista } from "@/lib/shared/utils/dd-matriz-evaluacion";
-import { nombrePais } from "@/lib/shared/utils/pais";
+import { nombrePais, nombrePaisDeTexto } from "@/lib/shared/utils/pais";
+import { nombreTipoDocumentoEmpresa, paisFijadoPorDocumento } from "@/lib/shared/utils/documento-empresa";
 
 interface Props {
   id: string;
@@ -242,8 +243,14 @@ export function DdMatrizRevisionVinculo({ id, onEditar }: Props) {
           <TituloSeccion icono={<BriefcaseBusiness className="h-4 w-4" />}>1. Datos generales de la empresa</TituloSeccion>
           <CardContent className="grid gap-x-4 gap-y-3 pt-4 sm:grid-cols-2">
             <Dato etiqueta="Razón social" ancho>{valor(detalle.expediente.empresaRazonSocial)}</Dato>
-            <Dato etiqueta="RUC">{valor(detalle.expediente.empresaRuc)}</Dato>
-            <Dato etiqueta="País de constitución">{detalle.expediente.paisConstitucion ? nombrePais(detalle.expediente.paisConstitucion) : "Perú"}</Dato>
+            <Dato etiqueta="Tipo de documento">
+              {nombreTipoDocumentoEmpresa(detalle.expediente.empresaTipoDocumento, detalle.expediente.empresaRuc)}
+            </Dato>
+            <Dato etiqueta="Número de documento">{valor(detalle.expediente.empresaRuc)}</Dato>
+            {/* Con RUC peruano es Peru; sin RUC peruano, el declarado en la DD. */}
+            <Dato etiqueta="País de constitución" ancho>
+              {nombrePaisDeTexto(paisFijadoPorDocumento(detalle.expediente.empresaRuc) ?? detalle.expediente.paisConstitucion) || "Sin registrar"}
+            </Dato>
             <Dato etiqueta="Actividad económica" ancho>{valor(detalle.generales.actividadEconomica ?? detalle.expediente.actividadEconomica)}</Dato>
             <Dato etiqueta="Motivo de evaluación" ancho>{valor(detalle.generales.motivo ?? detalle.expediente.motivo)}</Dato>
             <Dato etiqueta="Evento / proyecto" ancho>{valor(detalle.generales.eventoProyecto ?? detalle.expediente.eventoProyecto)}</Dato>
@@ -268,7 +275,7 @@ export function DdMatrizRevisionVinculo({ id, onEditar }: Props) {
         <Card>
           <TituloSeccion icono={<Globe2 className="h-4 w-4" />}>3. País y ámbito</TituloSeccion>
           <CardContent className="grid gap-x-4 gap-y-3 pt-4 sm:grid-cols-2">
-            <Dato etiqueta="País de origen">{detalle.pais ? nombrePais(detalle.pais) : "Sin registrar"}</Dato>
+            <Dato etiqueta="País">{detalle.pais ? nombrePais(detalle.pais) : "Sin registrar"}</Dato>
             <Dato etiqueta="Ámbito geográfico">{AMBITO_LABELS[detalle.ambito] ?? detalle.ambito}</Dato>
             <Dato etiqueta="Origen del dato">
               {detalle.paisEditado || detalle.ambitoEditado ? "Corregido manualmente" : "Derivado automáticamente"}

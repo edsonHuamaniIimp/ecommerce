@@ -79,7 +79,7 @@ Completa o confirma:
 
 - **Tipo de relación comercial:** exhibidor, auspiciador, asociado adherente, media partner, proveedor, alquileres u otro.
 - **Razón social y RUC** (prellenados desde la ficha de tu empresa).
-- **País de constitución.**
+- **País de constitución.** Si tu empresa tiene RUC peruano, el país es Perú y no se puede cambiar. Si no tiene RUC peruano, elige el país donde se constituyó (no puede ser Perú).
 - **Actividad económica** del catálogo del IIMP.
 - **Sitio web** y **correo del representante legal.**
 
