@@ -1480,6 +1480,8 @@ model DdImportacion {
   actualizados Int     @default(0)
   omitidos    Int      @default(0)
   errores     Json?
+  /// Decisiones del usuario por empresa (conflictos, empresas e items desmarcados).
+  decisiones  Json?
   createdAt   DateTime @default(now()) @map("created_at")
 
   expedientes DebidaDiligencia[]

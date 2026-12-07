@@ -2751,6 +2751,256 @@ paths:
                       total: { type: integer }
         "400":
           description: Supera el maximo de vinculos por exportacion
+  /debida-diligencia/matriz-evaluacion/importar/simular:
+    post:
+      tags: [DebidaDiligencia]
+      summary: Simula la importacion de DD desde el Excel de respuestas del formulario (no graba)
+      description: >
+        Requiere `dd:importar` (o admin). Lee el Excel de respuestas del formulario de debida diligencia
+        (Google Forms, una respuesta por fila): ubica las preguntas por su texto (sin el numero), en cualquier
+        orden; obligatorias "Razon social" e "Identificador Fiscal", las opcionales que falten se listan en
+        `columnasFaltantes`. Lee consentimientos, tipo de relacion (fuera del catalogo va como "Otro"), pais,
+        actividad, representante legal, beneficiarios con 10% o mas (texto libre: solo los que traen nombre y
+        documento claros; el resto va como advertencia para cargarlo a mano) y los links de Google Drive de los
+        documentos base. No importa conclusiones: listas, bloques y resultado final se registran en la matriz.
+        Agrupa por identificador fiscal (si un RUC respondio varias veces manda la respuesta mas reciente y las
+        anteriores solo completan lo que falte) y, contra el evento elegido, dice por empresa si la DD se crea,
+        se completa (solo datos vacios, vinculos y documentos nuevos; lo distinto se informa en `datos` con
+        accion `diferencia` y no se aplica), queda sin cambios o se omite (DD del portal que el cliente aun
+        llena: borrador o pendiente). Antes de comparar sincroniza las filas automaticas de la matriz del
+        evento, igual que al abrirla. Maximo 8 MB y 5000 filas.
+        Cada empresa trae sus `conflictos` (el usuario decide): RUC repetido en el Excel (combinar o usar una
+        fila), posible empresa duplicada (identificador que no existe pero con una registrada equivalente: DNI /
+        RUC 10, digito verificador, ceros, o misma razon social; usar una, crear la nueva o no importar), DD del
+        portal en curso (esperar o completar igual), DD cerrada APTO / NO APTO con datos que faltan (no tocar o
+        completar) y DD en curso o vigente en otro evento (crear DD en este evento o no importar). Con
+        `decisiones` la simulacion aplica lo elegido (empresas e items desmarcados incluidos) y `pendiente`
+        marca lo que falta decidir.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, eventoId]
+              properties:
+                file: { type: string, format: binary, description: Excel de respuestas del formulario (.xlsx) }
+                eventoId: { type: string, description: Evento destino (no se admite "todos") }
+                decisiones:
+                  type: string
+                  description: >
+                    JSON opcional con un arreglo de decisiones por empresa:
+                    `[{ documento, opciones: { <tipo de conflicto>: <valor de la opcion> }, incluir, excluir: [<clave de item>] }]`.
+                    Las opciones con dato van como "usar_empresa:<id>" y "usar_fila:<n>".
+      responses:
+        "200":
+          description: Simulacion (nada se graba)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      archivo: { type: string }
+                      hash: { type: string, description: SHA-256 del archivo }
+                      eventoId: { type: string }
+                      eventoLabel: { type: string }
+                      totales:
+                        type: object
+                        properties:
+                          filas: { type: integer }
+                          empresas: { type: integer }
+                          crear: { type: integer }
+                          completar: { type: integer }
+                          sinCambios: { type: integer }
+                          omitir: { type: integer }
+                          noImportar: { type: integer, description: Empresas que el usuario decidio no importar o desmarco }
+                          conflictos: { type: integer, description: Empresas con algun conflicto }
+                          pendientes: { type: integer, description: Empresas con decisiones pendientes }
+                          vinculosNuevos: { type: integer }
+                          vinculosCompletar: { type: integer }
+                          documentosNuevos: { type: integer }
+                          datosCompletar: { type: integer }
+                          diferencias: { type: integer }
+                          errores: { type: integer }
+                      columnasFaltantes:
+                        type: array
+                        items: { type: string }
+                        description: Preguntas opcionales del formulario que el Excel no trae
+                      errores:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            fila: { type: integer }
+                            documento: { type: string }
+                            mensaje: { type: string }
+                      empresas:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            documento: { type: string }
+                            razonSocial: { type: string }
+                            filas: { type: array, items: { type: integer } }
+                            fecha: { type: string, format: date-time, nullable: true, description: Marca temporal de la respuesta que manda }
+                            empresaExiste: { type: boolean }
+                            coincidencia: { type: string, nullable: true, enum: [exacta, elegida, null], description: Como se encontro la empresa registrada }
+                            expedienteCodigo: { type: string, nullable: true }
+                            expedienteEstado: { type: string, nullable: true }
+                            accion: { type: string, enum: [crear, completar, sin_cambios, omitir, no_importar] }
+                            motivo: { type: string, nullable: true }
+                            pendiente: { type: boolean, description: Falta decidir algun conflicto }
+                            conflictos:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  tipo: { type: string, enum: [respuesta_repetida, empresa_parecida, portal_en_curso, dd_cerrada, dd_otro_evento] }
+                                  titulo: { type: string }
+                                  mensaje: { type: string }
+                                  opciones:
+                                    type: array
+                                    items:
+                                      type: object
+                                      properties:
+                                        valor: { type: string }
+                                        etiqueta: { type: string }
+                                        detalle: { type: string, nullable: true }
+                                  recomendada: { type: string, nullable: true }
+                                  elegida: { type: string, nullable: true }
+                            datos:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  campo: { type: string }
+                                  etiqueta: { type: string }
+                                  actual: { type: string, nullable: true }
+                                  excel: { type: string }
+                                  accion: { type: string, enum: [completar, diferencia] }
+                                  clave: { type: string, nullable: true, description: Clave para desmarcarlo; null si no se graba }
+                                  excluido: { type: boolean }
+                            vinculos:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  tipo: { type: string, enum: [representante, beneficiario, vinculado] }
+                                  cargo: { type: string, description: Rol visible con el porcentaje si lo trae, p. ej. "Beneficiario final (60%)" }
+                                  nombre: { type: string }
+                                  documento: { type: string, nullable: true }
+                                  tipoDocumento: { type: string, nullable: true }
+                                  nacionalidad: { type: string, nullable: true }
+                                  porcentaje: { type: number, nullable: true }
+                                  accion: { type: string, enum: [nuevo, completar, sin_cambios] }
+                                  datos: { type: array, items: { type: object } }
+                                  clave: { type: string, nullable: true }
+                                  excluido: { type: boolean }
+                            documentos:
+                              type: array
+                              description: Links de Google Drive de los documentos base
+                              items:
+                                type: object
+                                properties:
+                                  tipo: { type: string, enum: [ficha_ruc, poderes, identidad_representante, declaracion_jurada] }
+                                  titulo: { type: string }
+                                  url: { type: string }
+                                  accion: { type: string, enum: [nuevo, ya_cargado] }
+                                  clave: { type: string, nullable: true }
+                                  excluido: { type: boolean }
+                            advertencias: { type: array, items: { type: string } }
+        "400":
+          description: Sin evento, archivo que no es .xlsx, supera 8 MB o 5000 filas, sin las columnas «Razón social» e «Identificador Fiscal», o decisiones invalidas
+        "403":
+          description: Sin permiso dd:importar
+        "404":
+          description: El evento no existe
+  /debida-diligencia/matriz-evaluacion/importar/aplicar:
+    post:
+      tags: [DebidaDiligencia]
+      summary: Aplica la importacion de DD revisada desde el Excel de respuestas del formulario
+      description: >
+        Requiere `dd:importar` (o admin). Se reenvia el mismo Excel revisado con el `hash` que devolvio la
+        simulacion; si el archivo cambio responde 409. Recalcula el plan contra lo que hay al grabar (mismas
+        reglas que `importar/simular`) y abre un lote en `dd_importacion`. Por cada empresa que se crea: da de
+        alta la empresa si el RUC no existe (sin sincronizar con la fuente; RUC peruano como RUC y Peru, el
+        resto como no domiciliado con el pais del formulario) y crea la DD con origen `importado`, estado
+        `doc_recibida`, fecha de envio igual a la marca temporal de la respuesta, representante, beneficiarios
+        (porcentaje 0 y nacionalidad vacia si no vienen) y los links de Drive de los documentos. Por cada DD
+        existente: solo llena los campos que siguen vacios al grabar y agrega beneficiarios y documentos que
+        falten; nunca pisa un dato registrado. Las DD del portal en borrador o pendiente no se tocan. Cada
+        empresa se graba en su propia transaccion: si una falla, el resto sigue y se informa en `fallidas`.
+        Registra en el historial de cada DD "Importado desde el Excel del formulario" y al final sincroniza la
+        matriz del evento para crear los vinculos. No importa conclusiones ni envia correos.
+        Aplica las mismas `decisiones` revisadas: si al recalcular aparece un conflicto sin decidir responde 409.
+        Guarda las decisiones en el lote (`dd_importacion.decisiones`) y en el historial de cada DD.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, eventoId, hash]
+              properties:
+                file: { type: string, format: binary, description: El mismo Excel revisado (.xlsx) }
+                eventoId: { type: string, description: Evento destino (no se admite "todos") }
+                hash: { type: string, maxLength: 64, description: SHA-256 del Excel que devolvio la simulacion }
+                decisiones: { type: string, description: JSON con las decisiones revisadas (mismo formato que en importar/simular) }
+      responses:
+        "200":
+          description: Importacion grabada (puede traer empresas que no se grabaron en `fallidas`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      loteId: { type: string, description: Id del lote en dd_importacion }
+                      archivo: { type: string }
+                      eventoId: { type: string }
+                      eventoLabel: { type: string }
+                      creadas: { type: integer, description: DD nuevas en Documentacion recibida }
+                      completadas: { type: integer }
+                      sinCambios: { type: integer }
+                      omitidas: { type: integer, description: DD del portal que el cliente aun llena }
+                      noImportadas: { type: integer, description: Empresas que el usuario decidio no importar o desmarco }
+                      vinculosNuevos: { type: integer }
+                      documentosNuevos: { type: integer }
+                      datosCompletados: { type: integer }
+                      errores:
+                        type: array
+                        description: Respuestas del Excel que no se pudieron leer (no se importan)
+                        items:
+                          type: object
+                          properties:
+                            fila: { type: integer }
+                            documento: { type: string }
+                            mensaje: { type: string }
+                      fallidas:
+                        type: array
+                        description: Empresas que no se pudieron grabar
+                        items:
+                          type: object
+                          properties:
+                            fila: { type: integer }
+                            documento: { type: string }
+                            razonSocial: { type: string }
+                            mensaje: { type: string }
+        "400":
+          description: Sin evento o sin hash de la revision, archivo invalido, decisiones invalidas, o el Excel no trae nada nuevo para grabar
+        "403":
+          description: Sin permiso dd:importar
+        "404":
+          description: El evento no existe
+        "409":
+          description: El Excel cambio desde la revision, o al recalcular aparecio un conflicto sin decidir (volver a revisar)
   /debida-diligencia/matriz-evaluacion/abrir:
     get:
       tags: [DebidaDiligencia]

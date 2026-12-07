@@ -1,6 +1,7 @@
 import { createRouter } from "@/lib/server/router";
 import { debidaDiligenciaController } from "@/controllers/debida-diligencia.controller";
 import { ddMatrizEvaluacionController } from "@/controllers/dd-matriz-evaluacion.controller";
+import { ddMatrizImportacionController } from "@/controllers/dd-matriz-importacion.controller";
 import { ddConfiguracionController } from "@/controllers/dd-configuracion.controller";
 
 export const { GET, POST } = createRouter({
@@ -39,6 +40,8 @@ export const { GET, POST } = createRouter({
     "reputacion/resolver": (req) => debidaDiligenciaController.reputacionResolver(req),
     "configuracion": (req) => ddConfiguracionController.actualizar(req),
     "matriz-evaluacion/exportar": (req) => ddMatrizEvaluacionController.exportar(req),
+    "matriz-evaluacion/importar/simular": (req) => ddMatrizImportacionController.simular(req),
+    "matriz-evaluacion/importar/aplicar": (req) => ddMatrizImportacionController.aplicar(req),
     "matriz-evaluacion/automatizar": (req) => ddMatrizEvaluacionController.automatizar(req),
     "matriz-evaluacion/automatizar-todo": (req) => ddMatrizEvaluacionController.automatizarTodo(req),
     "matriz-evaluacion/asistente": (req) => ddMatrizEvaluacionController.asistente(req),

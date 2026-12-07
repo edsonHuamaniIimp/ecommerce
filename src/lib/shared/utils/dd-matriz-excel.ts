@@ -1,9 +1,18 @@
-import type { DdMatrizBloqueDTO, DdMatrizEvaluacionExportFilaDTO } from "@/types/dto/debida-diligencia";
+import type {
+  DdMatrizBloqueDTO,
+  DdMatrizEvaluacionExportFilaDTO,
+  DdMatrizImportacionSimulacionResponseDTO,
+} from "@/types/dto/debida-diligencia";
 import {
   DD_IMPORTACION_REVISOR,
   DD_IMPORTACION_REVISOR_LABEL,
+  DD_MATRIZ_EXCEL_ENCABEZADOS,
+  DD_FORMULARIO,
+  DD_FORMULARIO_COLUMNAS,
+  DD_FORMULARIO_COLUMNAS_DEF,
   DD_MATRIZ_AMBITO_LABELS,
   DD_MATRIZ_COLORES,
+  DD_MATRIZ_IMPORT_OBSERVACIONES,
   DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS,
   DD_MATRIZ_CONCLUSION_LABELS,
   DD_MATRIZ_LISTAS,
@@ -14,6 +23,7 @@ import {
   DD_MATRIZ_TIPOS_VINCULO,
   type DdMatrizAmbito,
   type DdMatrizColor,
+  type DdFormularioColumna,
   type DdMatrizTipoVinculo,
 } from "@/lib/shared/constants";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
@@ -117,18 +127,18 @@ export const COLUMNAS_MATRIZ_EXCEL: ColumnaMatrizExcel[] = [
   columnaGeneral("FECHA DE INGRESO DE SOLICITUD", 16, (f) => fechaDe(f.fechaIngreso)),
   columnaGeneral("FECHA DE REVISIÓN POR SIG", 16, (f) => fechaDe(f.vinculo.sig.fecha ?? f.fechaRevisionExpediente)),
   columnaGeneral("RESPONSABLE DE REVISIÓN", 22, responsableRevision),
-  columnaGeneral("RAZON SOCIAL EMPRESA / PERSONA", 40, (f) => f.empresa.razonSocial),
-  columnaGeneral("RUC / ID", 16, (f) => f.empresa.ruc),
-  columnaGeneral("EMPRESA NACIONAL O EXTRANJERA", 16, (f) => etiqueta(DD_MATRIZ_AMBITO_LABELS, f.empresa.ambito)),
-  columnaGeneral("NACIONALIDAD", 16, (f) => (f.empresa.pais ? nombrePais(f.empresa.pais).toUpperCase() : "")),
-  columnaGeneral("ACTIVIDAD ECONÓMICA", 36, (f) => f.empresa.actividadEconomica),
-  columnaGeneral("FECHA INICIO DE ACTIVIDADES", 16, (f) => fechaDe(f.empresa.fechaInicioActividades)),
-  columnaGeneral("ESTADO DE CONTRIBUYENTE", 20, (f) => f.empresa.estadoContribuyente),
-  columnaGeneral("DIRECCIÓN LEGAL", 40, (f) => f.empresa.direccionLegal),
-  columnaGeneral("HISTORIAL CON IIMP", 14, (f) => etiqueta(DD_MATRIZ_SI_NO_NA_LABELS, f.empresa.historialIimp)),
-  columnaGeneral("BENEFICIO MUTUO", 14, (f) => etiqueta(DD_MATRIZ_SI_NO_NA_LABELS, f.empresa.beneficioMutuo)),
-  columnaGeneral("MOTIVO DE LA EVALUACIÓN", 22, (f) => f.empresa.motivo),
-  columnaGeneral("EVENTO O PROYECTO ASOCIADO", 18, (f) => f.empresa.eventoProyecto),
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.RAZON_SOCIAL, 40, (f) => f.empresa.razonSocial),
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.RUC, 16, (f) => f.empresa.ruc),
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.AMBITO, 16, (f) => etiqueta(DD_MATRIZ_AMBITO_LABELS, f.empresa.ambito)),
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.NACIONALIDAD, 16, (f) => (f.empresa.pais ? nombrePais(f.empresa.pais).toUpperCase() : "")),
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.ACTIVIDAD, 36, (f) => f.empresa.actividadEconomica),
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.FECHA_INICIO, 16, (f) => fechaDe(f.empresa.fechaInicioActividades)),
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.ESTADO_CONTRIBUYENTE, 20, (f) => f.empresa.estadoContribuyente),
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.DIRECCION, 40, (f) => f.empresa.direccionLegal),
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.HISTORIAL, 14, (f) => etiqueta(DD_MATRIZ_SI_NO_NA_LABELS, f.empresa.historialIimp)),
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.BENEFICIO, 14, (f) => etiqueta(DD_MATRIZ_SI_NO_NA_LABELS, f.empresa.beneficioMutuo)),
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.MOTIVO, 22, (f) => f.empresa.motivo),
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.EVENTO, 18, (f) => f.empresa.eventoProyecto),
   ...columnasLista(
     CODIGOS_EMPRESA_NACIONAL,
     [
@@ -142,14 +152,14 @@ export const COLUMNAS_MATRIZ_EXCEL: ColumnaMatrizExcel[] = [
     DD_MATRIZ_COLORES.NACIONAL,
     "empresa",
   ),
-  columnaGeneral("REPRESENTANTE LEGAL / OTRAS PERSONAS o EMPRESAS VINCULAS", 38, (f) => (esPersona(f.vinculo.tipo) ? f.vinculo.nombre : "")),
-  columnaGeneral("DOCUMENTO DE IDENTIDAD", 22, (f) =>
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.PERSONA, 38, (f) => (esPersona(f.vinculo.tipo) ? f.vinculo.nombre : "")),
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.PERSONA_DOCUMENTO, 22, (f) =>
     esPersona(f.vinculo.tipo) ? [f.vinculo.documento, f.vinculo.tipoDocumento].filter(Boolean).join(" - ") : "",
   ),
-  columnaGeneral("NACIONALIDAD (PERSONA)", 16, (f) =>
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.PERSONA_NACIONALIDAD, 16, (f) =>
     esPersona(f.vinculo.tipo) ? (f.vinculo.nacionalidad ?? (f.vinculo.pais ? nombrePais(f.vinculo.pais) : "")) : "",
   ),
-  columnaGeneral("CARGO", 20, (f) => (esPersona(f.vinculo.tipo) ? f.vinculo.cargo : "")),
+  columnaGeneral(DD_MATRIZ_EXCEL_ENCABEZADOS.PERSONA_CARGO, 20, (f) => (esPersona(f.vinculo.tipo) ? f.vinculo.cargo : "")),
   // AA, AB, AC (naranja), AD (lila: conflicto de interes) y AE (naranja)
   ...columnasLista(
     CODIGOS_PERSONA,
@@ -294,4 +304,160 @@ export async function armarLibroMatriz(filas: DdMatrizEvaluacionExportFilaDTO[])
 export async function exportarMatrizExcel(filas: DdMatrizEvaluacionExportFilaDTO[], nombre: string): Promise<void> {
   const buffer = await armarLibroMatriz(filas);
   archivoUtils.descargarBlob(new Blob([buffer], { type: MIME_XLSX }), nombre);
+}
+
+/* ===== Formato vacio con las columnas del formulario de debida diligencia ===== */
+
+const COLOR_GRUPO = "FF1F2937";
+const COLOR_OBLIGATORIO = "FF8E7CC3";
+const FORMATO_TEXTO = "@";
+const FORMATO_FECHA_HORA = "dd/mm/yyyy hh:mm:ss";
+
+/** Formato de celda de las columnas que no deben convertirse (identificadores con ceros, fecha). */
+const FORMATO_COLUMNA: Partial<Record<DdFormularioColumna, string>> = {
+  [DD_FORMULARIO_COLUMNAS.FECHA]: FORMATO_FECHA_HORA,
+  [DD_FORMULARIO_COLUMNAS.DOCUMENTO]: FORMATO_TEXTO,
+  [DD_FORMULARIO_COLUMNAS.REPRESENTANTE_DOCUMENTO]: FORMATO_TEXTO,
+};
+
+/** Columnas de consentimiento: lista con la unica respuesta del formulario. */
+const COLUMNAS_CONSENTIMIENTO = new Set<DdFormularioColumna>([
+  DD_FORMULARIO_COLUMNAS.ACEPTA_DATOS,
+  DD_FORMULARIO_COLUMNAS.ACEPTA_VERIFICACION,
+]);
+
+/**
+ * Arma el formato vacio: la hoja de respuestas con los encabezados del formulario (fila 1, como
+ * la deja Google Sheets) y una hoja de instrucciones.
+ */
+export async function armarFormatoImportacion(): Promise<ArrayBuffer> {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  const borde = { style: "thin" as const, color: { argb: "FF9CA3AF" } };
+  const bordes = { top: borde, left: borde, bottom: borde, right: borde };
+
+  const ws = wb.addWorksheet(DD_FORMULARIO.FORMATO_HOJA_DATOS);
+  DD_FORMULARIO_COLUMNAS_DEF.forEach((columna, i) => {
+    const celda = ws.getCell(1, i + 1);
+    celda.value = columna.encabezado;
+    celda.font = { bold: true, size: 10 };
+    celda.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: columna.obligatoria ? COLOR_OBLIGATORIO : COLOR_ENCABEZADO[DD_MATRIZ_COLORES.COMUN] },
+    };
+    celda.alignment = { vertical: "top", wrapText: true };
+    celda.border = bordes;
+    celda.note = `${columna.obligatoria ? DD_FORMULARIO.OBLIGATORIO : DD_FORMULARIO.OPCIONAL}. ${columna.guia} Ej.: ${columna.ejemplo}`;
+    ws.getColumn(i + 1).width = columna.ancho;
+  });
+  ws.getRow(1).height = 60;
+
+  const aceptacion = DD_FORMULARIO_COLUMNAS_DEF.find((columna) => columna.columna === DD_FORMULARIO_COLUMNAS.ACEPTA_DATOS)?.ejemplo;
+  for (let fila = 2; fila <= DD_FORMULARIO.FORMATO_FILAS + 1; fila += 1) {
+    DD_FORMULARIO_COLUMNAS_DEF.forEach((columna, i) => {
+      const formato = FORMATO_COLUMNA[columna.columna];
+      const consentimiento = COLUMNAS_CONSENTIMIENTO.has(columna.columna) && aceptacion;
+      if (!formato && !consentimiento) return;
+      const celda = ws.getCell(fila, i + 1);
+      if (formato) celda.numFmt = formato;
+      if (consentimiento) {
+        celda.dataValidation = { type: "list", allowBlank: true, formulae: [`"${aceptacion}"`] };
+      }
+    });
+  }
+  ws.views = [{ state: "frozen", xSplit: 0, ySplit: 1 }];
+
+  const guia = wb.addWorksheet(DD_FORMULARIO.FORMATO_HOJA_INSTRUCCIONES);
+  guia.getColumn(1).width = 34;
+  guia.getColumn(2).width = 14;
+  guia.getColumn(3).width = 70;
+  guia.getColumn(4).width = 40;
+  const tituloGuia = guia.getCell(1, 1);
+  tituloGuia.value = DD_FORMULARIO.FORMATO_INSTRUCCIONES_TITULO;
+  tituloGuia.font = { bold: true, size: 14 };
+
+  let filaGuia = 3;
+  for (const nota of DD_FORMULARIO.FORMATO_NOTAS) {
+    guia.mergeCells(filaGuia, 1, filaGuia, 4);
+    const celda = guia.getCell(filaGuia, 1);
+    celda.value = `• ${nota}`;
+    celda.alignment = { vertical: "top", wrapText: true };
+    guia.getRow(filaGuia).height = 30;
+    filaGuia += 1;
+  }
+
+  filaGuia += 1;
+  DD_FORMULARIO.FORMATO_INSTRUCCIONES_COLUMNAS.forEach((texto, i) => {
+    const celda = guia.getCell(filaGuia, i + 1);
+    celda.value = texto;
+    celda.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    celda.fill = { type: "pattern", pattern: "solid", fgColor: { argb: COLOR_GRUPO } };
+    celda.border = bordes;
+  });
+  for (const columna of DD_FORMULARIO_COLUMNAS_DEF) {
+    filaGuia += 1;
+    const valores = [
+      columna.etiqueta,
+      columna.obligatoria ? DD_FORMULARIO.OBLIGATORIO : DD_FORMULARIO.OPCIONAL,
+      columna.guia,
+      columna.ejemplo,
+    ];
+    valores.forEach((valor, i) => {
+      const celda = guia.getCell(filaGuia, i + 1);
+      celda.value = valor;
+      celda.alignment = { vertical: "top", wrapText: true };
+      celda.border = bordes;
+      if (i === 0) celda.font = { bold: columna.obligatoria };
+    });
+  }
+
+  return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+}
+
+/** Descarga el formato vacio con las columnas del formulario (.xlsx). */
+export async function descargarFormatoImportacion(): Promise<void> {
+  const buffer = await armarFormatoImportacion();
+  archivoUtils.descargarBlob(new Blob([buffer], { type: MIME_XLSX }), DD_FORMULARIO.FORMATO_ARCHIVO);
+}
+
+/** Filas del Excel de observaciones: errores de lectura, avisos y decisiones por empresa. */
+export function filasObservacionesImportacion(
+  simulacion: DdMatrizImportacionSimulacionResponseDTO,
+): { fila: number | null; documento: string; empresa: string; tipo: string; detalle: string }[] {
+  const { TIPOS } = DD_MATRIZ_IMPORT_OBSERVACIONES;
+  const filas: { fila: number | null; documento: string; empresa: string; tipo: string; detalle: string }[] =
+    simulacion.errores.map((error) => ({
+      fila: error.fila,
+      documento: error.documento,
+      empresa: "",
+      tipo: TIPOS.ERROR,
+      detalle: error.mensaje,
+    }));
+  for (const empresa of simulacion.empresas) {
+    const base = { fila: empresa.filas[0] ?? null, documento: empresa.documento, empresa: empresa.razonSocial };
+    for (const conflicto of empresa.conflictos) {
+      filas.push({ ...base, tipo: TIPOS.DECISION, detalle: `${conflicto.titulo}: ${conflicto.mensaje}` });
+    }
+    for (const aviso of empresa.advertencias) filas.push({ ...base, tipo: TIPOS.AVISO, detalle: aviso });
+  }
+  return filas;
+}
+
+/** Descarga el Excel de observaciones de la validacion de la importacion. */
+export async function descargarObservacionesImportacion(simulacion: DdMatrizImportacionSimulacionResponseDTO): Promise<void> {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(DD_MATRIZ_IMPORT_OBSERVACIONES.HOJA);
+  ws.columns = [
+    { header: "Fila", key: "fila", width: 8 },
+    { header: "Identificador fiscal", key: "documento", width: 20 },
+    { header: "Empresa", key: "empresa", width: 45 },
+    { header: "Tipo", key: "tipo", width: 12 },
+    { header: "Detalle", key: "detalle", width: 100 },
+  ];
+  ws.getRow(1).font = { bold: true };
+  for (const fila of filasObservacionesImportacion(simulacion)) ws.addRow(fila);
+  const buffer = await wb.xlsx.writeBuffer();
+  archivoUtils.descargarBlob(new Blob([buffer], { type: MIME_XLSX }), DD_MATRIZ_IMPORT_OBSERVACIONES.ARCHIVO);
 }

@@ -119,3 +119,21 @@ export type {
   DdMatrizAutomatizacionCriterioDTO,
   DdMatrizAutomatizacionDTO,
 } from "./dd-matriz-automatizacion.dto";
+export type { DdMatrizImportacionSimularRequestDTO } from "./dd-matriz-importacion-simular-request.dto";
+export type { DdMatrizImportacionAplicarRequestDTO } from "./dd-matriz-importacion-aplicar-request.dto";
+export type { DdMatrizImportacionDecisionDTO } from "./dd-matriz-importacion-decision.dto";
+export type {
+  DdMatrizImportacionFallidaDTO,
+  DdMatrizImportacionResultadoResponseDTO,
+} from "./dd-matriz-importacion-resultado-response.dto";
+export type {
+  DdMatrizImportacionConflictoDTO,
+  DdMatrizImportacionDatoDTO,
+  DdMatrizImportacionDocumentoDTO,
+  DdMatrizImportacionEmpresaDTO,
+  DdMatrizImportacionErrorDTO,
+  DdMatrizImportacionOpcionDTO,
+  DdMatrizImportacionSimulacionResponseDTO,
+  DdMatrizImportacionTotalesDTO,
+  DdMatrizImportacionVinculoDTO,
+} from "./dd-matriz-importacion-simulacion-response.dto";

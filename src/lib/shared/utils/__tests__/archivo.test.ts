@@ -106,3 +106,22 @@ describe("archivoUtils.contentDisposition", () => {
     expect(archivoUtils.contentDisposition("")).toBe(`attachment; filename="archivo"; filename*=UTF-8''archivo`);
   });
 });
+
+describe("archivoUtils.idGoogleDrive / urlVistaPrevia", () => {
+  it("lee el id de los links de Drive del formulario", () => {
+    expect(archivoUtils.idGoogleDrive("https://drive.google.com/open?id=1AbC_d-9")).toBe("1AbC_d-9");
+    expect(archivoUtils.idGoogleDrive("https://drive.google.com/file/d/1AbC_d-9/view?usp=sharing")).toBe("1AbC_d-9");
+    expect(archivoUtils.idGoogleDrive("https://docs.google.com/document/d/1XyZ/edit")).toBe("1XyZ");
+  });
+
+  it("no toma links de otros sitios ni textos sueltos", () => {
+    expect(archivoUtils.idGoogleDrive("https://example.com/open?id=1AbC")).toBeNull();
+    expect(archivoUtils.idGoogleDrive("/uploads/dd/ficha.pdf")).toBeNull();
+    expect(archivoUtils.idGoogleDrive(null)).toBeNull();
+  });
+
+  it("muestra Drive con su visor y deja igual el resto", () => {
+    expect(archivoUtils.urlVistaPrevia("https://drive.google.com/open?id=1AbC")).toBe("https://drive.google.com/file/d/1AbC/preview");
+    expect(archivoUtils.urlVistaPrevia("/uploads/dd/ficha.pdf")).toBe("/uploads/dd/ficha.pdf");
+  });
+});

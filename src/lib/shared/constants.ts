@@ -472,10 +472,11 @@ export const ROLES_PERMISSIONS: Record<Rol, string[]> = {
     "dd:reputacion",
     "dd:panel",
     "dd:matriz",
+    "dd:importar",
     "dd:admin",
   ],
   [ROLES.ASOCIADO]: ["dashboard:view", "eventos:datos", "stands:plano", "auspicios:view", "read:reservas", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "solicitudes:review:asociado"],
-  [ROLES.LOGISTICA]: ["dashboard:view", "eventos:datos", "stands:manage", "stands:pre_reservar", "stands:plano", "auspicios:view", "read:reservas", "approve:logistica", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "dd:ver", "dd:panel", "dd:revision", "dd:matriz"],
+  [ROLES.LOGISTICA]: ["dashboard:view", "eventos:datos", "stands:manage", "stands:pre_reservar", "stands:plano", "auspicios:view", "read:reservas", "approve:logistica", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "dd:ver", "dd:panel", "dd:revision", "dd:matriz", "dd:importar"],
   [ROLES.LEGAL]: ["dashboard:view", "eventos:datos", "stands:plano", "auspicios:view", "read:reservas", "approve:legal", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "solicitudes:review:legal", "dd:ver", "dd:legal"],
   [ROLES.COMUNICACION]: ["dashboard:view", "eventos:datos", "stands:plano", "auspicios:view", "read:reservas", "approve:comunicacion", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "dd:ver", "dd:reputacion"],
   [ROLES.CLIENTE]: ["eventos:datos", "stands:plano", "mis-reservas:view", "write:reservas", "pagos:view", "pagos:manage", "dd:formulario"],
@@ -544,6 +545,7 @@ export const ALL_PERMISSIONS = [
   { key: "dd:matriz", label: "Matriz de evaluacion DD", descripcion: "Registrar la matriz de evaluacion de debida diligencia por vinculo (empresa/persona)", section: "debida_diligencia" },
   { key: "dd:informes", label: "Informes DD", descripcion: "Ver los informes de debida diligencia por empresa y generar su PDF", section: "debida_diligencia" },
   { key: "dd:repositorio", label: "Centro documental DD", descripcion: "Ver el centro documental, importar evidencias por carpeta (con sugerencia de IA) y eliminar las evidencias propias", section: "debida_diligencia" },
+  { key: "dd:importar", label: "Importar vínculos y documentos DD", descripcion: "Importar desde la matriz el Excel de vínculos y el ZIP de documentos base de debida diligencia", section: "debida_diligencia" },
   { key: "dd:admin", label: "Administracion de Debida Diligencia", descripcion: "Configurar reglas, plazos, links y auditoria del modulo", section: "debida_diligencia" },
 ] as const;
 
@@ -606,6 +608,7 @@ export const PERMISSIONS = {
   DD_MATRIZ: "dd:matriz",
   DD_INFORMES: "dd:informes",
   DD_REPOSITORIO: "dd:repositorio",
+  DD_IMPORTAR: "dd:importar",
   DD_ADMIN: "dd:admin",
 } as const satisfies Record<string, Permission>;
 
@@ -2364,6 +2367,8 @@ export const DD_HISTORIAL_TIPOS = {
   REVALIDACION_OBSERVADA: "revalidacion_observada",
   /** SIG empezo a trabajar la DD: pasa de Documentacion recibida a En revision. */
   INICIO_REVISION: "inicio_revision",
+  /** DD creada o completada desde el Excel de respuestas del formulario. */
+  IMPORTACION: "importacion",
 } as const;
 
 export type DdHistorialTipo = (typeof DD_HISTORIAL_TIPOS)[keyof typeof DD_HISTORIAL_TIPOS];
@@ -2390,6 +2395,7 @@ export const DD_HISTORIAL_TIPO_LABELS: Record<DdHistorialTipo, string> = {
   [DD_HISTORIAL_TIPOS.REVALIDACION_APROBADA]: "Declaración de vigencia aprobada",
   [DD_HISTORIAL_TIPOS.REVALIDACION_OBSERVADA]: "Declaración de vigencia observada",
   [DD_HISTORIAL_TIPOS.INICIO_REVISION]: "Inicio de revisión",
+  [DD_HISTORIAL_TIPOS.IMPORTACION]: "Importación",
 };
 
 /** Etapa en que queda la DD al enviarla; define el estado que se informa al cliente por correo. */
@@ -3359,6 +3365,632 @@ export const DD_REPOSITORIO_IMPORT_CATEGORIA_AYUDAS: Record<string, string> = {
     "Reporte de central de riesgo o Sentinell correspondiente a una persona nacional (representante o beneficiario).",
 };
 
+/* ===== Importacion de DD desde el Excel de respuestas del formulario (Google Forms) ===== */
+
+/**
+ * Encabezados de la matriz oficial que identifican a la empresa y a sus vinculos
+ * (los escribe el export de la matriz).
+ */
+export const DD_MATRIZ_EXCEL_ENCABEZADOS = {
+  RAZON_SOCIAL: "RAZON SOCIAL EMPRESA / PERSONA",
+  RUC: "RUC / ID",
+  AMBITO: "EMPRESA NACIONAL O EXTRANJERA",
+  NACIONALIDAD: "NACIONALIDAD",
+  ACTIVIDAD: "ACTIVIDAD ECONÓMICA",
+  FECHA_INICIO: "FECHA INICIO DE ACTIVIDADES",
+  ESTADO_CONTRIBUYENTE: "ESTADO DE CONTRIBUYENTE",
+  DIRECCION: "DIRECCIÓN LEGAL",
+  HISTORIAL: "HISTORIAL CON IIMP",
+  BENEFICIO: "BENEFICIO MUTUO",
+  MOTIVO: "MOTIVO DE LA EVALUACIÓN",
+  EVENTO: "EVENTO O PROYECTO ASOCIADO",
+  PERSONA: "REPRESENTANTE LEGAL / OTRAS PERSONAS o EMPRESAS VINCULAS",
+  PERSONA_DOCUMENTO: "DOCUMENTO DE IDENTIDAD",
+  PERSONA_NACIONALIDAD: "NACIONALIDAD (PERSONA)",
+  PERSONA_CARGO: "CARGO",
+} as const;
+
+export type DdMatrizExcelEncabezado = (typeof DD_MATRIZ_EXCEL_ENCABEZADOS)[keyof typeof DD_MATRIZ_EXCEL_ENCABEZADOS];
+
+/** Columnas del Excel de respuestas del formulario de debida diligencia. */
+export const DD_FORMULARIO_COLUMNAS = {
+  FECHA: "fecha",
+  ACEPTA_DATOS: "aceptaDatos",
+  ACEPTA_VERIFICACION: "aceptaVerificacion",
+  RELACION: "relacion",
+  RAZON_SOCIAL: "razonSocial",
+  DOCUMENTO: "documento",
+  PAIS: "pais",
+  ACTIVIDAD: "actividad",
+  ACTIVIDAD_OTRO: "actividadOtro",
+  REPRESENTANTE_NOMBRE: "representanteNombre",
+  REPRESENTANTE_DOCUMENTO: "representanteDocumento",
+  REPRESENTANTE_NACIONALIDAD: "representanteNacionalidad",
+  BENEFICIARIOS: "beneficiarios",
+  DOC_FICHA_RUC: "docFichaRuc",
+  DOC_PODERES: "docPoderes",
+  DOC_IDENTIDAD: "docIdentidad",
+  DOC_DECLARACION: "docDeclaracion",
+  EMAIL: "email",
+} as const;
+export type DdFormularioColumna = (typeof DD_FORMULARIO_COLUMNAS)[keyof typeof DD_FORMULARIO_COLUMNAS];
+
+export interface DdFormularioColumnaDef {
+  columna: DdFormularioColumna;
+  /** Nombre corto para mensajes e instrucciones. */
+  etiqueta: string;
+  /** Encabezado exacto del formulario (lo escribe el formato vacio). */
+  encabezado: string;
+  /**
+   * Frase (texto normalizado) que identifica la columna aunque cambie el numero de la
+   * pregunta. Manda la columna que empieza con la frase; si ninguna, la primera que la contiene.
+   */
+  clave: string;
+  obligatoria: boolean;
+  /** Documento de la DD que trae el link de Google Drive de la columna. */
+  documento?: DdDocumentoTipo;
+  /** Ancho sugerido en el formato vacio. */
+  ancho: number;
+  /** Guia para llenar la columna (hoja Instrucciones del formato). */
+  guia: string;
+  ejemplo: string;
+}
+
+/** Columnas del formulario, en su orden. Solo razon social e identificador fiscal son obligatorias. */
+export const DD_FORMULARIO_COLUMNAS_DEF: readonly DdFormularioColumnaDef[] = [
+  {
+    columna: DD_FORMULARIO_COLUMNAS.FECHA,
+    etiqueta: "Marca temporal",
+    encabezado: "Marca temporal",
+    clave: "MARCA TEMPORAL",
+    obligatoria: false,
+    ancho: 20,
+    guia: "Fecha y hora de la respuesta (hora de Lima). Si el RUC respondió varias veces, manda la más reciente.",
+    ejemplo: "01/10/2026 17:02:51",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.ACEPTA_DATOS,
+    etiqueta: "Acepta tratamiento de datos",
+    encabezado:
+      "1. Acepto que el IIMP, trate los datos personales compartidos con la finalidad de gestionar mi participación en los eventos del IIMP. Estoy informado/a de que puedo ejercer mis derechos ARCO.",
+    clave: "TRATE LOS DATOS PERSONALES",
+    obligatoria: false,
+    ancho: 18,
+    guia: "Consentimiento de tratamiento de datos personales.",
+    ejemplo: "Sí, acepto",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.ACEPTA_VERIFICACION,
+    etiqueta: "Acepta DD reforzada",
+    encabezado:
+      "2. Acepta que el IIMP podrá aplicar debida diligencia reforzada, cuando el perfil de riesgo de la contraparte así lo justifique.",
+    clave: "APLICAR DEBIDA DILIGENCIA REFORZADA",
+    obligatoria: false,
+    ancho: 18,
+    guia: "Consentimiento de debida diligencia reforzada.",
+    ejemplo: "Sí, acepto",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.RELACION,
+    etiqueta: "Tipo de relación comercial",
+    encabezado: "3. Tipo de relación comercial o vinculo con el IIMP",
+    clave: "TIPO DE RELACION COMERCIAL",
+    obligatoria: false,
+    ancho: 26,
+    guia: "Uno o varios separados por coma: Auspiciador, Exhibidor, Asociado Adherente, Media Partner, Proveedor, Alquileres u Otro.",
+    ejemplo: "Auspiciador, Exhibidor",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.RAZON_SOCIAL,
+    etiqueta: "Razón social",
+    encabezado: "4. Razón social:",
+    clave: "RAZON SOCIAL",
+    obligatoria: true,
+    ancho: 36,
+    guia: "Razón social de la empresa, o nombres y apellidos si es persona natural.",
+    ejemplo: "MINERA ANDINA S.A.C.",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.DOCUMENTO,
+    etiqueta: "Identificador fiscal",
+    encabezado: "5. Identificador Fiscal (RUC en caso de empresa peruana):",
+    clave: "IDENTIFICADOR FISCAL",
+    obligatoria: true,
+    ancho: 18,
+    guia: "RUC de 11 dígitos si es peruana; si es extranjera, su identificador fiscal (letras y números). Persona natural: su DNI.",
+    ejemplo: "20123456789",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.PAIS,
+    etiqueta: "País de constitución",
+    encabezado: "6. País de constitución de la empresa:",
+    clave: "PAIS DE CONSTITUCION",
+    obligatoria: false,
+    ancho: 16,
+    guia: "País de constitución de la empresa.",
+    ejemplo: "PERÚ",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.ACTIVIDAD,
+    etiqueta: "Actividad económica",
+    encabezado: "7. Actividad económica principal:",
+    clave: "ACTIVIDAD ECONOMICA PRINCIPAL",
+    obligatoria: false,
+    ancho: 30,
+    guia: "Una de las opciones del formulario. Si no está en la lista, escribe «Otro» y detállala en la columna siguiente.",
+    ejemplo: "Productos y equipos manufacturados",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.ACTIVIDAD_OTRO,
+    etiqueta: "Detalle de la actividad (Otro)",
+    encabezado: 'En caso de haber marcado "otro" en la pregunta anterior, indicar cual:',
+    clave: "INDICAR CUAL",
+    obligatoria: false,
+    ancho: 30,
+    guia: "Detalle de la actividad cuando es «Otro».",
+    ejemplo: "Alquiler y venta de andamios",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.REPRESENTANTE_NOMBRE,
+    etiqueta: "Representante legal",
+    encabezado: "8. Nombre completo del Representante Legal:",
+    clave: "NOMBRE COMPLETO DEL REPRESENTANTE LEGAL",
+    obligatoria: false,
+    ancho: 30,
+    guia: "Nombres y apellidos del representante legal.",
+    ejemplo: "JUAN PÉREZ GÓMEZ",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.REPRESENTANTE_DOCUMENTO,
+    etiqueta: "Documento del representante",
+    encabezado: "9. Número de documento de identidad del Representante Legal (DNI o Carnet)",
+    clave: "NUMERO DE DOCUMENTO DE IDENTIDAD DEL REPRESENTANTE",
+    obligatoria: false,
+    ancho: 18,
+    guia: "Un solo documento: DNI, carnet de extranjería o pasaporte.",
+    ejemplo: "45123456",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.REPRESENTANTE_NACIONALIDAD,
+    etiqueta: "Nacionalidad del representante",
+    encabezado: "10. Nacionalidad de Representante Legal:",
+    clave: "NACIONALIDAD DE REPRESENTANTE LEGAL",
+    obligatoria: false,
+    ancho: 16,
+    guia: "Nacionalidad del representante legal.",
+    ejemplo: "Peruana",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.BENEFICIARIOS,
+    etiqueta: "Beneficiarios (10% o más)",
+    encabezado:
+      "11. Indique las personas naturales o jurídicas que posean directa o indirectamente el 10% o más de participación en la empresa. (deben consignar Nombres o Razón Social / Documento de identidad o Identificación fiscal / Nacionalidad / % participación), esta información debe ser consignada una tras otra, según el número de personas naturales y jurídicas.",
+    clave: "10 O MAS DE PARTICIPACION",
+    obligatoria: false,
+    ancho: 50,
+    guia: "Una persona o empresa por línea: Nombre / Documento / Nacionalidad / % participación. Lo que no se pueda leer queda como aviso para cargarlo a mano.",
+    ejemplo: "ANA TORRES RÍOS / 41234567 / PERUANA / 60%",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.DOC_FICHA_RUC,
+    etiqueta: "Ficha RUC",
+    encabezado: "12. Adjuntar Ficha RUC o Identificación Fiscal con antigüedad menor de 3 meses",
+    clave: "ADJUNTAR FICHA RUC",
+    obligatoria: false,
+    documento: DD_DOCUMENTOS.FICHA_RUC,
+    ancho: 40,
+    guia: "Link de Google Drive del archivo.",
+    ejemplo: "https://drive.google.com/open?id=…",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.DOC_PODERES,
+    etiqueta: "Vigencia de poderes",
+    encabezado: "13. Adjuntar Vigencia de poderes del Representante Legal  con antigüedad menor de 3 meses",
+    clave: "VIGENCIA DE PODERES",
+    obligatoria: false,
+    documento: DD_DOCUMENTOS.PODERES,
+    ancho: 40,
+    guia: "Link de Google Drive del archivo.",
+    ejemplo: "https://drive.google.com/open?id=…",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.DOC_IDENTIDAD,
+    etiqueta: "Documento de identidad del representante",
+    encabezado: "14. Adjuntar Documento de Identidad del Representante Legal (ambos lados en un solo documento)",
+    clave: "ADJUNTAR DOCUMENTO DE IDENTIDAD",
+    obligatoria: false,
+    documento: DD_DOCUMENTOS.IDENTIDAD_REPRESENTANTE,
+    ancho: 40,
+    guia: "Link de Google Drive del archivo.",
+    ejemplo: "https://drive.google.com/open?id=…",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.DOC_DECLARACION,
+    etiqueta: "Declaración jurada de compromiso",
+    encabezado: "15. Subir la Declaración Jurada de Compromiso de Actualización de Información. Se adjunta formato.",
+    clave: "DECLARACION JURADA DE COMPROMISO",
+    obligatoria: false,
+    documento: DD_DOCUMENTOS.DECLARACION_JURADA,
+    ancho: 40,
+    guia: "Link de Google Drive del archivo.",
+    ejemplo: "https://drive.google.com/open?id=…",
+  },
+  {
+    columna: DD_FORMULARIO_COLUMNAS.EMAIL,
+    etiqueta: "Correo electrónico",
+    encabezado: "Dirección de correo electrónico",
+    clave: "DIRECCION DE CORREO ELECTRONICO",
+    obligatoria: false,
+    ancho: 28,
+    guia: "Correo de contacto de quien respondió.",
+    ejemplo: "contacto@empresa.com",
+  },
+];
+
+/** Lectura del formulario: valores, alias y limites. */
+export const DD_FORMULARIO = {
+  /** Google Sheets guarda la marca temporal en hora de Lima (UTC-5, sin horario de verano). */
+  UTC_OFFSET_HORAS: -5,
+  /** Respuesta afirmativa de los consentimientos ("Sí, acepto"). */
+  ACEPTA: "SI",
+  /** Respuestas que significan "no hay" (beneficiarios, relacion). Texto normalizado. */
+  VALORES_VACIOS: ["NO", "NINGUNO", "NINGUNA", "NO APLICA", "N A", "NA", "NO HAY", "NINGUNO A", "0", "1", "2"],
+  /** Variantes del catalogo de actividad economica que trae el formulario. Texto normalizado -> catalogo. */
+  ACTIVIDAD_ALIAS: {
+    "PRODUCCION DE ENERGIA Y PRODUCTOS DE SERVICIOS PUBLICOS": "Producción de energía y servicios públicos",
+    "SERVICIOS PUBLICOS Y SERVICIOS ASOCIADOS": "Servicios públicos y asociados",
+  } as Record<string, string>,
+  /** Minimo de digitos de un documento de identidad o identificador fiscal escrito en texto libre. */
+  MIN_DIGITOS_DOCUMENTO: 6,
+  /** Formato vacio con las columnas del formulario. */
+  FORMATO_ARCHIVO: "formato-respuestas-formulario-dd.xlsx",
+  FORMATO_HOJA_DATOS: "Respuestas de formulario 1",
+  FORMATO_HOJA_INSTRUCCIONES: "Instrucciones",
+  FORMATO_FILAS: 1000,
+  FORMATO_INSTRUCCIONES_TITULO: "CÓMO LLENAR EL FORMATO",
+  FORMATO_INSTRUCCIONES_COLUMNAS: ["Columna", "¿Obligatoria?", "Qué poner", "Ejemplo"],
+  FORMATO_NOTAS: [
+    "Lo normal es subir tal cual el Excel de respuestas del Google Form (Archivo > Descargar > Microsoft Excel). Este formato sirve para cargar respuestas a mano.",
+    "Una fila por respuesta (una empresa). No cambies los encabezados de la fila 1: el sistema lee las columnas por su texto.",
+    "En cada fila son obligatorios la razón social y el identificador fiscal.",
+    "Los documentos van como links de Google Drive: la DD guarda el link y se abre con una cuenta con acceso a la carpeta del formulario.",
+    "Si la DD ya existe en el evento, solo se completa lo que está vacío; lo distinto se muestra en la revisión y no se aplica.",
+  ],
+  OBLIGATORIO: "Obligatorio",
+  OPCIONAL: "Opcional",
+} as const;
+
+/**
+ * Vocabulario para leer el texto libre de beneficiarios y documentos del formulario.
+ * Todo en texto normalizado y sin espacios (ver normalizarTexto).
+ */
+export const DD_FORMULARIO_LECTURA = {
+  /** Palabras que rodean un dato y no son parte del nombre ("DNI:", "con", "nacionalidad"...). */
+  ETIQUETAS: [
+    "DNI", "DNIS", "RUC", "CE", "RUT", "NIF", "NIT", "CUIT", "ACN", "ABN", "CARNET", "CARNE", "EXTRANJERIA",
+    "PASAPORTE", "PAS", "DOC", "DOCUMENTO", "IDENTIDAD", "IDENTIFICACION", "IDENTIFICADOR", "FISCAL", "TRIB",
+    "TRIBUTARIO", "TRIBUTARIA", "NO", "DOM", "DOMICILIADO", "SIN", "N", "NRO", "NUMERO", "NUM", "ID", "NACIONALIDAD",
+    "PAIS", "CONSTITUCION", "PARTICIPACION", "PARTICIPACIONES", "DIRECTA", "INDIRECTA", "ACCIONES", "ACCION",
+    "TOTAL", "PORCENTAJE", "NACIONAL", "EXTRANJERA", "EXTRANJERO", "CON", "SU", "Y", "E", "O",
+  ],
+  /** Conectores que pueden cerrar un fragmento pero tambien empezar un apellido ("De la Cruz"). */
+  CONECTORES_FINALES: ["DE", "DEL", "LA", "EL", "LOS", "LAS"],
+  /**
+   * Prefijos pegados al numero que no son parte del documento ("RUC-20...", "ACN108..."). Son
+   * alternativas de una expresion regular; el ultimo es la etiqueta de SUNAT para el documento
+   * tributario de un no domiciliado ("DOC.TRIB.NO.DOM.SIN.RUC-1234567-8").
+   */
+  PREFIJOS_DOCUMENTO: ["RUC", "DNI", "RUT", "NIF", "NIT", "CUIT", "ACN", "ABN", "CE", "DOC\\.TRIB\\.NO\\.DOM\\.SIN\\.RUC"],
+  /** Marcas de persona juridica en el nombre (palabras o siglas normalizadas). */
+  MARCAS_EMPRESA: [
+    "S A", "S A C", "S A A", "S A S", "S R L", "E I R L", "S L", "B V", "N V", "S P A", "L D A", "SA", "SAC", "SAA",
+    "SAS", "SRL", "EIRL", "SPA", "BV", "NV", "LTD", "LTDA", "LIMITED", "LIMITADA", "INC", "CORP", "CORPORATION", "GMBH", "AG",
+    "HOLDING", "HOLDINGS", "PTY", "LLC", "PLC", "LDA", "COMPANY", "GROUP", "GRUPO", "SOCIEDAD", "INVERSIONES", "CO",
+  ],
+  /** Inicio de RUC de persona juridica peruana. */
+  PREFIJO_RUC_EMPRESA: "20",
+  /** Formas societarias escritas completas y su sigla, para comparar razones sociales. */
+  FORMAS_SOCIETARIAS: {
+    "SOCIEDAD ANONIMA CERRADA": "SAC",
+    "SOCIEDAD ANONIMA ABIERTA": "SAA",
+    "SOCIEDAD ANONIMA": "SA",
+    "SOCIEDAD COMERCIAL DE RESPONSABILIDAD LIMITADA": "SRL",
+    "EMPRESA INDIVIDUAL DE RESPONSABILIDAD LIMITADA": "EIRL",
+  } as Record<string, string>,
+  /** Separador entre la razon social y el nombre comercial ("EMPRESA S.A.C. - MARCA"). */
+  SEPARADOR_NOMBRE_COMERCIAL: " - ",
+  /** Largo minimo para aceptar que una razon social empieza con la otra. */
+  MIN_LARGO_RAZON_SOCIAL: 6,
+} as const;
+
+/**
+ * Limites del archivo. El proxy de Next corta los cuerpos de mas de 10 MB, asi que el
+ * Excel (con la sobrecarga del multipart) se queda por debajo.
+ */
+export const DD_MATRIZ_IMPORTACION = {
+  MAX_BYTES: 8 * BYTES_POR_MB,
+  MAX_FILAS: 5000,
+  EXTENSION: "xlsx",
+  ACCEPT: ".xlsx",
+  /** Filas iniciales donde se busca la de encabezados (Google Sheets la deja en la 1). */
+  FILAS_BUSQUEDA_ENCABEZADO: 10,
+  /** Empresas que se muestran por tanda en la revision de la simulacion. */
+  PAGINA_REVISION: 50,
+  /** SHA-256 en hexadecimal del Excel (dd_importacion.hash). */
+  LARGO_HASH: 64,
+  /** Empresas registradas parecidas que se ofrecen por cada empresa nueva del Excel. */
+  MAX_CANDIDATOS: 3,
+  /** Largo maximo del valor de una decision y de la clave de un item (validacion del request). */
+  LARGO_DECISION: 80,
+  LARGO_CLAVE_ITEM: 120,
+  /** Items desmarcables por empresa (datos, vinculos y documentos). */
+  MAX_ITEMS_EMPRESA: 60,
+} as const;
+
+/** Links de Google Drive (documentos del formulario de DD). */
+export const GOOGLE_DRIVE = {
+  HOSTS: ["drive.google.com", "docs.google.com"] as readonly string[],
+  /** Visor embebible: se ve si la cuenta de Google del navegador tiene acceso al archivo. */
+  VISTA_PREVIA: "https://drive.google.com/file/d/{id}/preview",
+} as const;
+
+/** Largo maximo de cada columna que llena el importador (se recorta para no romper el lote). */
+/**
+ * Largo maximo de cada columna de la BD que llena el importador (igual al @db.VarChar del schema;
+ * un test lo compara). Un valor mas largo no se importa: recortado seria otro dato.
+ */
+export const DD_MATRIZ_IMPORT_LARGOS = {
+  /** empresa.razon_social */
+  RAZON_SOCIAL: 200,
+  NOMBRE: 200,
+  /** debida_diligencia.representante_documento */
+  DOCUMENTO_REPRESENTANTE: 20,
+  /** debida_diligencia_beneficiario.documento */
+  DOCUMENTO_BENEFICIARIO: 30,
+  TIPO_DOCUMENTO: 30,
+  NACIONALIDAD: 80,
+  PAIS: 80,
+  ACTIVIDAD: 120,
+  OTRO: 200,
+  EMAIL: 200,
+  NOMBRE_DOCUMENTO: 250,
+  /** Un link mas largo no se guarda: recortado deja de abrir. */
+  URL: 500,
+  HISTORIAL_DETALLE: 1500,
+} as const;
+
+/** Que pasa con el expediente de cada empresa del archivo. */
+export const DD_MATRIZ_IMPORT_ACCIONES = {
+  CREAR: "crear",
+  COMPLETAR: "completar",
+  SIN_CAMBIOS: "sin_cambios",
+  OMITIR: "omitir",
+  /** El usuario decidio no importarla (o la desmarco). */
+  NO_IMPORTAR: "no_importar",
+} as const;
+export type DdMatrizImportAccion = (typeof DD_MATRIZ_IMPORT_ACCIONES)[keyof typeof DD_MATRIZ_IMPORT_ACCIONES];
+
+export const DD_MATRIZ_IMPORT_ACCION_LABELS: Record<DdMatrizImportAccion, string> = {
+  [DD_MATRIZ_IMPORT_ACCIONES.CREAR]: "Se crea",
+  [DD_MATRIZ_IMPORT_ACCIONES.COMPLETAR]: "Se completa",
+  [DD_MATRIZ_IMPORT_ACCIONES.SIN_CAMBIOS]: "Sin cambios",
+  [DD_MATRIZ_IMPORT_ACCIONES.OMITIR]: "Se omite",
+  [DD_MATRIZ_IMPORT_ACCIONES.NO_IMPORTAR]: "No se importa",
+};
+
+/** Que pasa con cada vinculo (representante, beneficiario o empresa vinculada) del archivo. */
+export const DD_MATRIZ_IMPORT_VINCULO_ACCIONES = {
+  NUEVO: "nuevo",
+  COMPLETAR: "completar",
+  SIN_CAMBIOS: "sin_cambios",
+} as const;
+export type DdMatrizImportVinculoAccion =
+  (typeof DD_MATRIZ_IMPORT_VINCULO_ACCIONES)[keyof typeof DD_MATRIZ_IMPORT_VINCULO_ACCIONES];
+
+export const DD_MATRIZ_IMPORT_VINCULO_ACCION_LABELS: Record<DdMatrizImportVinculoAccion, string> = {
+  [DD_MATRIZ_IMPORT_VINCULO_ACCIONES.NUEVO]: "Nuevo",
+  [DD_MATRIZ_IMPORT_VINCULO_ACCIONES.COMPLETAR]: "Se completa",
+  [DD_MATRIZ_IMPORT_VINCULO_ACCIONES.SIN_CAMBIOS]: "Sin cambios",
+};
+
+/** Que pasa con cada documento (link de Drive) del archivo. */
+export const DD_MATRIZ_IMPORT_DOCUMENTO_ACCIONES = {
+  NUEVO: "nuevo",
+  YA_CARGADO: "ya_cargado",
+} as const;
+export type DdMatrizImportDocumentoAccion =
+  (typeof DD_MATRIZ_IMPORT_DOCUMENTO_ACCIONES)[keyof typeof DD_MATRIZ_IMPORT_DOCUMENTO_ACCIONES];
+
+export const DD_MATRIZ_IMPORT_DOCUMENTO_ACCION_LABELS: Record<DdMatrizImportDocumentoAccion, string> = {
+  [DD_MATRIZ_IMPORT_DOCUMENTO_ACCIONES.NUEVO]: "Se agrega",
+  [DD_MATRIZ_IMPORT_DOCUMENTO_ACCIONES.YA_CARGADO]: "Ya cargado",
+};
+
+/** Un dato vacio se completa; uno distinto al grabado solo se informa. */
+export const DD_MATRIZ_IMPORT_DATO_ACCIONES = {
+  COMPLETAR: "completar",
+  DIFERENCIA: "diferencia",
+} as const;
+export type DdMatrizImportDatoAccion =
+  (typeof DD_MATRIZ_IMPORT_DATO_ACCIONES)[keyof typeof DD_MATRIZ_IMPORT_DATO_ACCIONES];
+
+/** Campos de la DD y de sus vinculos que el importador puede completar. */
+export const DD_MATRIZ_IMPORT_CAMPOS = {
+  PAIS: "pais",
+  ACTIVIDAD: "actividadEconomica",
+  RELACION: "tipoRelacionComercial",
+  EMAIL: "email",
+  ACEPTA_DATOS: "aceptaDatos",
+  ACEPTA_VERIFICACION: "aceptaVerificacion",
+  NOMBRE: "nombre",
+  DOCUMENTO: "documento",
+  NACIONALIDAD: "nacionalidad",
+} as const;
+export type DdMatrizImportCampo = (typeof DD_MATRIZ_IMPORT_CAMPOS)[keyof typeof DD_MATRIZ_IMPORT_CAMPOS];
+
+export const DD_MATRIZ_IMPORT_CAMPO_LABELS: Record<DdMatrizImportCampo, string> = {
+  [DD_MATRIZ_IMPORT_CAMPOS.PAIS]: "País de constitución",
+  [DD_MATRIZ_IMPORT_CAMPOS.ACTIVIDAD]: "Actividad económica",
+  [DD_MATRIZ_IMPORT_CAMPOS.RELACION]: "Tipo de relación comercial",
+  [DD_MATRIZ_IMPORT_CAMPOS.EMAIL]: "Correo de contacto",
+  [DD_MATRIZ_IMPORT_CAMPOS.ACEPTA_DATOS]: "Acepta tratamiento de datos",
+  [DD_MATRIZ_IMPORT_CAMPOS.ACEPTA_VERIFICACION]: "Acepta DD reforzada",
+  [DD_MATRIZ_IMPORT_CAMPOS.NOMBRE]: "Nombre",
+  [DD_MATRIZ_IMPORT_CAMPOS.DOCUMENTO]: "Documento de identidad",
+  [DD_MATRIZ_IMPORT_CAMPOS.NACIONALIDAD]: "Nacionalidad",
+};
+
+/** Estados de una DD del portal que el cliente aun esta llenando: no se tocan. */
+export const DD_MATRIZ_IMPORT_ESTADOS_EN_CURSO: readonly string[] = [DD_ESTADOS.BORRADOR, DD_ESTADOS.PENDIENTE];
+
+/** DD con resultado final (APTO / NO APTO): completarla es una decision del usuario. */
+export const DD_MATRIZ_IMPORT_ESTADOS_CERRADOS: readonly string[] = [DD_ESTADOS.APROBADA, DD_ESTADOS.RECHAZADA];
+
+/** DD de otro evento que sigue en tramite: crear otra en este evento puede duplicar el trabajo. */
+export const DD_MATRIZ_IMPORT_ESTADOS_ACTIVOS: readonly string[] = [
+  DD_ESTADOS.PENDIENTE,
+  DD_ESTADOS.DOCUMENTACION_RECIBIDA,
+  DD_ESTADOS.EN_REVISION,
+  DD_ESTADOS.EN_LEGAL,
+  DD_ESTADOS.OBSERVADA,
+];
+
+/** Situaciones en que el usuario decide que hacer con una empresa del Excel. */
+export const DD_MATRIZ_IMPORT_CONFLICTOS = {
+  RESPUESTA_REPETIDA: "respuesta_repetida",
+  EMPRESA_PARECIDA: "empresa_parecida",
+  PORTAL_EN_CURSO: "portal_en_curso",
+  DD_CERRADA: "dd_cerrada",
+  DD_OTRO_EVENTO: "dd_otro_evento",
+} as const;
+export type DdMatrizImportConflicto = (typeof DD_MATRIZ_IMPORT_CONFLICTOS)[keyof typeof DD_MATRIZ_IMPORT_CONFLICTOS];
+
+export const DD_MATRIZ_IMPORT_CONFLICTO_LABELS: Record<DdMatrizImportConflicto, string> = {
+  [DD_MATRIZ_IMPORT_CONFLICTOS.RESPUESTA_REPETIDA]: "RUC repetido en el Excel",
+  [DD_MATRIZ_IMPORT_CONFLICTOS.EMPRESA_PARECIDA]: "Posible empresa duplicada",
+  [DD_MATRIZ_IMPORT_CONFLICTOS.PORTAL_EN_CURSO]: "DD del portal en curso",
+  [DD_MATRIZ_IMPORT_CONFLICTOS.DD_CERRADA]: "DD cerrada en el evento",
+  [DD_MATRIZ_IMPORT_CONFLICTOS.DD_OTRO_EVENTO]: "DD en otro evento",
+};
+
+/**
+ * Opciones de cada conflicto. USAR_EMPRESA y USAR_FILA llevan su dato tras el separador
+ * ("usar_empresa:<id>", "usar_fila:12").
+ */
+export const DD_MATRIZ_IMPORT_DECISIONES = {
+  COMBINAR: "combinar",
+  USAR_FILA: "usar_fila",
+  USAR_EMPRESA: "usar_empresa",
+  CREAR_EMPRESA: "crear_empresa",
+  CREAR_DD: "crear_dd",
+  COMPLETAR: "completar",
+  NO_TOCAR: "no_tocar",
+  OMITIR: "omitir",
+  NO_IMPORTAR: "no_importar",
+} as const;
+export type DdMatrizImportDecisionValor = (typeof DD_MATRIZ_IMPORT_DECISIONES)[keyof typeof DD_MATRIZ_IMPORT_DECISIONES];
+
+/** Separador entre la opcion y su dato en el valor de una decision. */
+export const DD_MATRIZ_IMPORT_DECISION_SEPARADOR = ":";
+
+/** Como coincide la empresa del Excel con una registrada. */
+export const DD_MATRIZ_IMPORT_COINCIDENCIAS = {
+  /** Mismo identificador fiscal. */
+  EXACTA: "exacta",
+  /** El usuario eligio una empresa parecida. */
+  ELEGIDA: "elegida",
+  /** Candidata por una variante del documento (DNI / RUC 10, digito verificador, ceros). */
+  DOCUMENTO: "documento",
+  /** Candidata por razon social equivalente. */
+  RAZON_SOCIAL: "razon_social",
+} as const;
+export type DdMatrizImportCoincidencia = (typeof DD_MATRIZ_IMPORT_COINCIDENCIAS)[keyof typeof DD_MATRIZ_IMPORT_COINCIDENCIAS];
+
+/** Pasos del asistente de importacion. */
+export const DD_MATRIZ_IMPORT_PASOS = {
+  SUBIR: 1,
+  VALIDAR: 2,
+  DECIDIR: 3,
+  SELECCION: 4,
+  CONFIRMAR: 5,
+  RESULTADO: 6,
+} as const;
+export type DdMatrizImportPaso = (typeof DD_MATRIZ_IMPORT_PASOS)[keyof typeof DD_MATRIZ_IMPORT_PASOS];
+
+export const DD_MATRIZ_IMPORT_PASO_LABELS: Record<DdMatrizImportPaso, string> = {
+  [DD_MATRIZ_IMPORT_PASOS.SUBIR]: "Subir",
+  [DD_MATRIZ_IMPORT_PASOS.VALIDAR]: "Validar",
+  [DD_MATRIZ_IMPORT_PASOS.DECIDIR]: "Decidir",
+  [DD_MATRIZ_IMPORT_PASOS.SELECCION]: "Qué se importa",
+  [DD_MATRIZ_IMPORT_PASOS.CONFIRMAR]: "Confirmar",
+  [DD_MATRIZ_IMPORT_PASOS.RESULTADO]: "Resultado",
+};
+
+/** Excel de observaciones de la validacion (errores, avisos y decisiones). */
+export const DD_MATRIZ_IMPORT_OBSERVACIONES = {
+  HOJA: "Observaciones",
+  ARCHIVO: "observaciones-importacion-dd.xlsx",
+  TIPOS: { ERROR: "Error", AVISO: "Aviso", DECISION: "Decisión" },
+} as const;
+
+/** Prefijo de la clave de cada item que el usuario puede desmarcar en "Que se importa". */
+export const DD_MATRIZ_IMPORT_CLAVES = {
+  DATO: "dato",
+  VINCULO: "vinculo",
+  DOCUMENTO: "documento",
+} as const;
+
+export const DD_MATRIZ_IMPORT_MENSAJES = {
+  SIN_PERMISO: "Sin permiso para importar vínculos y documentos de debida diligencia",
+  EVENTO_REQUERIDO: "Elige el evento donde se importan las debidas diligencias",
+  EVENTO_NO_EXISTE: "El evento elegido no existe",
+  ARCHIVO_REQUERIDO: "Selecciona el Excel de respuestas del formulario",
+  ARCHIVO_FORMATO: "Usa el Excel de respuestas del formulario (.xlsx)",
+  ARCHIVO_TAMANO: `El Excel supera el máximo de ${DD_MATRIZ_IMPORTACION.MAX_BYTES / BYTES_POR_MB} MB`,
+  ARCHIVO_ILEGIBLE: "No se pudo leer el Excel: revisa que sea un .xlsx válido",
+  SIN_HOJAS: "El Excel no tiene hojas",
+  SIN_ENCABEZADOS:
+    "No se encontraron las columnas «Razón social» e «Identificador Fiscal»: usa el Excel de respuestas del formulario de debida diligencia",
+  SIN_FILAS: "El Excel no tiene respuestas para importar",
+  DEMASIADAS_FILAS: "El Excel supera el máximo de filas por importación",
+  FILA_SIN_DOCUMENTO: "Falta el identificador fiscal de la empresa",
+  FILA_SIN_RAZON_SOCIAL: "Falta la razón social de la empresa",
+  FILA_DOCUMENTO_INVALIDO: "Identificador fiscal inválido",
+  DOCUMENTO_SIN_NUMEROS: "no tiene números",
+  RUC_PERUANO_INVALIDO: "una empresa peruana va con RUC de 11 dígitos (o DNI si es persona natural)",
+  PORTAL_EN_CURSO: "El cliente aún está llenando su debida diligencia en el portal",
+  RESPUESTA_REPETIDA: "El RUC respondió varias veces: manda la respuesta más reciente y las anteriores solo completan lo que falte",
+  RAZON_SOCIAL_DISTINTA: "La razón social del Excel es distinta a la registrada; se mantiene la registrada",
+  PAIS_NO_RECONOCIDO: "País no reconocido",
+  RELACION_NO_RECONOCIDA: "Tipo de relación no reconocido; se registra como «Otro»",
+  ACTIVIDAD_NO_RECONOCIDA: "Actividad económica fuera del catálogo; se registra como «Otro»",
+  REPRESENTANTE_DOCUMENTO_NO_LEIDO: "No se pudo leer el documento del representante legal; cárgalo a mano",
+  REPRESENTANTE_DISTINTO: "El representante legal del Excel es otro; se mantiene el registrado",
+  BENEFICIARIO_NO_LEIDO: "Beneficiario sin nombre y documento claros; cárgalo a mano",
+  LINK_INVALIDO: "Link de documento no válido",
+  RAZON_SOCIAL_LARGA: `La razón social supera los ${DD_MATRIZ_IMPORT_LARGOS.RAZON_SOCIAL} caracteres que admite la empresa: corrígela en el Excel`,
+  NO_CABE: "No se importa: es más largo de lo que admite la base de datos",
+  EMAIL_INVALIDO: "Correo electrónico no válido; no se importa",
+  FORMATO_ERROR: "No se pudo descargar el formato de importación",
+  REVISION_REQUERIDA: "Revisa el Excel antes de aplicar la importación",
+  ARCHIVO_CAMBIO: "El Excel cambió desde la revisión: vuelve a revisarlo antes de aplicar",
+  NADA_QUE_APLICAR: "El Excel no trae nada nuevo para grabar",
+  ERROR_GRABAR: "No se pudo grabar esta empresa",
+  HISTORIAL_TITULO: "Importado desde el Excel del formulario",
+  DECISIONES_INVALIDAS: "Las decisiones de la importación no son válidas: vuelve a revisar el Excel",
+  PLAN_CAMBIO: "Cambió algo desde la revisión y hay empresas que necesitan una decisión: vuelve a revisar",
+  EMPRESA_PARECIDA: "No hay una empresa con este identificador fiscal, pero sí una parecida ya registrada",
+  EMPRESA_YA_ELEGIDA: "Otra respuesta del Excel ya usa esa empresa registrada: elige otra opción",
+  DD_CERRADA: "La DD de este evento ya tiene resultado final y el Excel trae datos que le faltan",
+  DD_OTRO_EVENTO: "La empresa no tiene DD en este evento, pero sí una en curso o vigente en otro",
+  DD_OTRO_EVENTO_INFO: "Tiene otra DD",
+  RESPUESTA_ELEGIDA: "Se usa solo la respuesta elegida",
+  NO_IMPORTAR: "No se importa por decisión del usuario",
+  NO_TOCAR: "DD cerrada: se decidió no tocarla",
+  DESMARCADA: "Desmarcada en la revisión",
+  NADA_MARCADO: "Todos sus ítems están desmarcados",
+} as const;
+
 /** Porcentaje minimo de participacion para declarar un beneficiario final. */
 export const DD_PORCENTAJE_PARTICIPACION_MIN = 10;
 
@@ -3870,6 +4502,48 @@ export const BADGE_STYLES = {
 } as const;
 
 export type BadgeStyle = (typeof BADGE_STYLES)[keyof typeof BADGE_STYLES];
+
+/** Color de la insignia de cada accion del importador de la matriz. */
+export const DD_MATRIZ_IMPORT_ACCION_ESTILOS: Record<DdMatrizImportAccion, BadgeStyle> = {
+  [DD_MATRIZ_IMPORT_ACCIONES.CREAR]: BADGE_STYLES.SUCCESS,
+  [DD_MATRIZ_IMPORT_ACCIONES.COMPLETAR]: BADGE_STYLES.INFO,
+  [DD_MATRIZ_IMPORT_ACCIONES.SIN_CAMBIOS]: BADGE_STYLES.NEUTRAL,
+  [DD_MATRIZ_IMPORT_ACCIONES.OMITIR]: BADGE_STYLES.WARNING,
+  [DD_MATRIZ_IMPORT_ACCIONES.NO_IMPORTAR]: BADGE_STYLES.NEUTRAL,
+};
+
+export const DD_MATRIZ_IMPORT_VINCULO_ACCION_ESTILOS: Record<DdMatrizImportVinculoAccion, BadgeStyle> = {
+  [DD_MATRIZ_IMPORT_VINCULO_ACCIONES.NUEVO]: BADGE_STYLES.SUCCESS,
+  [DD_MATRIZ_IMPORT_VINCULO_ACCIONES.COMPLETAR]: BADGE_STYLES.INFO,
+  [DD_MATRIZ_IMPORT_VINCULO_ACCIONES.SIN_CAMBIOS]: BADGE_STYLES.NEUTRAL,
+};
+
+export const DD_MATRIZ_IMPORT_DOCUMENTO_ACCION_ESTILOS: Record<DdMatrizImportDocumentoAccion, BadgeStyle> = {
+  [DD_MATRIZ_IMPORT_DOCUMENTO_ACCIONES.NUEVO]: BADGE_STYLES.SUCCESS,
+  [DD_MATRIZ_IMPORT_DOCUMENTO_ACCIONES.YA_CARGADO]: BADGE_STYLES.NEUTRAL,
+};
+
+/** Filtros de la revision de la simulacion. */
+export const DD_MATRIZ_IMPORT_FILTROS = {
+  TODAS: "todas",
+  CREAR: DD_MATRIZ_IMPORT_ACCIONES.CREAR,
+  COMPLETAR: DD_MATRIZ_IMPORT_ACCIONES.COMPLETAR,
+  SIN_CAMBIOS: DD_MATRIZ_IMPORT_ACCIONES.SIN_CAMBIOS,
+  OMITIR: DD_MATRIZ_IMPORT_ACCIONES.OMITIR,
+  NO_IMPORTAR: DD_MATRIZ_IMPORT_ACCIONES.NO_IMPORTAR,
+  AVISOS: "avisos",
+} as const;
+export type DdMatrizImportFiltro = (typeof DD_MATRIZ_IMPORT_FILTROS)[keyof typeof DD_MATRIZ_IMPORT_FILTROS];
+
+export const DD_MATRIZ_IMPORT_FILTRO_LABELS: Record<DdMatrizImportFiltro, string> = {
+  [DD_MATRIZ_IMPORT_FILTROS.TODAS]: "Todas",
+  [DD_MATRIZ_IMPORT_FILTROS.CREAR]: "Se crean",
+  [DD_MATRIZ_IMPORT_FILTROS.COMPLETAR]: "Se completan",
+  [DD_MATRIZ_IMPORT_FILTROS.SIN_CAMBIOS]: "Sin cambios",
+  [DD_MATRIZ_IMPORT_FILTROS.OMITIR]: "Se omiten",
+  [DD_MATRIZ_IMPORT_FILTROS.NO_IMPORTAR]: "No se importan",
+  [DD_MATRIZ_IMPORT_FILTROS.AVISOS]: "Con avisos",
+};
 
 /** Color de la insignia de cada area en el Centro documental. */
 export const DD_REPOSITORIO_AREA_ESTILOS: Record<string, string> = {

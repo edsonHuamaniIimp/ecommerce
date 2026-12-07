@@ -1,4 +1,4 @@
-import { ARCHIVO_NOMBRE_MAX_CARACTERES, UPLOAD_ALLOWED_EXTENSIONS } from "@/lib/shared/constants";
+import { ARCHIVO_NOMBRE_MAX_CARACTERES, GOOGLE_DRIVE, UPLOAD_ALLOWED_EXTENSIONS } from "@/lib/shared/constants";
 
 /** Barras de ruta (`/` y `\`): no van en un nombre de archivo. */
 const BARRAS_DE_RUTA = /\s*[\\/]+\s*/g;
@@ -11,6 +11,24 @@ export const archivoUtils = {
     if (!url) return false;
     const base = url.split("?")[0] ?? "";
     return base.trim().toLowerCase().endsWith(".pdf");
+  },
+
+  /** Id del archivo de un link de Google Drive ("open?id=", "/file/d/{id}/view"...); null si no es de Drive. */
+  idGoogleDrive(url: string | null | undefined): string | null {
+    let parsed: URL;
+    try {
+      parsed = new URL(String(url ?? "").trim());
+    } catch {
+      return null;
+    }
+    if (!GOOGLE_DRIVE.HOSTS.includes(parsed.hostname)) return null;
+    return /\/d\/([\w-]+)/.exec(parsed.pathname)?.[1] ?? parsed.searchParams.get("id") ?? null;
+  },
+
+  /** URL para mostrar en un iframe: el visor de Drive para sus links; la misma URL en otro caso. */
+  urlVistaPrevia(url: string): string {
+    const id = archivoUtils.idGoogleDrive(url);
+    return id ? GOOGLE_DRIVE.VISTA_PREVIA.replace("{id}", id) : url;
   },
 
   /** Extension en minusculas del nombre (sin query); "" si no tiene una valida. */

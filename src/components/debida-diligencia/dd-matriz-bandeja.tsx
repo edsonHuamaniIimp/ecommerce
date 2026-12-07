@@ -50,6 +50,7 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   Table2,
+  Upload,
   UserRound,
   Users,
   X,
@@ -68,6 +69,9 @@ import type {
 import { DdPaisBandera } from "./dd-pais-bandera";
 import { DdEventoSelect } from "./dd-evento-select";
 import { DdRevisionModal } from "./dd-revision-modal";
+import { DdMatrizImportarModal } from "./dd-matriz-importar-modal";
+import { useSesion } from "@/hooks/use-sesion";
+import { tienePermiso } from "@/lib/shared/utils/permisos";
 import { useConfirm } from "@/hooks/use-confirm";
 import { debidaDiligenciaService } from "@/lib/client/api/services/debida-diligencia-service";
 import { ddMatrizEvaluacionService } from "@/lib/client/api/services/dd-matriz-evaluacion-service";
@@ -103,6 +107,7 @@ import {
   DD_REPUTACION_RESULTADO_LABELS,
   DD_REPUTACION_RESULTADOS,
   DD_RUTAS,
+  PERMISSIONS,
   PER_PAGE_OPCIONES,
   REGEX_PAIS,
   type DdMatrizResultadoFinal,
@@ -462,6 +467,9 @@ export function DdMatrizBandeja() {
   const [legalAcepta, setLegalAcepta] = useState(false);
   const filtrosRef = useRef(filtros);
   const { confirm, confirmDialog } = useConfirm();
+  const { session } = useSesion();
+  const puedeImportar = tienePermiso(session, PERMISSIONS.DD_IMPORTAR);
+  const [importarAbierto, setImportarAbierto] = useState(false);
 
   const cargar = useCallback(async (siguientes?: Filtros, conResumen = false) => {
     const actual = siguientes ?? filtrosRef.current;
@@ -851,6 +859,18 @@ export function DdMatrizBandeja() {
             <FileText className="h-3.5 w-3.5" />
             <span>CSV</span>
           </Button>
+          {puedeImportar ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 text-xs"
+              onClick={() => setImportarAbierto(true)}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>Importar</span>
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="outline"
@@ -1617,6 +1637,14 @@ export function DdMatrizBandeja() {
       ) : null}
 
       {confirmDialog}
+      {importarAbierto ? (
+        <DdMatrizImportarModal
+          open
+          eventoId={filtros.eventoId}
+          onClose={() => setImportarAbierto(false)}
+          onImportado={() => void cargar(undefined, true)}
+        />
+      ) : null}
     </section>
   );
 }

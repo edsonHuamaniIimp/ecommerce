@@ -63,6 +63,8 @@ import { DdConfiguracionPrismaRepository } from "@/infrastructure/persistence/dd
 import { DdConfiguracionApplicationService } from "@/application/debida-diligencia/dd-configuracion-service";
 import { DdMatrizEvaluacionPrismaRepository } from "@/infrastructure/persistence/dd-matriz-evaluacion-repository";
 import { DdMatrizEvaluacionApplicationService } from "@/application/debida-diligencia/dd-matriz-evaluacion-service";
+import { DdMatrizImportacionPrismaRepository } from "@/infrastructure/persistence/dd-matriz-importacion-repository";
+import { DdMatrizImportacionApplicationService } from "@/application/debida-diligencia/dd-matriz-importacion-service";
 import { DdClasificarArchivosApplicationService } from "@/application/debida-diligencia/dd-clasificar-archivos-service";
 import { DdIntegracionApplicationService } from "@/application/debida-diligencia/dd-integracion-service";
 import { DdIntegracionPrismaRepository } from "@/infrastructure/persistence/dd-integracion-repository";
@@ -99,6 +101,7 @@ const planogessClient = new ListstandClient();
 const personaClient = new PersonaApiClient();
 const empresaClient = new EmpresaApiClient();
 const consultaDocumentoClient = new ConsultaDocumentoClient();
+const empresasApp = new EmpresaApplicationService(empresaRepo, authRepo, roleRepo, personaClient, empresaClient, consultaDocumentoClient);
 const reservaIimpClient = new ReservaIimpClient();
 const sgcConfig = getSgcConfig();
 const sgcRepo = new SgcPrismaRepository();
@@ -143,7 +146,7 @@ export const services = {
   sgcOutbox,
   solicitudes: new SolicitudesApplicationService(solicitudesRepo, sgcIntegracion, getStorage(), eventoRepo),
   planos: new PlanoApplicationService(planoRepo),
-  empresas: new EmpresaApplicationService(empresaRepo, authRepo, roleRepo, personaClient, empresaClient, consultaDocumentoClient),
+  empresas: empresasApp,
   reportesSolicitudes: new ReportesSolicitudesApplicationService(reportesSolicitudesRepo),
   pendientesAprobacion: new PendientesAprobacionApplicationService(solicitudesRepo),
   facturacion: new FacturacionApplicationService(facturacionRepo, authRepo, solicitudesRepo, empresaRepo, reservaIimpClient),
@@ -163,6 +166,12 @@ export const services = {
     (expedienteId, session) => debidaDiligenciaApp.aprobarDesdeMatriz(expedienteId, session),
     (expedienteId, session) => debidaDiligenciaApp.cerrarSinRespuestaDesdeMatriz(expedienteId, session),
     ddConfiguracionRepo,
+  ),
+  ddMatrizImportacion: new DdMatrizImportacionApplicationService(
+    new DdMatrizImportacionPrismaRepository(),
+    new DdMatrizEvaluacionPrismaRepository(),
+    debidaDiligenciaRepo,
+    empresasApp,
   ),
   ddMatrizAsistente: new DdMatrizAsistenteApplicationService(
     new DdMatrizEvaluacionPrismaRepository(),

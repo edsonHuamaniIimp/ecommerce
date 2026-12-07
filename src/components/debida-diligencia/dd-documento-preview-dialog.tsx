@@ -17,9 +17,12 @@ interface Props {
   onClose: () => void;
 }
 
-/** Vista previa inline del documento cargado (PDF o imagen). */
+/** Vista previa inline del documento cargado (PDF, imagen o link de Google Drive). */
 export function DdDocumentoPreviewDialog({ documento, onClose }: Props) {
+  /* Los documentos importados del formulario son links de Drive: se muestran con su visor. */
+  const esDrive = archivoUtils.idGoogleDrive(documento?.url) !== null;
   const esPdf =
+    esDrive ||
     archivoUtils.esPdf(documento?.url) ||
     Boolean(documento?.mimeType?.toLowerCase().includes("pdf"));
 
@@ -46,7 +49,7 @@ export function DdDocumentoPreviewDialog({ documento, onClose }: Props) {
           <div className="max-h-[70vh] overflow-auto rounded-lg border border-border bg-secondary/30">
             {esPdf ? (
               <iframe
-                src={documento.url}
+                src={archivoUtils.urlVistaPrevia(documento.url)}
                 title={documento.nombre}
                 className="h-[68vh] w-full"
               />
@@ -58,6 +61,11 @@ export function DdDocumentoPreviewDialog({ documento, onClose }: Props) {
               />
             )}
           </div>
+        ) : null}
+        {esDrive ? (
+          <p className="text-[11px] text-muted-foreground">
+            Documento en Google Drive: se ve si tu cuenta de Google tiene acceso a la carpeta del formulario. Si no carga, ábrelo en otra pestaña.
+          </p>
         ) : null}
 
         <DialogFooter className="gap-2">

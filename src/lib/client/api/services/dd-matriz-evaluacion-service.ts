@@ -17,6 +17,9 @@ import type {
   DdMatrizEvaluacionResumenDTO,
   DdMatrizEvaluacionResponseDTO,
   DdMatrizEvaluacionVinculoRequestDTO,
+  DdMatrizImportacionDecisionDTO,
+  DdMatrizImportacionResultadoResponseDTO,
+  DdMatrizImportacionSimulacionResponseDTO,
 } from "@/types/dto/debida-diligencia";
 
 const BASE = "/api/debida-diligencia/matriz-evaluacion";
@@ -128,6 +131,25 @@ export const ddMatrizEvaluacionService = {
     formData.append("vinculoId", vinculoId);
     formData.append("categoria", categoria);
     return internalApi.postForm<DdMatrizEvaluacionAdjuntoResponseDTO>(`${BASE}/adjunto`, formData);
+  },
+
+  /** Simula la importacion de DD desde el Excel del formulario (no graba), con lo ya decidido. */
+  simularImportacion(file: File, eventoId: string, decisiones: DdMatrizImportacionDecisionDTO[] = []) {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("eventoId", eventoId);
+    formData.append("decisiones", JSON.stringify(decisiones));
+    return internalApi.postForm<DdMatrizImportacionSimulacionResponseDTO>(`${BASE}/importar/simular`, formData);
+  },
+
+  /** Aplica la importacion revisada: reenvia el mismo Excel con el hash de la simulacion. */
+  aplicarImportacion(file: File, eventoId: string, hash: string, decisiones: DdMatrizImportacionDecisionDTO[]) {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("eventoId", eventoId);
+    formData.append("hash", hash);
+    formData.append("decisiones", JSON.stringify(decisiones));
+    return internalApi.postForm<DdMatrizImportacionResultadoResponseDTO>(`${BASE}/importar/aplicar`, formData);
   },
 
   eliminarAdjunto(body: DdMatrizEvaluacionAdjuntoEliminarRequestDTO) {
