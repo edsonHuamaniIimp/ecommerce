@@ -4883,6 +4883,60 @@ export const SGC_API_PATHS = {
     `/templates/${encodeURIComponent(code)}/files/${encodeURIComponent(fileId)}/download`,
 } as const;
 
+/*
+ * Vinculo SGC -> solicitud de auspicios (`reserva_empresa_auspicio`): el SGC consulta las
+ * solicitudes por RUC y vincula su expediente (contractId). Vincular deja la revision completa;
+ * cambiar a otro expediente la mantiene; desvincular revierte la que hizo el vinculo.
+ */
+
+/** Variable de entorno con la clave (`x-api-key`) propia del SGC para las APIs de vinculo. */
+export const ENV_SGC_INTEGRACION_API_KEY = "SGC_INTEGRACION_API_KEY";
+
+/** Limites de la API de vinculo (RUC o identificacion tributaria: auspiciadores extranjeros incluidos). */
+export const SGC_VINCULO_LIMITES = {
+  DOCUMENTO_MIN: 3,
+  DOCUMENTO_MAX: 20,
+  CONTRACT_ID_MAX: 64,
+  USUARIO_MAX: 200,
+} as const;
+
+/** Resultado de una llamada de vinculo (va en la respuesta y en la auditoria). */
+export const SGC_VINCULO_ACCIONES = {
+  VINCULAR: "vincular",
+  CAMBIAR: "cambiar",
+  DESVINCULAR: "desvincular",
+  SIN_CAMBIOS: "sin_cambios",
+} as const;
+
+export type SgcVinculoAccion = (typeof SGC_VINCULO_ACCIONES)[keyof typeof SGC_VINCULO_ACCIONES];
+
+export const SGC_VINCULO_MENSAJES = {
+  DOCUMENTO_INVALIDO: "Indica un RUC o identificación tributaria válida (3 a 20 letras o números).",
+  SOLICITUD_NO_ENCONTRADA: "La solicitud no existe.",
+  SOLICITUD_DADA_DE_BAJA: "La solicitud está dada de baja.",
+  SOLO_AUSPICIOS: "Solo las solicitudes de auspicios se vinculan con un expediente del SGC.",
+  EXPEDIENTE_NO_ENCONTRADO: "El expediente no existe en el SGC o la integración no tiene acceso a él.",
+  EXPEDIENTE_SIN_RUC: "El expediente del SGC no tiene el RUC de la contraparte; complétalo en el SGC antes de vincular.",
+  SOLICITUD_SIN_RUC: "La solicitud no tiene RUC registrado; no se puede validar el vínculo.",
+  RUC_NO_COINCIDE: "El RUC del expediente del SGC no coincide con el de la solicitud.",
+  EXPEDIENTE_YA_VINCULADO: "Ese expediente del SGC ya está vinculado a otra solicitud.",
+  DESVINCULAR_CON_MOVIMIENTOS: "No se puede desvincular: la solicitud ya tiene pagos o facturas.",
+  SGC_NO_DISPONIBLE: "No se pudo consultar el SGC. Intenta de nuevo en unos minutos.",
+  SIN_VINCULO: "La solicitud no tiene un expediente del SGC vinculado.",
+} as const;
+
+/** Comentario de la revision del Asociado cuando el vinculo aprueba o revierte. */
+export const SGC_VINCULO_COMENTARIOS = {
+  aprobar: (codigo: string) => `Expediente ${codigo} del SGC vinculado: revisión completa (contrato trabajado en el SGC).`,
+  REVERTIR: "Se desvinculó el expediente del SGC: la revisión vuelve a pendiente.",
+} as const;
+
+/** Tipo de `audit_log` de las APIs de vinculo con el SGC. */
+export const AUDITORIA_TIPO_INTEGRACION_SGC = "integracion-sgc";
+
+/** Actor registrado cuando el SGC no indica el usuario que hizo el cambio. */
+export const SGC_VINCULO_ACTOR_DEFECTO = "sgc";
+
 /** Outbox SGC: estados, operaciones y politica de reintentos. */
 export const SGC_OUTBOX_ESTADO = {
   PENDIENTE: "pendiente",
@@ -5228,6 +5282,27 @@ export const SGC_APPROVAL_MARK_LABELS: Record<string, string> = {
   [SGC_APPROVAL_MARKS.NORMAL_SIGNATURE]: "Firma",
   [SGC_APPROVAL_MARKS.STAMP]: "Sello",
 };
+
+/** Etapa del expediente en el SGC (una etapa desconocida se muestra tal cual llega). */
+export const SGC_STAGE_LABELS: Record<string, string> = {
+  [SGC_STAGES.DRAFTING]: "Elaboración",
+  [SGC_STAGES.INTERNAL_REVIEW]: "Revisión interna",
+  negotiation: "Negociación",
+  [SGC_STAGES.APPROVAL]: "Aprobación",
+  [SGC_STAGES.VALIDITY]: "Vigencia",
+  [SGC_STAGES.CLOSED]: "Cerrado",
+};
+
+/** Textos del panel "Expediente SGC vinculado" (solicitudes de auspicios). */
+export const SGC_VINCULO_UI = {
+  TITULO: "Expediente SGC vinculado",
+  CARGANDO: "Consultando el SGC…",
+  REINTENTAR: "Reintentar",
+  SIN_DOCUMENTOS: "El expediente no tiene documentos.",
+  CARGA_ERROR: "No se pudo consultar el expediente en el SGC.",
+  DESCARGA_ERROR: "No se pudo obtener el documento del SGC.",
+  NOTA: "El contrato se trabajó y firmó en el SGC. El vínculo lo registra el SGC; si lo retira, la revisión vuelve a pendiente.",
+} as const;
 
 export const SGC_LIFECYCLE_LABELS: Record<string, string> = {
   [SGC_LIFECYCLE_STATUSES.DRAFT]: "Borrador",

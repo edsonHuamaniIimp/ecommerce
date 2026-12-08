@@ -1,4 +1,4 @@
-import { SGC_LIFECYCLE_STATUSES, SGC_STAGES } from "@/lib/shared/constants";
+import { ESTADOS_REVISION, SGC_LIFECYCLE_STATUSES, SGC_STAGES } from "@/lib/shared/constants";
 
 /** True si la solicitud ya tiene expediente en el SGC (la integración aplica a esa solicitud). */
 export function sgcAplica(estadoEnvio: string | null): boolean {
@@ -12,6 +12,19 @@ export function sgcAprobado(lifecycleStatus: string | null): boolean {
     lifecycleStatus === SGC_LIFECYCLE_STATUSES.ACTIVE ||
     lifecycleStatus === SGC_LIFECYCLE_STATUSES.FINALIZED
   );
+}
+
+/**
+ * Revisión completa de una reserva administrativa (PI o auspicios): el Asociado aprobó y, con el SGC
+ * habilitado, el SGC también (Vigente o cerrado). Es el estado que deja el contrato firmado por cliente
+ * y Gerencia o el vínculo con un expediente trabajado en el SGC.
+ */
+export function revisionCompletaReserva(
+  revisionAsociadoEstado: string | null | undefined,
+  lifecycleStatus: string | null,
+  sgcEnabled: boolean,
+): boolean {
+  return revisionAsociadoEstado === ESTADOS_REVISION.APROBADO && (!sgcEnabled || sgcAprobado(lifecycleStatus));
 }
 
 /** True mientras el expediente está en la revisión Legal interna del SGC. */

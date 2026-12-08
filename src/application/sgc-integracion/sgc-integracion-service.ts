@@ -146,6 +146,21 @@ export class SgcIntegracionApplicationService {
     return true;
   }
 
+  /**
+   * Deshace la aprobacion local que dejo `aprobarPorContratoFirmadoCompleto` (bypass): el expediente
+   * vuelve a no aprobado. Sin bypass no toca nada (un expediente aprobado por el propio SGC se respeta).
+   */
+  async revertirAprobacionLocal(solicitudId: string, autor: string): Promise<void> {
+    const expediente = await this.repo.findExpedientePorSolicitud(solicitudId);
+    if (!expediente?.bypassAprobado) return;
+    await this.repo.actualizarExpediente(expediente.id, {
+      lifecycleStatus: null,
+      bypassAprobado: false,
+      lastSyncedAt: new Date(),
+    });
+    console.warn("[sgc] Aprobacion local revertida (se desvinculo el expediente del SGC)", { solicitudId, autor });
+  }
+
   /** Correlacion local del expediente (para exponer errores de envio en la UI). */
   async obtenerRegistroLocal(solicitudId: string): Promise<SgcExpedienteEntity | null> {
     return this.repo.findExpedientePorSolicitud(solicitudId);

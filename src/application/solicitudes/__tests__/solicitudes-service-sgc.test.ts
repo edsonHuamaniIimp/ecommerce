@@ -1051,3 +1051,37 @@ describe("SolicitudesApplicationService - correos reserva_empresa", () => {
     expect(enviarEmailPlantilla).not.toHaveBeenCalled();
   });
 });
+describe("SolicitudesApplicationService - revision completa por vinculo del SGC (auspicios)", () => {
+  const auspicio = () => detalleMultistand({ tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO, tieneFacturacion: true });
+
+  it("aprobar: Asociado aprobado + aprobacion local del SGC con el comentario del vinculo", async () => {
+    const repo = repoMock(REVISION_AREAS.ASOCIADO, RESULTADOS_APROBACION.APROBADO);
+    repo.detalle = vi.fn().mockResolvedValue(auspicio());
+    const sgc = sgcMock();
+    const aprobar = vi.spyOn(sgc, "aprobarPorContratoFirmadoCompleto").mockResolvedValue(true);
+    const svc = new SolicitudesApplicationService(repo, sgc);
+
+    await svc.aprobarRevisionCompleta(auspicio(), "sgc", "Vinculado al expediente X");
+
+    expect(repo.crearOActualizarRevision).toHaveBeenCalledWith(
+      expect.objectContaining({ area: REVISION_AREAS.ASOCIADO, estado: RESULTADOS_APROBACION.APROBADO, comentario: "Vinculado al expediente X", reviewerEmail: "sgc" }),
+    );
+    expect(aprobar).toHaveBeenCalledWith("sol-1", "sgc");
+    expect(repo.marcarOrdenPago).not.toHaveBeenCalled();
+  });
+
+  it("revertir: Asociado vuelve a pendiente y se quita la aprobacion local del SGC; no toca la Facturacion", async () => {
+    const repo = repoMock(REVISION_AREAS.ASOCIADO, RESULTADOS_APROBACION.PENDIENTE);
+    const sgc = sgcMock();
+    const revertir = vi.spyOn(sgc, "revertirAprobacionLocal").mockResolvedValue(undefined);
+    const svc = new SolicitudesApplicationService(repo, sgc);
+
+    await svc.revertirRevisionCompleta("sol-1", "sgc", "Desvinculado");
+
+    expect(repo.crearOActualizarRevision).toHaveBeenCalledWith(
+      expect.objectContaining({ area: REVISION_AREAS.ASOCIADO, estado: RESULTADOS_APROBACION.PENDIENTE, reviewerEmail: "sgc" }),
+    );
+    expect(revertir).toHaveBeenCalledWith("sol-1", "sgc");
+    expect(repo.marcarOrdenPago).not.toHaveBeenCalled();
+  });
+});

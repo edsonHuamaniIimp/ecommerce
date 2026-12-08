@@ -8,6 +8,8 @@ import { API_ERROR_CODES } from "@/lib/shared/constants";
 import type { SolicitudesFiltroContrato, SolicitudesFiltroSgc, SolicitudesFiltroTipo, SolicitudesOrden } from "@/lib/shared/constants";
 import type { SolicitudRow } from "@/domain/models/entities";
 import type { SolicitudDdEstadoDTO } from "@/types/dto/solicitudes/solicitud-dd-estado.dto";
+import type { ExpedienteSgcVinculadoDTO } from "@/types/dto/sgc/expediente-sgc-vinculado.dto";
+import { sgcDocumentoVinculadoSchema, sgcExpedienteVinculadoSchema } from "@/validators/integracion-sgc.validator";
 import { getSession } from "@/lib/server/auth";
 import { solicitudesListarSchema, solicitudesEstadisticasSchema, solicitudesPaisesSchema, solicitudesDetalleSchema, solicitudesCambiarMonedaSchema, solicitudesRevisarSchema, solicitudesNotificarSchema, solicitudesReenviarObservacionSchema, solicitudesHabilitarContratoSchema, uploadDocumentoSchema, solicitudesRecortePlanoSchema } from "@/validators/solicitudes.validator";
 import { REVISION_AREA_LABELS, REVISION_AREA_PERMISSIONS, RESULTADOS_APROBACION, ESTADOS_REEVALUACION, ESTADOS_REVISION, PERMISSIONS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_DD_APTITUD, SOLICITUDES_DD_MENSAJES, SOLICITUDES_FILTRO_DD, VER_COMO } from "@/lib/shared/constants";
@@ -341,6 +343,35 @@ export const solicitudesController = {
 
     /* Entrega el PDF (el enlace del SGC se resuelve en el servidor al momento del clic). */
     return respuestaContratoFirmadoSgc(id);
+  },
+
+  /** Expediente del SGC vinculado a una solicitud de auspicios (consulta en vivo al SGC; solo personal). */
+  async sgcVinculo(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    if (!puedeVerTodas(session)) return error(API_ERROR_CODES.FORBIDDEN, "Sin permiso", 403);
+    const url = new URL(request.url);
+    const { solicitudId } = sgcExpedienteVinculadoSchema.parse({ solicitudId: url.searchParams.get("solicitudId") ?? "" });
+    const sinAcceso = await exigirAccesoABandejaPorId(session, solicitudId);
+    if (sinAcceso) return sinAcceso;
+    const result: ExpedienteSgcVinculadoDTO = await services.sgcVinculo.expedienteVinculado(solicitudId);
+    return success(result);
+  },
+
+  /** Enlace de descarga de un documento del expediente del SGC vinculado (solo personal). */
+  async sgcVinculoDocumento(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    if (!puedeVerTodas(session)) return error(API_ERROR_CODES.FORBIDDEN, "Sin permiso", 403);
+    const url = new URL(request.url);
+    const { solicitudId, versionId } = sgcDocumentoVinculadoSchema.parse({
+      solicitudId: url.searchParams.get("solicitudId") ?? "",
+      versionId: url.searchParams.get("versionId") ?? "",
+    });
+    const sinAcceso = await exigirAccesoABandejaPorId(session, solicitudId);
+    if (sinAcceso) return sinAcceso;
+    const { url: enlace } = await services.sgcVinculo.urlDocumentoVinculado(solicitudId, versionId);
+    return success({ url: enlace });
   },
 
   /** Estado de DD de la empresa de la solicitud (para bloquear su revision). */

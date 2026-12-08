@@ -3,6 +3,7 @@ import 'client-only';
 import { internalApi } from "./internal-api";
 import type { SolicitudesPaginatedDTO, SolicitudDTO } from "@/types/dto/solicitudes/solicitudes-response.dto";
 import type { SolicitudDdEstadoDTO } from "@/types/dto/solicitudes/solicitud-dd-estado.dto";
+import type { ExpedienteSgcVinculadoDTO } from "@/types/dto/sgc/expediente-sgc-vinculado.dto";
 import type { SolicitudesEstadisticasDTO } from "@/types/dto/solicitudes/solicitudes-estadisticas.dto";
 import type { MonedaContrato } from "@/lib/shared/utils/moneda";
 import type { SolicitudesFiltroTipo } from "@/lib/shared/constants";
@@ -107,6 +108,19 @@ export const solicitudesService = {
     return internalApi.get<SolicitudDdEstadoDTO>(
       `/api/solicitudes/dd-estado?id=${encodeURIComponent(id)}`,
     );
+  },
+
+  /** Expediente del SGC vinculado a una solicitud de auspicios (consulta en vivo al SGC). */
+  sgcVinculo(solicitudId: string) {
+    return internalApi.get<ExpedienteSgcVinculadoDTO>(
+      `/api/solicitudes/sgc-vinculo?solicitudId=${encodeURIComponent(solicitudId)}`,
+    );
+  },
+
+  /** Enlace de descarga de un documento del expediente del SGC vinculado. */
+  sgcVinculoDocumento(solicitudId: string, versionId: string) {
+    const qs = new URLSearchParams({ solicitudId, versionId });
+    return internalApi.get<{ url: string }>(`/api/solicitudes/sgc-vinculo-documento?${qs.toString()}`);
   },
 
   revisar(body: { solicitudId: string; area: string; estado: string; comentario?: string; documentosObservados?: string[] }) {

@@ -1,6 +1,7 @@
 import type { ApiResponse } from "@/lib/server/api-response";
 import type { TipoDescuento, TipoDescuentoGlobal } from "@/lib/shared/constants";
 import type { SolicitudDdEstadoDTO } from "./solicitud-dd-estado.dto";
+import type { SgcVinculoDTO } from "../sgc/sgc-vinculo.dto";
 
 interface ReevaluacionDTO {
   id: string;
@@ -174,6 +175,8 @@ export interface SolicitudDTO {
   sgcDocumentosEnviados: boolean;
   /** True si la integracion SGC esta habilitada (SGC_ENABLED=1) en el servidor. */
   sgcEnabled: boolean;
+  /** Expediente trabajado directamente en el SGC y vinculado por su API (solo auspicios). */
+  sgcVinculo?: SgcVinculoDTO | null;
   /** Estado resumido de Debida Diligencia de la empresa solicitante. */
   ddEstado?: SolicitudDdEstadoDTO;
 }

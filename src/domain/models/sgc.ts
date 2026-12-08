@@ -287,6 +287,8 @@ export interface SgcExpedienteDetalle {
   lifecycleStatus: SgcLifecycleStatus | null;
   areaName: string | null;
   contractTypeName: string | null;
+  /** Codigo del tipo de expediente (`GET /contracts/{id}` lo envia; el nombre puede no venir). */
+  contractTypeCode?: string | null;
   counterpartyName: string | null;
   counterpartyEmail: string | null;
   counterpartyTaxIdentifier: string | null;

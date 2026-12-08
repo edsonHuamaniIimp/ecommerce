@@ -459,6 +459,15 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
     sgcObservaciones,
     sgcDocumentosEnviados: (row.sgcExpediente?._count?.documentos ?? 0) > 0,
     sgcEnabled: isSgcEnabled(),
+    sgcVinculo: row.sgcVinculoContractId
+      ? {
+          contractId: row.sgcVinculoContractId,
+          codigo: row.sgcVinculoCodigo ?? null,
+          vinculadoAt: row.sgcVinculoAt ?? null,
+          vinculadoPor: row.sgcVinculoPor ?? null,
+          aproboRevision: row.sgcVinculoAprobo,
+        }
+      : null,
   };
 }
 

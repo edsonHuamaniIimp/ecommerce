@@ -33,6 +33,8 @@ import { DashboardApplicationService } from "@/application/dashboard/dashboard-s
 import { SolicitudCuentaApplicationService } from "@/application/solicitud-cuenta/solicitud-cuenta-service";
 import { SolicitudCuentaPrismaRepository } from "@/infrastructure/persistence/solicitud-cuenta-repository";
 import { SolicitudesApplicationService } from "@/application/solicitudes/solicitudes-service";
+import { SgcVinculoApplicationService } from "@/application/sgc-vinculo/sgc-vinculo-service";
+import { SgcVinculoPrismaRepository } from "@/infrastructure/persistence/sgc-vinculo-repository";
 import { PlanoApplicationService } from "@/application/planos/planos-service";
 import { EmpresaPrismaRepository } from "@/infrastructure/persistence/empresa-repository";
 import { EmpresaApplicationService } from "@/application/empresas/empresa-service";
@@ -118,6 +120,8 @@ const sgcWebhook = new SgcWebhookApplicationService(sgcWebhookRepo, sgcRepo, sgc
 const sgcOutboxRepo = new SgcOutboxPrismaRepository();
 const sgcOutbox = new SgcOutboxApplicationService(sgcOutboxRepo, sgcIntegracion, sgcConfig);
 const auditoria = new AuditoriaApplicationService(new AuditoriaPrismaRepository());
+const solicitudesApp = new SolicitudesApplicationService(solicitudesRepo, sgcIntegracion, getStorage(), eventoRepo);
+const sgcVinculoApp = new SgcVinculoApplicationService(new SgcVinculoPrismaRepository(), solicitudesRepo, sgcClient, solicitudesApp, auditoria);
 const standEvents = new PusherStandEventPublisher();
 const debidaDiligenciaApp = new DebidaDiligenciaApplicationService(
   debidaDiligenciaRepo,
@@ -144,7 +148,8 @@ export const services = {
   sgc: sgcIntegracion,
   sgcWebhook,
   sgcOutbox,
-  solicitudes: new SolicitudesApplicationService(solicitudesRepo, sgcIntegracion, getStorage(), eventoRepo),
+  solicitudes: solicitudesApp,
+  sgcVinculo: sgcVinculoApp,
   planos: new PlanoApplicationService(planoRepo),
   empresas: empresasApp,
   reportesSolicitudes: new ReportesSolicitudesApplicationService(reportesSolicitudesRepo),

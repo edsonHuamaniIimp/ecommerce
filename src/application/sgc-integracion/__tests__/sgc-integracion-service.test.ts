@@ -838,3 +838,31 @@ describe("SgcIntegracionApplicationService.consultarExpediente — rechazo detec
     expect(alerta?.datos).toEqual(expect.objectContaining({ motivo: null }));
   });
 });
+
+describe("SgcIntegracionApplicationService.revertirAprobacionLocal", () => {
+  it("deshace la aprobacion local (bypass): el expediente vuelve a no aprobado", async () => {
+    const repo = sgcRepoMock(expediente({ lifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE, bypassAprobado: true }));
+    const svc = new SgcIntegracionApplicationService(solicitudRepoMock(detalle()), repo, clientMock(), documentoOrigenMock(), CONFIG);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await svc.revertirAprobacionLocal("sol-1", "sgc");
+    expect(repo.actualizarExpediente).toHaveBeenCalledWith(
+      "exp-1",
+      expect.objectContaining({ lifecycleStatus: null, bypassAprobado: false }),
+    );
+    warn.mockRestore();
+  });
+
+  it("respeta un expediente aprobado por el propio SGC (sin bypass)", async () => {
+    const repo = sgcRepoMock(expediente({ lifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE, bypassAprobado: false }));
+    const svc = new SgcIntegracionApplicationService(solicitudRepoMock(detalle()), repo, clientMock(), documentoOrigenMock(), CONFIG);
+    await svc.revertirAprobacionLocal("sol-1", "sgc");
+    expect(repo.actualizarExpediente).not.toHaveBeenCalled();
+  });
+
+  it("sin expediente local no hace nada", async () => {
+    const repo = sgcRepoMock(null);
+    const svc = new SgcIntegracionApplicationService(solicitudRepoMock(detalle()), repo, clientMock(), documentoOrigenMock(), CONFIG);
+    await svc.revertirAprobacionLocal("sol-1", "sgc");
+    expect(repo.actualizarExpediente).not.toHaveBeenCalled();
+  });
+});

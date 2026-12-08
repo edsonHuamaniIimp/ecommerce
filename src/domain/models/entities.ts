@@ -1,5 +1,6 @@
 import type { EtapaSeguimientoSolicitud, ModoCuotas, Rol, TipoDescuento, TipoDescuentoGlobal } from "@/lib/shared/constants";
 import type { SolicitudAuspicioEntity } from "./solicitud-auspicio";
+import type { SgcVinculoSolicitud } from "./sgc-vinculo";
 
 /** Observacion del SGC sobre un documento (campo OPCIONAL de la integracion; puede no venir). */
 export interface SgcObservacionSolicitud {
@@ -350,6 +351,8 @@ export interface SolicitudRow {
   sgcDocumentosEnviados: boolean;
   /** True si la integracion SGC esta habilitada (SGC_ENABLED=1) en el servidor. */
   sgcEnabled: boolean;
+  /** Expediente trabajado directamente en el SGC y vinculado por su API (solo auspicios); null = sin vinculo. */
+  sgcVinculo?: SgcVinculoSolicitud | null;
 }
 
 /** Cuota del plan configurado por el cliente (snapshot persistido en la solicitud). */

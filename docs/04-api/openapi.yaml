@@ -2149,6 +2149,135 @@ paths:
           description: Recibido
         "401":
           description: Firma inválida
+  /integracion/sgc/solicitudes:
+    get:
+      tags: [SGC]
+      summary: "API 1 (SGC -> ContratosStands): solicitudes de auspicios activas de un RUC"
+      description: >
+        M2M con header `x-api-key` = `SGC_INTEGRACION_API_KEY` (clave propia del SGC, distinta de la del SIE;
+        en local no se exige). Solo solicitudes `reserva_empresa_auspicio` activas, mas recientes primero.
+        El RUC se normaliza (sin espacios ni guiones, en mayusculas). Respuesta envuelta en `{ success, data }`.
+        Guia: docs/05-integraciones/integracion-sgc-vinculo-auspicios.md.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: ruc
+          in: query
+          required: true
+          description: RUC o identificacion tributaria (3 a 20 letras o numeros)
+          schema: { type: string, minLength: 3, maxLength: 20 }
+      responses:
+        "200":
+          description: Lista (vacia si no hay coincidencias)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SolicitudAuspicioSgc"
+        "400":
+          description: RUC ausente o invalido
+        "401":
+          description: Clave x-api-key ausente o invalida
+  /integracion/sgc/vinculo:
+    put:
+      tags: [SGC]
+      summary: "API 2 (SGC -> ContratosStands): vincular, cambiar o desvincular el expediente del SGC de una solicitud de auspicios"
+      description: >
+        M2M con `x-api-key` = `SGC_INTEGRACION_API_KEY`. Idempotente: enviar el mismo `contractId` responde `sin_cambios`.
+        - Vincular (primer vinculo): se consulta el expediente en el SGC, se valida que exista y que su
+          `counterpartyTaxIdentifier` coincida con el RUC de la solicitud, y la solicitud queda con la
+          **revision completa** (Asociado aprobado + SGC aprobado), igual que al cargar el contrato firmado
+          por cliente y Gerencia. No crea Facturacion (la reserva de auspicios ya la tiene).
+        - Cambiar (`contractId` distinto): mismas validaciones; la aprobacion se mantiene.
+        - Desvincular (`contractId: null`): si la revision completa la hizo el vinculo, se revierte
+          (Asociado vuelve a pendiente). Con pagos o cuotas con movimiento responde 409 y no cambia nada.
+        Todo queda en `audit_log` (tipo `integracion-sgc`).
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VincularSgcRequest"
+      responses:
+        "200":
+          description: Resultado del vinculo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VincularSgcResult"
+        "400":
+          description: Body invalido (solicitudId no es UUID, contractId vacio o > 64)
+        "401":
+          description: Clave x-api-key ausente o invalida
+        "404":
+          description: La solicitud no existe
+        "409":
+          description: >
+            Solicitud dada de baja; RUC del expediente distinto al de la solicitud; solicitud sin RUC;
+            expediente ya vinculado a otra solicitud; desvincular con pagos o facturas
+        "422":
+          description: >
+            La solicitud no es de auspicios; el expediente no existe o no es visible para la clave del SGC;
+            el expediente no tiene el RUC de la contraparte
+        "502":
+          description: El SGC no respondio
+  /solicitudes/sgc-vinculo:
+    get:
+      tags: [Solicitudes]
+      summary: "API 3 (ContratosStands -> SGC): datos basicos del expediente del SGC vinculado"
+      description: >
+        Uso interno de la plataforma (sesion). Consulta en vivo `GET /contracts/{contractId}` del SGC
+        y devuelve los datos basicos, los pasos y los documentos del expediente vinculado.
+      parameters:
+        - name: solicitudId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpedienteSgcVinculado"
+        "403":
+          description: Sin acceso a la solicitud
+        "404":
+          description: La solicitud no existe o no tiene expediente del SGC vinculado
+        "422":
+          description: El expediente ya no existe en el SGC o la clave no tiene acceso
+        "502":
+          description: El SGC no respondio
+  /solicitudes/sgc-vinculo-documento:
+    get:
+      tags: [Solicitudes]
+      summary: Enlace temporal de descarga de un documento del expediente del SGC vinculado
+      description: Solo acepta versiones que pertenecen al expediente vinculado a la solicitud.
+      parameters:
+        - name: solicitudId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: versionId
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url: { type: string, format: uri }
+        "404":
+          description: Sin vinculo o la version no pertenece al expediente vinculado
+        "502":
+          description: El SGC no respondio
   /debida-diligencia/mi-expediente:
     get:
       tags: [DebidaDiligencia]
@@ -5189,6 +5318,101 @@ components:
             type: { type: string }
             code: { type: string, nullable: true }
         data: { type: object, additionalProperties: true }
+    SgcVinculo:
+      type: object
+      nullable: true
+      description: Vinculo actual de la solicitud con un expediente del SGC (null = sin vinculo)
+      required: [contractId, aproboRevision]
+      properties:
+        contractId: { type: string, description: Identificador del expediente en el SGC }
+        codigo: { type: string, nullable: true, description: Codigo visible del expediente (p. ej. QA-AUSPICIOS-CLIENTE-003) }
+        vinculadoAt: { type: string, format: date-time, nullable: true }
+        vinculadoPor: { type: string, nullable: true, description: "Usuario del SGC que vinculo (o `sgc`)" }
+        aproboRevision: { type: boolean, description: "true si la revision completa la hizo el vinculo (desvincular la revierte)" }
+    SolicitudAuspicioSgc:
+      type: object
+      required: [solicitudId, codigo, stands, auspicios, revisionCompleta, estadoSolicitud, creadaAt]
+      properties:
+        solicitudId: { type: string, format: uuid, description: "Usar este id en PUT /integracion/sgc/vinculo" }
+        codigo: { type: string, description: Codigo corto visible de la solicitud }
+        razonSocial: { type: string, nullable: true }
+        ruc: { type: string, nullable: true }
+        stands: { type: array, items: { type: string } }
+        auspicios:
+          type: array
+          items:
+            type: object
+            properties:
+              codigo: { type: integer }
+              nombre: { type: string }
+              tipo: { type: string, nullable: true }
+              importeNeto: { type: number, nullable: true }
+        moneda: { type: string }
+        montoTotal: { type: number, nullable: true, description: Total del cronograma (con IGV) }
+        revisionCompleta: { type: boolean }
+        estadoSolicitud: { type: string }
+        estadoPago: { type: string, nullable: true }
+        creadaAt: { type: string, format: date-time }
+        vinculoSgc:
+          $ref: "#/components/schemas/SgcVinculo"
+    VincularSgcRequest:
+      type: object
+      required: [solicitudId, contractId]
+      properties:
+        solicitudId: { type: string, format: uuid }
+        contractId:
+          type: string
+          nullable: true
+          maxLength: 64
+          description: "Identificador del expediente en el SGC (`id` de GET /contracts). `null` desvincula."
+        usuario: { type: string, maxLength: 200, nullable: true, description: Usuario del SGC que hace el cambio (auditoria) }
+    VincularSgcResult:
+      type: object
+      required: [solicitudId, codigo, accion, revisionCompleta, aproboRevision, revirtioRevision]
+      properties:
+        solicitudId: { type: string, format: uuid }
+        codigo: { type: string }
+        accion: { type: string, enum: [vincular, cambiar, desvincular, sin_cambios] }
+        vinculoSgc:
+          $ref: "#/components/schemas/SgcVinculo"
+        revisionCompleta: { type: boolean, description: Estado de la revision completa despues del cambio }
+        aproboRevision: { type: boolean, description: Este llamado aprobo la revision completa }
+        revirtioRevision: { type: boolean, description: Este llamado revirtio la revision completa }
+    ExpedienteSgcVinculado:
+      type: object
+      properties:
+        contractId: { type: string }
+        codigo: { type: string }
+        nombre: { type: string }
+        etapa: { type: string }
+        estado: { type: string, nullable: true }
+        tipoContrato: { type: string, nullable: true }
+        area: { type: string, nullable: true }
+        contraparte: { type: string, nullable: true }
+        ruc: { type: string, nullable: true }
+        moneda: { type: string, nullable: true }
+        monto: { type: number, nullable: true, description: En unidades (el SGC lo envia en unidades minimas) }
+        fechaInicio: { type: string, nullable: true }
+        fechaFin: { type: string, nullable: true }
+        actualizadoAt: { type: string, format: date-time }
+        documentos:
+          type: array
+          items:
+            type: object
+            properties:
+              documentId: { type: string }
+              categoria: { type: string }
+              titulo: { type: string }
+              versionId: { type: string, nullable: true }
+        pasos:
+          type: array
+          items:
+            type: object
+            properties:
+              nombre: { type: string }
+              estado: { type: string }
+        vinculadoAt: { type: string, format: date-time, nullable: true }
+        vinculadoPor: { type: string, nullable: true }
     EmpresaVerComo:
       type: object
       required: [id, ruc, razonSocial, estado]

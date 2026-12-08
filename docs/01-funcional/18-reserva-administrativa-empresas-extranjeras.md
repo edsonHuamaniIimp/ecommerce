@@ -90,6 +90,21 @@ Detalles del caso Cliente + Gerencia:
 
 En todos los casos la carga queda auditada: `uploadedBy` = Asociado, `userId` = cliente, origen `subido_asociado`, y el SHA-256 no puede repetirse en otra solicitud. La auditoría registra `firmadoCliente` y `firmadoGerencia`.
 
+### 4.1b Auspicios: vínculo con un expediente trabajado en el SGC
+
+Solo para auspicios/stands (`reserva_empresa_auspicio`). Cuando el contrato se trabaja y firma
+directamente en el SGC, el SGC busca la solicitud por RUC y le vincula su expediente por API. El
+vínculo tiene el mismo efecto que el caso Cliente + Gerencia de §4.1 (revisión completa, sin crear
+Facturación):
+
+- **Vincular**: valida en el SGC que el expediente exista y que su RUC coincida con el de la solicitud.
+- **Cambiar** a otro expediente: la aprobación se mantiene.
+- **Quedarse sin vínculo**: revierte la revisión si la hizo el vínculo (Asociado vuelve a pendiente).
+  Con pagos o facturas se rechaza (409).
+- La revisión de la solicitud muestra el panel **"Expediente SGC vinculado"** con los datos del SGC.
+
+Detalle y contrato de las APIs: [integracion-sgc-vinculo-auspicios.md](../05-integraciones/integracion-sgc-vinculo-auspicios.md).
+
 ### 4.2 Subsanación de observaciones del SGC
 
 - Ruta: `/dashboard/solicitudes/[id]/subsanar-sgc`.

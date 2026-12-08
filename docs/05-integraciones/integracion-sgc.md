@@ -1,5 +1,10 @@
 # Integración con el SGC (Sistema de Gestión de Contratos)
 
+> **Auspicios (2026-12-07):** además del flujo de este documento, el SGC puede vincular por API un
+> expediente trabajado directamente allí con una solicitud de auspicios (APIs entrantes
+> `/api/integracion/sgc/solicitudes` y `/vinculo`). Ver
+> [integracion-sgc-vinculo-auspicios.md](./integracion-sgc-vinculo-auspicios.md).
+
 > Estado: **implementado y desplegado** (la app apunta al SGC **QA**). Ver la
 > "Actualización guía v2" más abajo. Rol de ContratosStands: **cliente (consumidor)** de la
 > API de integración del SGC. Documento guía de referencia: `APIS_USE_HOOKS.md`

@@ -438,6 +438,20 @@ subsana y el envío no prospera. Migración `20261123200000_add_sgc_subsanacion_
 
 Índices: `solicitudId`, `(resultado, createdAt)`.
 
+### 4.18.2 `solicitud.sgc_vinculo_*` (Integración · vínculo de auspicios con el SGC)
+
+Columnas de `solicitud` para el expediente trabajado directamente en el SGC y vinculado por su API
+(solo `reserva_empresa_auspicio`). Migración `20261208120000_solicitud_vinculo_sgc`. Guía:
+[integracion-sgc-vinculo-auspicios](../05-integraciones/integracion-sgc-vinculo-auspicios.md).
+
+| Campo | Tipo | Nulo | Descripción |
+|---|---|---|---|
+| sgc_vinculo_contract_id | varchar(64), único | Sí | `id` del expediente en el SGC. Un expediente se vincula a una sola solicitud. |
+| sgc_vinculo_codigo | varchar(50) | Sí | Código visible del expediente al vincular. |
+| sgc_vinculo_at | timestamp(3) | Sí | Fecha del último cambio del vínculo. |
+| sgc_vinculo_por | varchar(200) | Sí | Usuario del SGC que vinculó (o `sgc`). |
+| sgc_vinculo_aprobo | boolean | No | `true` si la revisión completa la hizo el vínculo; desvincular la revierte. Default `false`. |
+
 ### 4.19 `solicitud_cuenta` (Transaccional · acceso)
 
 Solicitud de cuenta de nuevo exhibidor enviada desde el portal publico

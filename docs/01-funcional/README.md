@@ -57,6 +57,10 @@ bajas lógicas está en [04-facturacion.md §1b](./04-facturacion.md#1b-tipos-de
 Dar de baja una solicitud (baja lógica) da de baja también su `Facturacion` sin movimientos; una
 solicitud dada de baja no recibe orden de pago, ni automática ni manual.
 
+En auspicios/stands el SGC puede vincular por API un expediente trabajado allí (el cliente firma en
+el SGC): vincular deja la revisión completa y quedarse sin vínculo la revierte. Ver
+[integracion-sgc-vinculo-auspicios](../05-integraciones/integracion-sgc-vinculo-auspicios.md).
+
 ## Actores y roles
 
 Roles definidos en `src/lib/shared/constants.ts:195-201`:

@@ -3,7 +3,7 @@ import { esSolicitudAdministrativa, rutaBandejaSolicitud } from "@/lib/shared/ut
 import type { SolicitudRow, RevisionEntity } from "@/domain/models/entities";
 import { createHash } from "node:crypto";
 import type { StorageAdapter } from "@/lib/server/storage";
-import { REVISION_AREAS, RESULTADOS_APROBACION, ROLES, ROLES_REVISION_ASOCIADO, PERMISSIONS, API_ERROR_CODES, REVISION_AREA_NEXT_ROLE, SGC_TRIGGER_REVISION_AREA, TIPOS_DOCUMENTO_SOLICITUD, ALERTA_TIPOS, ANEXOS_REQUERIDOS, ESTADOS_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD, MODOS_CUOTAS, MONEDAS, SGC_INTENTO_ORIGENES, SGC_LIFECYCLE_STATUSES, SGC_SYNC_ON_READ_TTL_MS, CONTRATO_FIRMADO_EXTENSIONES, ORIGENES_DOCUMENTO, extensionesPermitidasAnexo, type TipoDocumentoSolicitud } from "@/lib/shared/constants";
+import { ESTADOS_REVISION, REVISION_AREAS, RESULTADOS_APROBACION, ROLES,ROLES_REVISION_ASOCIADO, PERMISSIONS, API_ERROR_CODES, REVISION_AREA_NEXT_ROLE, SGC_TRIGGER_REVISION_AREA, TIPOS_DOCUMENTO_SOLICITUD, ALERTA_TIPOS, ANEXOS_REQUERIDOS, ESTADOS_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD, MODOS_CUOTAS, MONEDAS, SGC_INTENTO_ORIGENES, SGC_LIFECYCLE_STATUSES, SGC_SYNC_ON_READ_TTL_MS, CONTRATO_FIRMADO_EXTENSIONES, ORIGENES_DOCUMENTO, extensionesPermitidasAnexo, type TipoDocumentoSolicitud } from "@/lib/shared/constants";
 import { getAppUrl } from "@/lib/server/app-url";
 import { DomainError } from "@/lib/server/router";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
@@ -518,6 +518,19 @@ export class SolicitudesApplicationService {
    * (`estadoPago`) se habilita sin reiniciar pagos ya confirmados.
    */
   private async aprobarPorContratoFirmadoCompleto(detalle: SolicitudRow, autor: string): Promise<void> {
+    await this.aprobarRevisionCompleta(
+      detalle,
+      autor,
+      "Contrato cargado firmado por el cliente y por Gerencia; no requiere envio al SGC.",
+    );
+  }
+
+  /**
+   * Revision completa de una reserva administrativa: el Asociado y el SGC quedan aprobados sin enviar
+   * el contrato al SGC y la orden de pago automatica actualiza la Facturacion (nunca crea otra en PI ni
+   * auspicios). La usan el contrato firmado por cliente y Gerencia y el vinculo de un expediente del SGC.
+   */
+  async aprobarRevisionCompleta(detalle: SolicitudRow, autor: string, comentario: string): Promise<void> {
     /*
      * `detalle` puede estar desactualizado: el caller ya encolo la revision del
      * Asociado. Releer evita crearla dos veces (unique solicitud_id + area).
@@ -528,13 +541,29 @@ export class SolicitudesApplicationService {
       solicitudId: detalle.id,
       area: REVISION_AREAS.ASOCIADO,
       estado: RESULTADOS_APROBACION.APROBADO,
-      comentario: "Contrato cargado firmado por el cliente y por Gerencia; no requiere envio al SGC.",
+      comentario,
       reviewerEmail: autor,
     });
     const aprobadoSgc = await this.sgcIntegracion?.aprobarPorContratoFirmadoCompleto(detalle.id, autor);
     if (!aprobadoSgc && !detalle.tieneFacturacion) {
       await this.repo.marcarOrdenPago(detalle.id, { automatica: true });
     }
+  }
+
+  /**
+   * Deshace la revision completa (se desvinculo el expediente del SGC): la revision del Asociado vuelve
+   * a pendiente y se quita la aprobacion local del SGC. La Facturacion no se toca: ya existia desde el
+   * registro de la reserva.
+   */
+  async revertirRevisionCompleta(solicitudId: string, autor: string, comentario: string): Promise<void> {
+    await this.repo.crearOActualizarRevision({
+      solicitudId,
+      area: REVISION_AREAS.ASOCIADO,
+      estado: ESTADOS_REVISION.PENDIENTE,
+      comentario,
+      reviewerEmail: autor,
+    });
+    await this.sgcIntegracion?.revertirAprobacionLocal(solicitudId, autor);
   }
 
   /** Antes de generar la orden de pago, exige el contrato firmado vigente de esta solicitud. */

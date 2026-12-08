@@ -590,6 +590,16 @@ model Solicitud {
   estadoPago          String?   @map("estado_pago") @db.VarChar(20)
   /// Habilitador del revisor: muestra al cliente la firma del contrato posterior.
   contratoHabilitado  Boolean   @default(false) @map("contrato_habilitado")
+  /// Vinculo con un expediente trabajado directamente en el SGC (solo auspicios): su contractId. NULL = sin vinculo.
+  sgcVinculoContractId String?  @unique @map("sgc_vinculo_contract_id") @db.VarChar(64)
+  /// Codigo visible del expediente vinculado en el SGC (copia tomada al vincular).
+  sgcVinculoCodigo    String?   @map("sgc_vinculo_codigo") @db.VarChar(50)
+  /// Fecha del ultimo cambio del vinculo (vincular, cambiar o desvincular).
+  sgcVinculoAt        DateTime? @map("sgc_vinculo_at")
+  /// Usuario del SGC que hizo el ultimo cambio del vinculo.
+  sgcVinculoPor       String?   @map("sgc_vinculo_por") @db.VarChar(200)
+  /// true si la revision completa la hizo el vinculo con el SGC; al desvincular se revierte.
+  sgcVinculoAprobo    Boolean   @default(false) @map("sgc_vinculo_aprobo")
   /// Auditoria de la ultima creacion/actualizacion de la solicitud.
   createdBy           String?   @map("created_by") @db.VarChar(200)
   updatedBy           String?   @map("updated_by") @db.VarChar(200)

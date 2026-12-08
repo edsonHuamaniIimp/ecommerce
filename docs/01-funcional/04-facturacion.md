@@ -35,14 +35,16 @@ nace en un momento distinto.
 | Bandeja de solicitudes | `/dashboard/solicitudes` | `/dashboard/solicitudes-pi` | `/dashboard/solicitudes-auspicios` |
 | Vista de Facturación | `/dashboard/facturacion` | `/dashboard/facturacion-pi` | `/dashboard/facturacion-auspicios` |
 | Cuándo nace su `Facturacion` | **Al aprobarse** la solicitud (orden de pago automática) | **Al registrar la reserva** (`pendiente_pago`) | **Al registrar la reserva** (`pendiente_pago`) |
-| Qué hace la aprobación (SGC por webhook/cron, bypass admin, contrato firmado por cliente y Gerencia) | **Crea** la `Facturacion` la primera vez; si ya hay una activa, la actualiza | **Nunca la crea**: actualiza la activa con el plan de cuotas | **Nunca la crea**: actualiza la activa con el plan de cuotas |
+| Qué hace la aprobación (SGC por webhook/cron, bypass admin, contrato firmado por cliente y Gerencia; en auspicios también el vínculo del expediente del SGC) | **Crea** la `Facturacion` la primera vez; si ya hay una activa, la actualiza | **Nunca la crea**: actualiza la activa con el plan de cuotas | **Nunca la crea**: actualiza la activa con el plan de cuotas. Desvincular el expediente del SGC revierte la revisión pero no toca la `Facturacion` |
 | Flujo detallado | [02](./02-solicitudes-y-aprobaciones.md) | [18](./18-reserva-administrativa-empresas-extranjeras.md), [19](./19-diferencias-contrato-estandar-vs-pabellones-internacionales.md) | [18](./18-reserva-administrativa-empresas-extranjeras.md) |
 
 ### 1b.1 Orden de pago automática
 
 La disparan la aprobación del SGC (webhook o cron), el **bypass admin**, el contrato cargado con firma
-del cliente y de Gerencia, y la aprobación sin SGC (`marcarOrdenPago(id, { automatica: true })`,
-`solicitudes-repository.ts`). Reglas, en este orden:
+del cliente y de Gerencia, el **vínculo de un expediente del SGC** (solo auspicios/stands, ver
+[integracion-sgc-vinculo-auspicios](../05-integraciones/integracion-sgc-vinculo-auspicios.md)) y la
+aprobación sin SGC (`marcarOrdenPago(id, { automatica: true })`, `solicitudes-repository.ts`).
+Reglas, en este orden:
 
 1. **Solicitud dada de baja** → no hace nada.
 2. **Pago `pagado`** → no hace nada (es terminal).

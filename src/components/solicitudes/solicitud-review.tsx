@@ -1,6 +1,6 @@
 "use client";
 
-import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
+import { esSolicitudAdministrativa, esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription, Button, Badge, Textarea, Label, Dialog, DialogContent, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DialogFooter, DialogHeader, DialogTitle } from "@nrivera-iimp/ui-kit-iimp";
 import { AlertCircle, CheckCircle2, XCircle, Clock, UserCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, Pencil, Eye, Download, ExternalLink, Loader2, RefreshCw } from "lucide-react";
@@ -43,6 +43,7 @@ import { RevisionStepIndicator } from "./revision-step-indicator";
 import { MontajistaAsignada } from "./montajista-asignada";
 import { useSesion } from "@/hooks/use-sesion";
 import { SgcExpedientePanel } from "@/components/sgc/sgc-expediente-panel";
+import { SgcVinculoPanel } from "@/components/sgc/sgc-vinculo-panel";
 import { SgcDocumentoUpload } from "@/components/sgc/sgc-documento-upload";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { stringUtils } from "@/lib/shared/utils/string";
@@ -914,6 +915,11 @@ export function SolicitudReview({
             codigoEvento={session?.codigoEvento ?? 0}
             onChanged={() => onSaved(row)}
           />
+        )}
+
+        {/* Auspicios: expediente trabajado en el SGC y vinculado por su API */}
+        {esSolicitudConAuspicios(row.tipo) && row.sgcVinculo && (
+          <SgcVinculoPanel key={row.sgcVinculo.contractId} solicitudId={row.id} vinculo={row.sgcVinculo} />
         )}
 
         {/* Integracion SGC — revision Legal delegada (ultimo paso) */}
