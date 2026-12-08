@@ -174,28 +174,29 @@ module "uploads" {
 module "secrets" {
   source = "./modules/secrets"
 
-  environment          = var.environment
-  db_endpoint          = module.aurora.endpoint
-  db_username          = module.aurora.username
-  db_password          = module.aurora.password
-  db_name              = module.aurora.database_name
-  sunat_api_token      = var.sunat_api_token
-  resend_api_key       = var.resend_api_key
-  kbservicios_api_key  = var.kbservicios_api_key
-  niubizz_user         = var.niubizz_user
-  niubizz_password     = var.niubizz_password
-  iimp_proxy_pass      = var.iimp_proxy_pass
-  integracion_api_key  = var.integracion_api_key
-  liststand_usuario    = var.liststand_usuario
-  liststand_clave      = var.liststand_clave
-  personas_api_usuario = var.personas_api_usuario
-  personas_api_clave   = var.personas_api_clave
-  cron_secret          = var.cron_secret
-  sgc_api_key          = var.sgc_api_key
-  sgc_webhook_secret   = var.sgc_webhook_secret
-  gemini_api_key       = var.gemini_api_key
-  enable_replica       = var.secrets_replica_enabled
-  dr_region            = var.dr_region
+  environment             = var.environment
+  db_endpoint             = module.aurora.endpoint
+  db_username             = module.aurora.username
+  db_password             = module.aurora.password
+  db_name                 = module.aurora.database_name
+  sunat_api_token         = var.sunat_api_token
+  resend_api_key          = var.resend_api_key
+  kbservicios_api_key     = var.kbservicios_api_key
+  niubizz_user            = var.niubizz_user
+  niubizz_password        = var.niubizz_password
+  iimp_proxy_pass         = var.iimp_proxy_pass
+  integracion_api_key     = var.integracion_api_key
+  liststand_usuario       = var.liststand_usuario
+  liststand_clave         = var.liststand_clave
+  personas_api_usuario    = var.personas_api_usuario
+  personas_api_clave      = var.personas_api_clave
+  cron_secret             = var.cron_secret
+  sgc_api_key             = var.sgc_api_key
+  sgc_webhook_secret      = var.sgc_webhook_secret
+  sgc_integracion_api_key = var.sgc_integracion_api_key
+  gemini_api_key          = var.gemini_api_key
+  enable_replica          = var.secrets_replica_enabled
+  dr_region               = var.dr_region
 
   common_tags = local.common_tags
 }

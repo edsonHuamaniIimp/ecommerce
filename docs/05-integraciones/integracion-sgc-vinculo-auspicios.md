@@ -107,6 +107,16 @@ user-agent.
 | `SGC_INTEGRACION_API_KEY` | ContratosStands (QA y PROD, secreto) | Clave distinta por ambiente; entregar al SGC por canal seguro. |
 | `SGC_API_URL`, `SGC_API_KEY` | ya existentes | La clave del SGC debe **ver** los expedientes de "Reclutamiento de auspiciadores" (en QA sí; en PROD por confirmar). |
 
+Dónde vive la clave (configurada el 2026-12-07; el valor nunca va en documentos ni tickets):
+
+| Ambiente | Secreto (Secrets Manager, us-east-1) | Cómo llega a la app |
+|---|---|---|
+| QA | `iimp-ctrst-qa-sgc-integracion-api-key` (copia para compartir) y clave `sgcIntegracionApiKey` del JSON `iimp-ctrst-qa-app-env` | Línea `SGC_INTEGRACION_API_KEY=` en `/opt/ctrst-qa/app.env` de la EC2 QA; el contenedor la toma al recrearse (deploy de CI). |
+| PROD | `iimp-ctrst-prod-sgc-integracion-api-key` (Terraform, módulo `secrets`, variable `sgc_integracion_api_key` en `prod.secrets.tfvars`) | `secrets` de la task definition `iimp-ctrst-prod-app` (desde la revisión 97); el deploy de CI copia la última revisión, así que se conserva. |
+
+Rotación: actualizar el secreto (en QA también `iimp-ctrst-qa-app-env` y `app.env`), redesplegar y
+entregar el nuevo valor al SGC. En PROD el rol `iimp-ctrst-prod-ecs-task-role` ya tiene permiso de lectura.
+
 ## 9. Pendientes con el SGC
 
 1. **RUC en el expediente:** en QA los expedientes de auspicios tienen `counterpartyTaxIdentifier`,

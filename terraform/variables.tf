@@ -655,6 +655,13 @@ variable "sgc_webhook_secret" {
   sensitive   = true
 }
 
+variable "sgc_integracion_api_key" {
+  description = "Clave x-api-key que usa el SGC para /api/integracion/sgc/* (vinculo con auspicios) — vacio = no crear"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
 variable "gemini_api_key" {
   description = "Clave de la API de Gemini (clasificador de archivos y asistente de la matriz DD) — vacio = no crear"
   type        = string

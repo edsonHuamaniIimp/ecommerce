@@ -111,6 +111,13 @@ variable "sgc_webhook_secret" {
   sensitive   = true
 }
 
+variable "sgc_integracion_api_key" {
+  description = "Clave x-api-key que usa el SGC para /api/integracion/sgc/* (vinculo con auspicios) — vacio = no crear"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
 variable "gemini_api_key" {
   description = "Clave de la API de Gemini (clasificador de archivos y asistente de la matriz DD) — vacio = no crear"
   type        = string
@@ -489,6 +496,26 @@ resource "aws_secretsmanager_secret_version" "sgc_webhook_secret" {
   secret_string = var.sgc_webhook_secret
 }
 
+resource "aws_secretsmanager_secret" "sgc_integracion_api_key" {
+
+  # Backup: replica en la region DR (bloque nativo de Secrets Manager)
+  dynamic "replica" {
+    for_each = var.enable_replica ? [1] : []
+    content {
+      region = var.dr_region
+    }
+  }
+  count = var.sgc_integracion_api_key != "" ? 1 : 0
+  name  = "${local.name}-sgc-integracion-api-key"
+  tags  = local.tags
+}
+
+resource "aws_secretsmanager_secret_version" "sgc_integracion_api_key" {
+  count         = var.sgc_integracion_api_key != "" ? 1 : 0
+  secret_id     = aws_secretsmanager_secret.sgc_integracion_api_key[0].id
+  secret_string = var.sgc_integracion_api_key
+}
+
 resource "aws_secretsmanager_secret" "gemini_api_key" {
 
   # Backup: replica en la region DR (bloque nativo de Secrets Manager)
@@ -534,6 +561,7 @@ locals {
     var.cron_secret != "" ? { cron_secret = aws_secretsmanager_secret.cron_secret[0].arn } : {},
     var.sgc_api_key != "" ? { sgc_api_key = aws_secretsmanager_secret.sgc_api_key[0].arn } : {},
     var.sgc_webhook_secret != "" ? { sgc_webhook_secret = aws_secretsmanager_secret.sgc_webhook_secret[0].arn } : {},
+    var.sgc_integracion_api_key != "" ? { sgc_integracion_api_key = aws_secretsmanager_secret.sgc_integracion_api_key[0].arn } : {},
     var.gemini_api_key != "" ? { gemini_api_key = aws_secretsmanager_secret.gemini_api_key[0].arn } : {},
   )
 }
