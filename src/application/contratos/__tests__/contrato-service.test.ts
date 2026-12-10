@@ -1437,6 +1437,47 @@ describe("ContratoApplicationService.generar (RF-11)", () => {
   });
 });
 
+describe("ContratoApplicationService.generar — el cliente no modifica cuotas", () => {
+  const SOLICITUD = "11111111-1111-4111-8111-111111111111";
+  const planGuardado = {
+    modalidad: "personalizado",
+    cuotas: [{ numero: 1, porcentaje: 100, monto: 2360, fechaVencimiento: "2099-01-01" }],
+  };
+
+  it("con plan guardado, el cliente regenera con ese plan aunque envie otras cuotas", async () => {
+    const { svc, solicitudes } = build({ detalle: { planCuotas: planGuardado } as never });
+
+    await svc.generar({ solicitudId: SOLICITUD, cuotas: cuotasFijas(2), userSub: "user-1", userPermissions: [] });
+
+    expect(solicitudes.guardarPlanCuotas).toHaveBeenCalledWith(
+      SOLICITUD,
+      expect.objectContaining({
+        cuotas: [expect.objectContaining({ porcentaje: 100, fechaVencimiento: "2099-01-01" })],
+      }),
+    );
+  });
+
+  it("con la facturacion creada nadie cambia cuotas desde el contrato (ni admin)", async () => {
+    const { svc, solicitudes } = build({ detalle: { planCuotas: planGuardado, tieneFacturacion: true } as never });
+
+    await expect(
+      svc.generar({ solicitudId: SOLICITUD, cuotas: cuotasFijas(2), userSub: "admin-1", userPermissions: [PERMISSIONS.ADMIN_FULL] }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(solicitudes.guardarPlanCuotas).not.toHaveBeenCalled();
+  });
+
+  it("con la facturacion creada, el admin si regenera el contrato sin tocar las cuotas", async () => {
+    const { svc, solicitudes } = build({ detalle: { planCuotas: planGuardado, tieneFacturacion: true } as never });
+
+    await svc.generar({ solicitudId: SOLICITUD, userSub: "admin-1", userPermissions: [PERMISSIONS.ADMIN_FULL] });
+
+    expect(solicitudes.guardarPlanCuotas).toHaveBeenCalledWith(
+      SOLICITUD,
+      expect.objectContaining({ cuotas: [expect.objectContaining({ porcentaje: 100 })] }),
+    );
+  });
+});
+
 describe("ContratoApplicationService.generar — contrato posterior", () => {
   it("permite al cliente generar la primera plantilla al enviar (pendiente y sin contrato previo)", async () => {
     const { svc } = build({

@@ -142,27 +142,6 @@ export const pagosController = {
     return success(await service.detalle(id, ident(session)));
   },
 
-  async agregarCuota(request: Request): Promise<NextResponse> {
-    const session = await getSession();
-    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
-    if (!puedeGestionar(session.permissions)) return error(API_ERROR_CODES.FORBIDDEN, "Sin permisos para configurar pagos", 403);
-    const { facturacionId, monto, fechaVencimiento } = (await request.json()) as { facturacionId: string; monto: number; fechaVencimiento?: string | null };
-    if (!facturacionId || !monto || monto <= 0) return error(API_ERROR_CODES.VALIDATION, "facturacionId y monto (> 0) requeridos", 400);
-    await service.agregarCuota(facturacionId, monto, fechaVencimiento ?? null, ident(session));
-    return success({ ok: true });
-  },
-
-  async actualizarCuota(request: Request): Promise<NextResponse> {
-    const session = await getSession();
-    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
-    if (!puedeGestionar(session.permissions)) return error(API_ERROR_CODES.FORBIDDEN, "Sin permisos para configurar pagos", 403);
-    const { cuotaId, monto, fechaVencimiento } = (await request.json()) as { cuotaId: string; monto?: number; fechaVencimiento?: string | null };
-    if (!cuotaId) return error(API_ERROR_CODES.VALIDATION, "cuotaId requerido", 400);
-    if (monto !== undefined && monto <= 0) return error(API_ERROR_CODES.VALIDATION, "monto debe ser mayor a 0", 400);
-    await service.actualizarCuota(cuotaId, { monto, fechaVencimiento }, ident(session));
-    return success({ ok: true });
-  },
-
   async adjuntarVoucher(request: Request): Promise<NextResponse> {
     const session = await getSession();
     if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
@@ -170,16 +149,6 @@ export const pagosController = {
     const { cuotaId, comprobante } = (await request.json()) as { cuotaId: string; comprobante: string };
     if (!cuotaId || !comprobante) return error(API_ERROR_CODES.VALIDATION, "cuotaId y comprobante requeridos", 400);
     await service.adjuntarVoucher(cuotaId, comprobante, ident(session));
-    return success({ ok: true });
-  },
-
-  async eliminarCuota(request: Request): Promise<NextResponse> {
-    const session = await getSession();
-    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
-    if (!puedeGestionar(session.permissions)) return error(API_ERROR_CODES.FORBIDDEN, "Sin permisos para configurar pagos", 403);
-    const { cuotaId } = (await request.json()) as { cuotaId: string };
-    if (!cuotaId) return error(API_ERROR_CODES.VALIDATION, "cuotaId requerido", 400);
-    await service.eliminarCuota(cuotaId, ident(session));
     return success({ ok: true });
   },
 

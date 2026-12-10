@@ -4,8 +4,10 @@ import 'server-only';
 import { prisma } from "@/lib/server/db";
 import { usuariosDeEmpresa } from "@/infrastructure/persistence/empresa-usuarios";
 import { CUOTA_CON_MOVIMIENTO } from "@/infrastructure/persistence/facturacion-movimientos";
-import { ACCIONES_FACTURACION, AUTORES_SISTEMA, ESTADOS_FACTURACION, ESTADOS_CUOTA, ESTADOS_PAGO_EXTERNO, ESTADOS_PAGO_SOLICITUD, ESTADOS_REVISION, REQUERIMIENTOS_FACTURACION, VISTA_FACTURACION_TIPO } from "@/lib/shared/constants";
+import { ACCIONES_FACTURACION, API_ERROR_CODES, AUTORES_SISTEMA, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA, ESTADOS_CUOTA, ESTADOS_PAGO_EXTERNO, ESTADOS_PAGO_SOLICITUD, ESTADOS_REVISION, REQUERIMIENTOS_FACTURACION, VISTA_FACTURACION_TIPO } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
+import { DomainError } from "@/domain/errors/domain-error";
+import { mismaCuota, mismoCronograma, type CuotaCronograma, type DocumentoEdicionCuotas } from "@/lib/shared/utils/edicion-cuotas";
 import type { DivisionFacturaCuota } from "@/lib/shared/utils/division-factura-cuota";
 import type {
   IFacturacionRepository,
@@ -14,11 +16,11 @@ import type {
   FacturacionListResult,
   FacturacionClienteParams,
   ClienteIdent,
-  CuotaUpdate,
   DatosComprobanteFiscal,
   DivisionFacturaCuotaRow,
   RecordatorioCandidatoRow,
   SolicitudSinOrdenPagoRow,
+  FacturacionCuotaVersionRow,
 } from "@/domain/ports/facturacion-repository";
 
 /** Forma cruda (Prisma) de una facturacion con cuotas + solicitud. */
@@ -65,6 +67,13 @@ interface FacturacionRaw {
     stands: Array<{ gessStand: { standCode: string; empresa: string | null } | null }>;
   };
 }
+
+/** Facturas programadas que aun pueden ejecutarse (el cron reintenta las que fallaron). */
+const ESTADOS_PROGRAMADA_ACTIVOS = [
+  ESTADOS_FACTURACION_PROGRAMADA.PENDIENTE,
+  ESTADOS_FACTURACION_PROGRAMADA.PROCESANDO,
+  ESTADOS_FACTURACION_PROGRAMADA.ERROR,
+];
 
 const SOLICITUD_SELECT = {
   tipo: true,
@@ -368,20 +377,6 @@ export class FacturacionPrismaRepository implements IFacturacionRepository {
     });
   }
 
-  async actualizarCuota(cuotaId: string, data: CuotaUpdate, createdBy: string) {
-    const prev = await prisma.facturacionCuota.findUnique({ where: { id: cuotaId } });
-    if (!prev) return;
-    const updateData: Record<string, unknown> = {};
-    if (data.monto !== undefined) updateData.monto = data.monto;
-    if (data.fechaVencimiento !== undefined) {
-      updateData.fechaVencimiento = data.fechaVencimiento ? new Date(data.fechaVencimiento) : null;
-    }
-    await prisma.facturacionCuota.update({ where: { id: cuotaId }, data: updateData });
-    await prisma.facturacionHistorial.create({
-      data: { facturacionId: prev.facturacionId, accion: ACCIONES_FACTURACION.ACTUALIZAR_CUOTA, detalle: `Cuota #${prev.numero} actualizada`, createdBy },
-    });
-  }
-
   async adjuntarVoucher(cuotaId: string, comprobante: string, createdBy: string) {
     const prev = await prisma.facturacionCuota.findUnique({ where: { id: cuotaId }, select: { facturacionId: true, numero: true } });
     if (!prev) return;
@@ -655,6 +650,110 @@ export class FacturacionPrismaRepository implements IFacturacionRepository {
       });
     });
     return lote;
+  }
+
+  async versionesCuotas(facturacionId: string): Promise<FacturacionCuotaVersionRow[]> {
+    const rows = await prisma.facturacionCuotaVersion.findMany({ where: { facturacionId }, orderBy: { version: "asc" } });
+    return rows.map((r) => ({
+      id: r.id,
+      version: r.version,
+      cuotasAnteriores: (r.cuotasAnteriores ?? []) as unknown as CuotaCronograma[],
+      cuotasNuevas: (r.cuotasNuevas ?? []) as unknown as CuotaCronograma[],
+      documentos: (Array.isArray(r.documentos) ? r.documentos : []) as unknown as DocumentoEdicionCuotas[],
+      total: Number(r.total),
+      motivo: r.motivo,
+      createdBy: r.createdBy,
+      createdAt: r.createdAt.toISOString(),
+    }));
+  }
+
+  async aplicarEdicionCuotas(
+    facturacionId: string,
+    data: { anteriores: CuotaCronograma[]; nuevas: CuotaCronograma[]; total: number; motivo: string; detalle: string; documentos: DocumentoEdicionCuotas[] },
+    createdBy: string,
+  ): Promise<number> {
+    return prisma.$transaction(async (tx) => {
+      const vigentes = await tx.facturacionCuota.findMany({
+        where: { facturacionId },
+        orderBy: { numero: "asc" },
+        select: { id: true, numero: true, monto: true, fechaVencimiento: true, estado: true, _count: { select: { divisiones: true } } },
+      });
+      const cronograma: CuotaCronograma[] = vigentes.map((c) => ({
+        numero: c.numero,
+        monto: Number(c.monto),
+        fechaVencimiento: c.fechaVencimiento ? c.fechaVencimiento.toISOString().slice(0, 10) : null,
+        estado: c.estado,
+      }));
+      /* Bloqueo optimista: si otro usuario (o el SIE) cambio el cronograma desde la vista previa, no se pisa. */
+      if (!mismoCronograma(cronograma, data.anteriores)) {
+        throw new DomainError("Las cuotas cambiaron mientras editabas. Vuelve a abrir el editor.", API_ERROR_CODES.CONFLICT, 409);
+      }
+
+      const nuevasPorNumero = new Map(data.nuevas.map((c) => [c.numero, c]));
+      for (const vigente of vigentes) {
+        const nueva = nuevasPorNumero.get(vigente.numero);
+        if (!nueva) {
+          if (vigente.estado !== ESTADOS_CUOTA.PENDIENTE || vigente._count.divisiones > 0) {
+            throw new DomainError(`La cuota ${vigente.numero} ya avanzó y no se puede quitar.`, API_ERROR_CODES.CONFLICT, 409);
+          }
+          /* La factura programada apunta a la cuota por id (sin FK): quitarla dejaria al cron sin cuota que facturar. */
+          const programadas = await tx.facturacionProgramada.count({
+            where: { cuotaId: vigente.id, estado: { in: ESTADOS_PROGRAMADA_ACTIVOS } },
+          });
+          if (programadas > 0) {
+            throw new DomainError(
+              `La cuota ${vigente.numero} tiene una solicitud de factura programada; cancélala antes de quitar la cuota.`,
+              API_ERROR_CODES.CONFLICT,
+              409,
+            );
+          }
+          await tx.facturacionCuota.delete({ where: { id: vigente.id } });
+          continue;
+        }
+        const anterior = cronograma.find((c) => c.numero === vigente.numero);
+        if (anterior && mismaCuota(anterior, nueva)) continue;
+        await tx.facturacionCuota.update({
+          where: { id: vigente.id },
+          data: { monto: nueva.monto, fechaVencimiento: nueva.fechaVencimiento ? dateUtils.toDate(nueva.fechaVencimiento) : null },
+        });
+      }
+      const numerosVigentes = new Set(vigentes.map((c) => c.numero));
+      for (const nueva of data.nuevas.filter((c) => !numerosVigentes.has(c.numero))) {
+        await tx.facturacionCuota.create({
+          data: {
+            facturacionId,
+            numero: nueva.numero,
+            monto: nueva.monto,
+            fechaVencimiento: nueva.fechaVencimiento ? dateUtils.toDate(nueva.fechaVencimiento) : null,
+          },
+        });
+      }
+
+      const ultima = await tx.facturacionCuotaVersion.findFirst({ where: { facturacionId }, orderBy: { version: "desc" }, select: { version: true } });
+      const version = (ultima?.version ?? 0) + 1;
+      await tx.facturacionCuotaVersion.create({
+        data: {
+          facturacionId,
+          version,
+          cuotasAnteriores: cronograma as never,
+          cuotasNuevas: data.nuevas.map((c) => ({ numero: c.numero, monto: c.monto, fechaVencimiento: c.fechaVencimiento, estado: c.estado ?? ESTADOS_CUOTA.PENDIENTE })) as never,
+          total: data.total,
+          motivo: data.motivo,
+          documentos: data.documentos.map((d) => ({ tipo: d.tipo, nombre: d.nombre, url: d.url })) as never,
+          createdBy,
+        },
+      });
+      await tx.facturacionHistorial.create({
+        data: {
+          facturacionId,
+          accion: ACCIONES_FACTURACION.EDITAR_CUOTAS,
+          detalle: `Cuotas: versión ${version} → ${version + 1}. ${data.detalle}`.slice(0, 500),
+          metadata: { version, motivo: data.motivo, documentos: data.documentos.map((d) => ({ tipo: d.tipo, nombre: d.nombre, url: d.url })) } as never,
+          createdBy,
+        },
+      });
+      return version + 1;
+    });
   }
 
   private coincide(solicitud: { userId: string | null; email: string | null }, ident: ClienteIdent): boolean {

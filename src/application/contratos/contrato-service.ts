@@ -396,15 +396,28 @@ export class ContratoApplicationService {
       fechaVencimiento: c.fechaVencimiento ?? "",
       ...(planGuardadoPorMonto && c.montoNeto !== undefined ? { montoNeto: c.montoNeto } : {}),
     }));
-    const usandoPlanPersistido = !input.cuotas || input.cuotas.length === 0;
-    const cuotasSolicitadas = usandoPlanPersistido ? cuotasPersistidas : input.cuotas;
-    if (input.cuotas?.some((c) => !tieneDecimalesMaximos(c.porcentaje, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR))) {
+    /*
+     * Las cuotas se cambian solo desde Facturacion (con adenda). Con la facturacion creada, nadie las cambia aqui;
+     * el cliente las define una sola vez (al enviar la solicitud) y despues rige el plan guardado.
+     */
+    if (detalle.tieneFacturacion && input.cuotas?.length) {
+      throw new DomainError(
+        "La solicitud ya está en Facturación: sus cuotas solo se modifican desde Facturación.",
+        API_ERROR_CODES.CONFLICT,
+        409,
+      );
+    }
+    const clienteConPlanGuardado = !puedeGenerar && Boolean(detalle.planCuotas?.cuotas?.length);
+    const cuotasEntrada = clienteConPlanGuardado ? undefined : input.cuotas;
+    const usandoPlanPersistido = !cuotasEntrada || cuotasEntrada.length === 0;
+    const cuotasSolicitadas = usandoPlanPersistido ? cuotasPersistidas : cuotasEntrada;
+    if (cuotasEntrada?.some((c) => !tieneDecimalesMaximos(c.porcentaje, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR))) {
       throw new DomainError("El porcentaje admite hasta 2 decimales", API_ERROR_CODES.VALIDATION, 400);
     }
     /* Por porcentaje; en stands y auspicios, si llega el monto sin IGV de cada cuota, ese manda. El plan guardado conserva su modo al regenerar. */
     const modoCuotas: ModoCuotas = usandoPlanPersistido
       ? (planGuardadoPorMonto ? MODOS_CUOTAS.MONTO : MODOS_CUOTAS.PORCENTAJE)
-      : modoCuotasSolicitado(detalle.tipo, input.cuotas ?? []);
+      : modoCuotasSolicitado(detalle.tipo, cuotasEntrada ?? []);
     const configCuotasEmpresa = empresa?.configCuotas
       ?? (emailPropietario ? (await this.auth.findPerfilByEmail(emailPropietario).catch(() => null))?.empresa?.configCuotas : null)
       ?? null;

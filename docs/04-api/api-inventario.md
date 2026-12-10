@@ -211,10 +211,7 @@ Vista del cliente (`pagos:view`); cada acciÃ³n valida propiedad de la facturac
 | `/api/pagos/listar` | GET | Facturaciones del cliente (paginadas) con sus cuotas |
 | `/api/pagos/detalle` | GET | Detalle de una facturaciÃ³n propia (404/403 si no aplica) |
 | `/api/pagos/factura` | GET | Descarga/visualiza (proxy) la factura de una cuota propia desde el repositorio del IIMP (`cuotaId`; `inline=1` para abrir en el navegador). El frontend nunca accede al repositorio directamente; valida propiedad, anulación y que el contenido sea un PDF |
-| `/api/pagos/agregar-cuota` | POST | Agrega cuota (`facturacionId`, `monto`, `fechaVencimiento?`) |
-| `/api/pagos/actualizar-cuota` | POST | Edita monto/vencimiento (`cuotaId`) |
 | `/api/pagos/adjuntar-voucher` | POST | Adjunta/reemplaza el voucher (`cuotaId`, `comprobante`) sin cambiar estado |
-| `/api/pagos/eliminar-cuota` | POST | Elimina cuota y renumera las restantes |
 | `/api/pagos/solicitar-factura` | POST | Registra la reserva en el IIMP (`cuotaId`; requiere al menos 1 OC y 1 HES); 409 si ya existe contrato IIMP |
 | `/api/pagos/archivos` | GET | Documentos (links) de la cuenta corriente del IIMP de la reserva de esa cuota (`cuotaId`) |
 | `/api/pagos/archivos-agregar` | POST | Agrega un documento a la cuenta corriente del IIMP (`cuotaId`, `tipo` OC/HES/DETRACCION/DIFERENCIA/PAGO_TOTAL/VALORIZACION_COTIZACION, `cuota?`, `link`, `nombre?`) |

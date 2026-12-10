@@ -1,10 +1,7 @@
-import type { IFacturacionRepository, FacturacionListResult, FacturacionRow, ClienteIdent, CuotaUpdate } from "@/domain/ports/facturacion-repository";
+import type { IFacturacionRepository, FacturacionListResult, FacturacionRow, ClienteIdent } from "@/domain/ports/facturacion-repository";
 import { DomainError } from "@/lib/server/router";
 import { API_ERROR_CODES } from "@/lib/shared/constants";
 import { nombreFacturaIimp, urlDocumentoSie, urlFacturaIimp } from "@/lib/server/facturas-pdf";
-
-/** Tolerancia para comparar montos decimales. */
-const EPS = 0.001;
 
 /**
  * Vista de pagos del exhibidor (cliente). Aplica SIEMPRE validacion de propiedad:
@@ -79,47 +76,6 @@ export class PagosApplicationService {
     return row;
   }
 
-  async agregarCuota(facturacionId: string, monto: number, fechaVencimiento: string | null, ident: ClienteIdent): Promise<void> {
-    await this.exigirPropiedad(facturacionId, ident);
-    const fact = await this.repo.detalle(facturacionId);
-    if (!fact) throw new DomainError("Facturacion no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
-    this.exigirPlanEditable(fact.planCliente);
-    const suma = fact.cuotas.reduce((s, c) => s + c.monto, 0) + monto;
-    if (suma > fact.montoTotal + EPS) {
-      throw new DomainError(
-        `La suma de las cuotas (${suma.toFixed(2)}) supera el monto total (${fact.montoTotal.toFixed(2)})`,
-        API_ERROR_CODES.VALIDATION,
-        400,
-      );
-    }
-    await this.repo.agregarCuota(facturacionId, monto, fechaVencimiento, this.autor(ident));
-  }
-
-  async actualizarCuota(cuotaId: string, data: CuotaUpdate, ident: ClienteIdent): Promise<void> {
-    const { fact, cuota } = await this.cuotaPropia(cuotaId, ident);
-    this.exigirPlanEditable(fact.planCliente);
-    this.exigirSinVoucher(cuota.comprobante);
-    if (data.monto !== undefined) {
-      const sumaOtras = fact.cuotas.reduce((s, c) => s + (c.id === cuotaId ? 0 : c.monto), 0);
-      const suma = sumaOtras + data.monto;
-      if (suma > fact.montoTotal + EPS) {
-        throw new DomainError(
-          `La suma de las cuotas (${suma.toFixed(2)}) supera el monto total (${fact.montoTotal.toFixed(2)})`,
-          API_ERROR_CODES.VALIDATION,
-          400,
-        );
-      }
-    }
-    await this.repo.actualizarCuota(cuotaId, data, this.autor(ident));
-  }
-
-  async eliminarCuota(cuotaId: string, ident: ClienteIdent): Promise<void> {
-    const { fact, cuota } = await this.cuotaPropia(cuotaId, ident);
-    this.exigirPlanEditable(fact.planCliente);
-    this.exigirSinVoucher(cuota.comprobante);
-    await this.repo.eliminarCuota(cuotaId, this.autor(ident));
-  }
-
   /** Adjunta (o reemplaza) el voucher de pago del exhibidor en una cuota propia. */
   async adjuntarVoucher(cuotaId: string, comprobante: string, ident: ClienteIdent): Promise<void> {
     await this.cuotaPropia(cuotaId, ident);
@@ -151,31 +107,6 @@ export class PagosApplicationService {
     const cuota = fact.cuotas.find((c) => c.id === cuotaId);
     if (!cuota) throw new DomainError("Cuota no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
     return { fact, cuota };
-  }
-
-  /** Bloquea edicion/eliminacion de cuotas que ya tienen voucher adjunto. */
-  private exigirSinVoucher(comprobante: string | null): void {
-    if (comprobante) {
-      throw new DomainError(
-        "La cuota ya tiene un voucher adjunto y esta pendiente de confirmacion",
-        API_ERROR_CODES.CONFLICT,
-        409,
-      );
-    }
-  }
-
-  /**
-   * El plan lo definio el cliente en el contrato (`solicitud.plan_cuotas`): la configuracion
-   * de cuotas no es editable desde "Mis pagos" (solo adjuntar vouchers de pago).
-   */
-  private exigirPlanEditable(planCliente: boolean): void {
-    if (planCliente) {
-      throw new DomainError(
-        "Las cuotas las definio el cliente en el contrato; no se pueden modificar. Aqui solo puedes adjuntar el voucher del pago.",
-        API_ERROR_CODES.CONFLICT,
-        409,
-      );
-    }
   }
 
   private autor(ident: ClienteIdent): string {

@@ -4163,7 +4163,57 @@ export const ACCIONES_FACTURACION = {
   ELIMINAR_CUOTA: "eliminar_cuota",
   NOTIFICAR_RECORDATORIO: "notificar_recordatorio",
   DIVIDIR_CUOTA: "dividir_cuota",
+  EDITAR_CUOTAS: "editar_cuotas",
 } as const;
+
+/** Motivo del cambio del cronograma de cuotas en Facturacion (facturacion_cuota_version.motivo). */
+export const MAX_MOTIVO_EDICION_CUOTAS = 500;
+export const MIN_MOTIVO_EDICION_CUOTAS = 5;
+
+/**
+ * Por que una cuota no se puede editar en "Editar cuotas" de Facturacion: ya se cobro, ya tiene factura o ya se pidio
+ * su factura. Esas cuotas se conservan tal cual en la version nueva.
+ */
+export const BLOQUEOS_CUOTA_EDICION = {
+  PAGADA: "pagada",
+  FACTURADA: "facturada",
+  SOLICITADA: "solicitada",
+} as const;
+export type BloqueoCuotaEdicion = (typeof BLOQUEOS_CUOTA_EDICION)[keyof typeof BLOQUEOS_CUOTA_EDICION];
+
+export const BLOQUEOS_CUOTA_EDICION_LABELS: Record<BloqueoCuotaEdicion, string> = {
+  [BLOQUEOS_CUOTA_EDICION.PAGADA]: "Pagada",
+  [BLOQUEOS_CUOTA_EDICION.FACTURADA]: "Facturada",
+  [BLOQUEOS_CUOTA_EDICION.SOLICITADA]: "Factura solicitada",
+};
+
+/**
+ * Documentos que sustentan un cambio de cuotas en Facturacion (facturacion_cuota_version.documentos). Hoy solo la
+ * adenda firmada; se exige al menos una por cambio.
+ */
+export const TIPOS_DOCUMENTO_EDICION_CUOTAS = {
+  ADENDA: "adenda",
+} as const;
+export type TipoDocumentoEdicionCuotas = (typeof TIPOS_DOCUMENTO_EDICION_CUOTAS)[keyof typeof TIPOS_DOCUMENTO_EDICION_CUOTAS];
+
+export const TIPOS_DOCUMENTO_EDICION_CUOTAS_LABELS: Record<TipoDocumentoEdicionCuotas, string> = {
+  [TIPOS_DOCUMENTO_EDICION_CUOTAS.ADENDA]: "Adenda",
+};
+
+/** Adendas por cambio de cuotas: minimo, maximo y formatos (subidos por /api/upload). */
+export const MIN_ADENDAS_EDICION_CUOTAS = 1;
+export const MAX_ADENDAS_EDICION_CUOTAS = 10;
+export const ADENDA_CUOTAS_EXTENSIONES = [".pdf", ".doc", ".docx", ".jpg", ".jpeg", ".png"] as const;
+export const ADENDA_CUOTAS_ACCEPT = ADENDA_CUOTAS_EXTENSIONES.join(",");
+
+/** Tolerancia (en la moneda del contrato) para que la suma de las cuotas editadas iguale el total. */
+export const TOLERANCIA_TOTAL_CUOTAS = 0.01;
+
+/**
+ * Tolerancia (en la moneda del contrato) para que el monto de una cuota de stands regulares corresponda a un porcentaje
+ * ENTERO del total: el SIE solo recibe porcentajes enteros y exige que el importe de cada cuota sea proporcional (5 centimos).
+ */
+export const TOLERANCIA_PORCENTAJE_ENTERO_CUOTA = 0.05;
 
 /** Concepto de cada linea de la factura de una cuota de stands y auspicios (una linea por concepto; cada uno va a su partida y centro de costo). */
 export const CONCEPTOS_FACTURA_CUOTA = {

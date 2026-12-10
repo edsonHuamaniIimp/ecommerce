@@ -16,6 +16,7 @@ import { resolverPrecioStand } from "@/lib/shared/utils/precio-stand";
 import { areaComercialStand } from "@/lib/shared/utils/tipo-stand";
 import { sumarMontos } from "@/lib/shared/utils/importes";
 import { validarPlanFacturacion } from "@/lib/shared/utils/cuotas";
+import { planConCuotasVigentes } from "@/lib/shared/utils/edicion-cuotas";
 import { convertirNeto, simboloMoneda } from "@/lib/shared/utils/moneda";
 import { documentoDesdeEmailProvisional } from "@/lib/shared/utils/email";
 import { usuariosDeEmpresa } from "@/infrastructure/persistence/empresa-usuarios";
@@ -93,6 +94,31 @@ async function listarAuspiciosDe(solicitudId: string): Promise<SolicitudAuspicio
     kbsEnviadoAt: r.kbsEnviadoAt,
     kbsError: r.kbsError,
   }));
+}
+
+/**
+ * Plan con el que se arma el envio al SIE. Si Facturacion edito el cronograma (hay versiones en
+ * facturacion_cuota_version), las cuotas vigentes son las de facturacion_cuota; si no, el plan de la solicitud.
+ * El plan guardado en la solicitud no se modifica (configuracion original de la etapa de revision).
+ */
+async function planCuotasVigente(solicitudId: string, plan: PlanCuotasSolicitud | null): Promise<PlanCuotasSolicitud | null> {
+  if (!plan) return plan;
+  const facturacion = await prisma.facturacion.findFirst({
+    where: { solicitudId, flgActivo: true },
+    select: {
+      cuotas: { orderBy: { numero: "asc" }, select: { numero: true, monto: true, fechaVencimiento: true } },
+      _count: { select: { versionesCuotas: true } },
+    },
+  });
+  if (!facturacion || facturacion._count.versionesCuotas === 0 || facturacion.cuotas.length === 0) return plan;
+  return planConCuotasVigentes(
+    plan,
+    facturacion.cuotas.map((c) => ({
+      numero: c.numero,
+      monto: Number(c.monto),
+      fechaVencimiento: c.fechaVencimiento ? c.fechaVencimiento.toISOString().slice(0, 10) : null,
+    })),
+  );
 }
 
 async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
@@ -1237,10 +1263,16 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
           });
 
       /*
+       * Si Facturacion ya edito el cronograma (hay versiones), sus cuotas mandan: la orden de pago no las vuelve a
+       * alinear con el plan original de la solicitud (lo pisaria).
+       */
+      const cronogramaEditado = (await tx.facturacionCuotaVersion.count({ where: { facturacionId: facturacion.id } })) > 0;
+
+      /*
        * Las cuotas pagadas se conservan; se exige que coincidan con el plan.
        * Las pendientes se alinean y se verifica que la suma final sea exacta.
        */
-      if (cuotasPlan.length > 0) {
+      if (cuotasPlan.length > 0 && !cronogramaEditado) {
         const modoPago = plan?.modalidad === MODOS_PAGO.COMPLETO ? "completo" : "cuotas";
         await tx.facturacion.update({ where: { id: facturacion.id }, data: { modoPago } });
 
@@ -1715,7 +1747,7 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
       standsPrecio: gessStands
         .map((s) => ({ codigo: s.standApiId ?? s.standCode, standCode: s.standCode, precioUsd: resolverPrecioStand(s) }))
         .filter((s) => Boolean(s.codigo)),
-      planCuotas: (row.planCuotas ?? null) as PlanCuotasSolicitud | null,
+      planCuotas: await planCuotasVigente(solicitudId, (row.planCuotas ?? null) as PlanCuotasSolicitud | null),
       datosFacturacion: (row.datosFacturacion ?? null) as DatosFacturacionSolicitud | null,
       requisitosFacturacion: (row.requisitosFacturacion ?? null) as unknown,
     };

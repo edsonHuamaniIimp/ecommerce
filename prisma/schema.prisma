@@ -825,6 +825,8 @@ model Facturacion {
 
   solicitud Solicitud          @relation(fields: [solicitudId], references: [id], onDelete: Cascade)
   cuotas    FacturacionCuota[]
+  /// Cambios del cronograma de cuotas hechos por Facturacion (versiones anteriores).
+  versionesCuotas FacturacionCuotaVersion[]
 
   @@index([solicitudId])
   @@index([estado])
@@ -901,6 +903,34 @@ model FacturacionHistorial {
   @@index([facturacionId])
   @@index([createdAt])
   @@map("facturacion_historial")
+}
+
+/// Cambio del cronograma de cuotas hecho por Facturacion (lapiz de la bandeja). La version vigente vive en
+/// `facturacion_cuota`; cada fila guarda la version ANTERIOR y la nueva, con quien, cuando y por que. Solo se agregan
+/// filas. El plan de la solicitud (`solicitud.plan_cuotas`) no cambia: es la configuracion original.
+model FacturacionCuotaVersion {
+  id              String   @id @default(uuid())
+  facturacionId   String   @map("facturacion_id")
+  /// Numero de la version reemplazada (1 = cronograma original); la nueva es `version + 1`.
+  version         Int
+  /// Cronograma reemplazado: [{ numero, monto, fechaVencimiento, estado }].
+  cuotasAnteriores Json    @map("cuotas_anteriores")
+  /// Cronograma que quedo vigente con este cambio (mismo formato).
+  cuotasNuevas    Json     @map("cuotas_nuevas")
+  /// Adendas que sustentan el cambio: [{ tipo: "adenda", nombre, url }] (al menos una).
+  documentos      Json     @default("[]")
+  /// Total del cronograma (no cambia entre versiones: las cuotas reparten el mismo total).
+  total           Decimal  @db.Decimal(12, 2)
+  /// Motivo del cambio, obligatorio.
+  motivo          String   @db.VarChar(500)
+  createdBy       String?  @map("created_by") @db.VarChar(200)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  facturacion Facturacion @relation(fields: [facturacionId], references: [id], onDelete: Cascade)
+
+  @@unique([facturacionId, version])
+  @@index([facturacionId])
+  @@map("facturacion_cuota_version")
 }
 
 model Alerta {

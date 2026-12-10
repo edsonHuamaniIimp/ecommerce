@@ -7,6 +7,9 @@ import type {
   ActualizarDatosFacturacionResponseDTO,
   DatosFacturacionActualizablesResponseDTO,
   DivisionCuotaDTO,
+  EdicionCuotasResponseDTO,
+  EditarCuotasRequestDTO,
+  EditarCuotasResponseDTO,
   FacturaCuotaResponseDTO,
   EnviarRecordatoriosRequestDTO,
   EnviarRecordatoriosResultDTO,
@@ -66,6 +69,16 @@ export const facturacionService = {
   actualizarDatos(solicitudId: string) {
     const body: ActualizarDatosFacturacionRequestDTO = { solicitudId };
     return internalApi.post<ActualizarDatosFacturacionResponseDTO>("/api/facturacion/actualizar-datos", body);
+  },
+
+  /** Editor de cuotas: cronograma vigente, cuotas fijas e historial de versiones. */
+  obtenerEdicionCuotas(facturacionId: string) {
+    return internalApi.get<EdicionCuotasResponseDTO>(`/api/facturacion/editar-cuotas?facturacionId=${encodeURIComponent(facturacionId)}`);
+  },
+
+  /** Guarda el cronograma nuevo de cuotas (la version anterior queda en el historial). */
+  editarCuotas(body: EditarCuotasRequestDTO) {
+    return internalApi.post<EditarCuotasResponseDTO>("/api/facturacion/editar-cuotas", body);
   },
 
   /** Cancela la solicitud de factura programada de la solicitud. */

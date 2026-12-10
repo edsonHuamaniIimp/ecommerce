@@ -22,6 +22,19 @@ export function esSolicitudConAuspicios(tipo: string | null | undefined): boolea
   return tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO;
 }
 
+/** Facturacion edita el cronograma de cuotas (con adenda) de stands regulares y de stands y auspicios; no de pabellones. */
+export function editaCuotasDesdeFacturacion(tipo: string | null | undefined): boolean {
+  return esSolicitudConAuspicios(tipo) || !esSolicitudAdministrativa(tipo);
+}
+
+/**
+ * Las cuotas de stands regulares viajan al SIE como porcentajes ENTEROS (cada importe proporcional a su porcentaje);
+ * las de stands y auspicios viajan por monto, sin esa restriccion.
+ */
+export function cuotasConPorcentajeEntero(tipo: string | null | undefined): boolean {
+  return !esSolicitudConAuspicios(tipo);
+}
+
 /** Bandeja (filtro) a la que pertenece una solicitud: sin tipo = regular. */
 export function bandejaDeSolicitud(tipo: string | null | undefined): SolicitudesFiltroTipo {
   if (tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA) return SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA;

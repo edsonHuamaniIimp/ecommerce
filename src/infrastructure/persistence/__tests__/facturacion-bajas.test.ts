@@ -6,6 +6,8 @@ const tx = vi.hoisted(() => ({
   gessStand: { findMany: vi.fn() },
   facturacion: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   facturacionHistorial: { createMany: vi.fn() },
+  /* Sin versiones: la orden de pago alinea las cuotas con el plan de la solicitud. */
+  facturacionCuotaVersion: { count: vi.fn(async () => 0) },
 }));
 const prismaMock = vi.hoisted(() => ({
   $transaction: vi.fn(),

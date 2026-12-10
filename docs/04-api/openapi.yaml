@@ -1556,6 +1556,136 @@ paths:
           description: Cuota no encontrada
         "409":
           description: La cuota no esta pagada
+  /facturacion/editar-cuotas:
+    get:
+      tags: [Facturacion]
+      summary: Editor de cuotas de una facturacion de stands regulares o de stands y auspicios (lapiz de la bandeja)
+      description: >
+        Devuelve el cronograma vigente de cuotas de Facturacion (copia de facturacion, no el plan original de la
+        solicitud), que cuotas estan fijas (pagada, facturada o con factura solicitada), si se puede editar y el
+        historial de versiones. No editable si la solicitud ya esta registrada en el SIE o la facturacion esta pagada,
+        archivada o cancelada. Stands regulares: cada cuota debe ser un porcentaje entero del total (el SIE no acepta
+        decimales). Pabellones internacionales no editan cuotas aqui. Requiere permiso de gestion de Facturacion o admin.
+      parameters:
+        - { name: facturacionId, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Cronograma vigente, bloqueos e historial
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  facturacionId: { type: string }
+                  solicitudId: { type: string, nullable: true }
+                  moneda: { type: string }
+                  total: { type: number }
+                  versionVigente: { type: integer, description: 1 = cronograma original }
+                  editable: { type: boolean }
+                  motivoNoEditable: { type: string, nullable: true }
+                  porcentajeEntero: { type: boolean, description: "true en stands regulares: cada cuota es un porcentaje entero del total" }
+                  cuotas:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        numero: { type: integer }
+                        monto: { type: number }
+                        fechaVencimiento: { type: string, nullable: true, description: AAAA-MM-DD }
+                        estado: { type: string }
+                        bloqueo: { type: string, nullable: true, enum: [pagada, facturada, solicitada, null] }
+                  versiones:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        version: { type: integer, description: Version reemplazada }
+                        versionNueva: { type: integer }
+                        cuotasAnteriores: { type: array, items: { type: object } }
+                        cuotasNuevas: { type: array, items: { type: object } }
+                        documentos:
+                          type: array
+                          description: Adendas que sustentan el cambio
+                          items:
+                            type: object
+                            properties:
+                              tipo: { type: string, enum: [adenda] }
+                              nombre: { type: string }
+                              url: { type: string }
+                        total: { type: number }
+                        motivo: { type: string }
+                        createdBy: { type: string, nullable: true }
+                        createdAt: { type: string, format: date-time }
+                        cambios: { type: array, items: { type: string } }
+        "400":
+          description: facturacionId requerido o la solicitud no es de stands y auspicios
+        "401":
+          description: Sin sesion
+        "403":
+          description: Sin permiso de facturacion
+        "404":
+          description: Facturacion no encontrada
+    post:
+      tags: [Facturacion]
+      summary: Guarda un cronograma nuevo de cuotas en Facturacion
+      description: >
+        Reemplaza las cuotas de Facturacion por el cronograma enviado (montos, fechas, agregar o quitar cuotas) y
+        guarda la version anterior en el historial (visible en el historial de la solicitud). El plan original de la
+        solicitud no cambia y el contrato no se regenera. Reglas: las cuotas fijas no cambian, la suma debe ser igual
+        al total, fechas ascendentes, maximo 9 cuotas, motivo obligatorio y al menos una adenda (subida antes con
+        /api/upload) que queda guardada con la version. El envio al SIE usa el cronograma vigente.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facturacionId, cuotas, motivo, adendas]
+              properties:
+                facturacionId: { type: string }
+                cuotas:
+                  type: array
+                  minItems: 1
+                  maxItems: 9
+                  items:
+                    type: object
+                    required: [numero, monto, fechaVencimiento]
+                    properties:
+                      numero: { type: integer, minimum: 1 }
+                      monto: { type: number, exclusiveMinimum: 0 }
+                      fechaVencimiento: { type: string, description: AAAA-MM-DD }
+                motivo: { type: string, minLength: 5, maxLength: 500 }
+                adendas:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    type: object
+                    required: [nombre, url]
+                    properties:
+                      nombre: { type: string, maxLength: 200 }
+                      url: { type: string, maxLength: 500, description: URL devuelta por POST /api/upload }
+      responses:
+        "200":
+          description: Cronograma guardado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  versionVigente: { type: integer }
+                  cambios: { type: array, items: { type: string } }
+        "400":
+          description: Cronograma invalido (suma, fechas, cuotas fijas modificadas), sin adenda o sin cambios
+        "401":
+          description: Sin sesion
+        "403":
+          description: Sin permiso de facturacion
+        "404":
+          description: Facturacion no encontrada
+        "409":
+          description: No editable (registrada en el SIE, pagada, archivada) o las cuotas cambiaron mientras se editaba
   /facturacion/actualizar-datos:
     get:
       tags: [Facturacion]

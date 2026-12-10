@@ -4,7 +4,7 @@ import { services } from "@/lib/server/services";
 import { success, error } from "@/lib/server/api-response";
 import { respuestaContratoFirmadoSgc } from "@/lib/server/contrato-firmado-sgc";
 import { MENSAJE_CONTRATO_FIRMADO_NO_DISPONIBLE } from "@/lib/shared/constants";
-import { API_ERROR_CODES } from "@/lib/shared/constants";
+import { API_ERROR_CODES, TIPOS_DOCUMENTO_EDICION_CUOTAS_LABELS } from "@/lib/shared/constants";
 import type { SolicitudesFiltroContrato, SolicitudesFiltroSgc, SolicitudesFiltroTipo, SolicitudesOrden } from "@/lib/shared/constants";
 import type { SolicitudRow } from "@/domain/models/entities";
 import type { SolicitudDdEstadoDTO } from "@/types/dto/solicitudes/solicitud-dd-estado.dto";
@@ -21,6 +21,7 @@ import { isSgcEnabled } from "@/lib/server/sgc-config";
 import { sgcAprobado } from "@/lib/shared/utils/sgc-estado";
 import { requestMetadata } from "@/lib/server/request-metadata";
 import { sumarMontos } from "@/lib/shared/utils/importes";
+import { resumenCronograma } from "@/lib/shared/utils/edicion-cuotas";
 import { auditarVerComo } from "@/lib/server/ver-como-audit";
 import { exigirAccesoABandejaPorId, resolverBandejaDeListado, respuestaSinAccesoABandeja, sinAccesoABandeja } from "@/lib/server/acceso-bandeja-solicitud";
 import { exigirLimiteVerComo } from "@/lib/server/ver-como-rate-limit";
@@ -654,7 +655,16 @@ export const solicitudesController = {
 
     const { revisiones, historial, sgcEventos } = await services.solicitudes.repo.obtenerHistorial(gessStandId);
 
-    const items: { fecha: string; area: string; accion: string; detalle: string; usuario: string | null; esActual: boolean }[] = [];
+    const items: {
+      fecha: string;
+      area: string;
+      accion: string;
+      detalle: string;
+      usuario: string | null;
+      esActual: boolean;
+      /** Documentos del evento con enlace (adendas de un cambio de cuotas). */
+      documentos?: Array<{ etiqueta: string; nombre: string; url: string }>;
+    }[] = [];
 
     for (const h of historial) {
       const label = REVISION_AREA_LABELS[h.area as keyof typeof REVISION_AREA_LABELS] ?? h.area;
@@ -704,6 +714,27 @@ export const solicitudesController = {
         usuario: e.actor,
         esActual: false,
       });
+    }
+
+    /* Cambios del cronograma de cuotas hechos en Facturacion (solo personal interno): la version anterior y lo que cambio. */
+    if (puedeVerTodas(session)) {
+      const versiones = await services.editarCuotasFacturacion.versionesDeSolicitud(gessStandId).catch(() => []);
+      for (const v of versiones) {
+        items.push({
+          fecha: v.createdAt,
+          area: "Facturación",
+          accion: `Cambio de cuotas (versión ${v.version} → ${v.versionNueva})`,
+          detalle: [
+            `Motivo: "${v.motivo}"`,
+            `Cambios: ${v.cambios.join("; ") || "—"}`,
+            `Versión ${v.version} (anterior): ${resumenCronograma(v.cuotasAnteriores)}`,
+            `Versión ${v.versionNueva}: ${resumenCronograma(v.cuotasNuevas)}`,
+          ].join("\n"),
+          usuario: v.createdBy,
+          esActual: false,
+          documentos: v.documentos.map((d) => ({ etiqueta: TIPOS_DOCUMENTO_EDICION_CUOTAS_LABELS[d.tipo] ?? d.tipo, nombre: d.nombre, url: d.url })),
+        });
+      }
     }
 
     items.sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());

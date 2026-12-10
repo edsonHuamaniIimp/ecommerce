@@ -11,6 +11,7 @@ export const { GET, POST, PATCH, DELETE } = createRouter({
     "contrato-firmado": (req) => facturacionController.contratoFirmado(req),
     divisiones: (req) => facturacionController.divisionesCuota(req),
     "actualizar-datos": (req) => facturacionController.datosActualizables(req),
+    "editar-cuotas": (req) => facturacionController.edicionCuotas(req),
     recordatorios: () => facturacionController.recordatorios(),
   },
   POST: {
@@ -21,6 +22,7 @@ export const { GET, POST, PATCH, DELETE } = createRouter({
     "recordatorios/enviar": (req) => facturacionController.enviarRecordatorios(req),
     "completar-requisitos": (req) => facturacionController.completarRequisitos(req),
     "actualizar-datos": (req) => facturacionController.actualizarDatos(req),
+    "editar-cuotas": (req) => facturacionController.editarCuotas(req),
     "solicitar-factura": (req) => facturacionController.solicitarFactura(req),
     "programar-factura": (req) => facturacionController.programarFactura(req),
     "cancelar-programada": (req) => facturacionController.cancelarProgramada(req),

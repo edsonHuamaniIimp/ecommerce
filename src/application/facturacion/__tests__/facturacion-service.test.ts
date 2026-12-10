@@ -64,7 +64,6 @@ function mockRepo(): IFacturacionRepository {
     listarPorCliente: vi.fn(),
     detalle: vi.fn(),
     agregarCuota: vi.fn(),
-    actualizarCuota: vi.fn(),
     adjuntarVoucher: vi.fn(),
     pagarCuota: vi.fn(),
     adjuntarComprobanteFiscal: vi.fn(),
@@ -81,6 +80,8 @@ function mockRepo(): IFacturacionRepository {
     registrarNotificacionRecordatorio: vi.fn(),
     divisionesDeCuota: vi.fn(),
     agregarDocumentosCuota: vi.fn(),
+    versionesCuotas: vi.fn(),
+    aplicarEdicionCuotas: vi.fn(),
   };
 }
 

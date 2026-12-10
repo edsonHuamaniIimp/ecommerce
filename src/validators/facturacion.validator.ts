@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CONCEPTOS_FACTURA_CUOTA, MAX_CORREOS_COPIA_FACTURA, MAX_DESCRIPCION_FACTURA, RECORDATORIOS_FACTURACION, TIPOS_COMPROBANTE } from "@/lib/shared/constants";
+import { CONCEPTOS_FACTURA_CUOTA, MAX_CORREOS_COPIA_FACTURA, MAX_CUOTAS_PERSONALIZADAS, MAX_ADENDAS_EDICION_CUOTAS, MAX_DESCRIPCION_FACTURA, MAX_MOTIVO_EDICION_CUOTAS, MIN_ADENDAS_EDICION_CUOTAS, MIN_MOTIVO_EDICION_CUOTAS, RECORDATORIOS_FACTURACION, REGEX_FECHA_ISO, TIPOS_COMPROBANTE } from "@/lib/shared/constants";
 
 /** Correos adicionales (en copia) de la solicitud de factura de auspicios: validos, en minusculas y sin repetir. */
 export const correosCopiaSchema = z
@@ -20,6 +20,35 @@ export const adjuntarComprobanteFiscalSchema = z.object({
 /** Parametro/cuerpo de `/api/facturacion/actualizar-datos` (GET vista previa, POST aplicar). */
 export const actualizarDatosFacturacionSchema = z.object({
   solicitudId: z.string().trim().min(1, "solicitudId requerido").max(100),
+});
+
+/** Cuerpo de POST `/api/facturacion/editar-cuotas`: cronograma nuevo completo y motivo (las reglas de negocio, en el servicio). */
+export const editarCuotasSchema = z.object({
+  facturacionId: z.string().trim().min(1, "facturacionId requerido").max(100),
+  cuotas: z
+    .array(
+      z.object({
+        numero: z.number().int().min(1).max(MAX_CUOTAS_PERSONALIZADAS),
+        monto: z.number({ message: "Monto invalido" }).positive("El monto debe ser mayor a cero").max(1_000_000_000),
+        fechaVencimiento: z.string().regex(REGEX_FECHA_ISO, "Fecha invalida (AAAA-MM-DD)"),
+      }),
+    )
+    .min(1, "Indica al menos una cuota")
+    .max(MAX_CUOTAS_PERSONALIZADAS, `Maximo ${MAX_CUOTAS_PERSONALIZADAS} cuotas`),
+  motivo: z
+    .string()
+    .trim()
+    .min(MIN_MOTIVO_EDICION_CUOTAS, "Indica el motivo del cambio")
+    .max(MAX_MOTIVO_EDICION_CUOTAS, "Motivo demasiado largo"),
+  adendas: z
+    .array(
+      z.object({
+        nombre: z.string().trim().min(1, "Nombre de la adenda requerido").max(200, "Nombre de la adenda demasiado largo"),
+        url: z.string().trim().min(1, "Adenda sin archivo").max(500),
+      }),
+    )
+    .min(MIN_ADENDAS_EDICION_CUOTAS, "Sube al menos una adenda")
+    .max(MAX_ADENDAS_EDICION_CUOTAS, `Maximo ${MAX_ADENDAS_EDICION_CUOTAS} adendas`),
 });
 
 /** Cuerpo de POST `/api/facturacion/recordatorios/enviar`. */

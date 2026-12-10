@@ -1,6 +1,6 @@
 "use client";
 
-import { esSolicitudAdministrativa, esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
+import { editaCuotasDesdeFacturacion, esSolicitudAdministrativa, esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
 import { numeroSolicitudIImp } from "@/lib/shared/utils/numero-solicitud";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, Badge, Button, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@nrivera-iimp/ui-kit-iimp";
@@ -16,6 +16,7 @@ import { StatsCard } from "@/components/dashboard/stats-card";
 import { DocumentoPreviewDialog } from "@/components/shared/documento-preview-dialog";
 import { NotificarRecordatoriosDialog } from "@/components/facturacion/notificar-recordatorios-dialog";
 import { ActualizarDatosFacturacionDialog } from "@/components/facturacion/actualizar-datos-facturacion-dialog";
+import { EditarCuotasFacturacionDialog, type FilaEdicionCuotas } from "@/components/facturacion/editar-cuotas-facturacion-dialog";
 import { EnviarReservaIimp } from "@/components/pagos/enviar-reserva-iimp";
 import { requisitosVacios } from "@/lib/shared/utils/requisitos-facturacion";
 import { diasParaHabilitarSolicitudFactura, solicitudFacturaHabilitada } from "@/lib/shared/utils/facturacion";
@@ -315,6 +316,8 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
   } | null>(null);
   /** Solicitud interna cuyos datos de facturacion se refrescan desde la ficha de su empresa (modal de confirmacion). */
   const [actualizarDatosId, setActualizarDatosId] = useState<string | null>(null);
+  /* Lapiz de stands y auspicios: cronograma de cuotas (con adenda) e historial de versiones; sin tipo de pago. */
+  const [edicionCuotas, setEdicionCuotas] = useState<FilaEdicionCuotas | null>(null);
   /** Documento abierto en la vista previa (modal en la misma pagina). */
   const [previewDoc, setPreviewDoc] = useState<{ url: string; nombre: string } | null>(null);
   const [payOpen, setPayOpen] = useState(false);
@@ -863,9 +866,24 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                                       )}
                                       {row.estado !== ESTADOS_FACTURACION.ARCHIVADO && (
                                         <>
-                                          <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => { setEditRow(row); setEditTipo(row.tipo); setEditOpen(true); }} title="Cambiar tipo de pago">
+                                          <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => {
+                                              if (editaCuotasDesdeFacturacion(row.tipoSolicitud)) {
+                                                setEdicionCuotas({ id: row.id, standCode: row.standCode, empresa: row.empresaFacturacion, montoTotal: row.montoTotal, moneda: row.moneda });
+                                                return;
+                                              }
+                                              setEditRow(row); setEditTipo(row.tipo); setEditOpen(true);
+                                            }}
+                                            title={editaCuotasDesdeFacturacion(row.tipoSolicitud) ? "Editar cuotas" : "Cambiar tipo de pago"}>
                                             <Pencil className="h-3.5 w-3.5" />
                                           </Button>
+                                          {/* Stands regulares: el lapiz edita cuotas; el tipo de pago (manual o Niubiz) sigue en su propio boton. */}
+                                          {editaCuotasDesdeFacturacion(row.tipoSolicitud) && !esSolicitudConAuspicios(row.tipoSolicitud) && (
+                                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0"
+                                              onClick={() => { setEditRow(row); setEditTipo(row.tipo); setEditOpen(true); }}
+                                              title="Cambiar tipo de pago">
+                                              <CreditCard className="h-3.5 w-3.5" />
+                                            </Button>
+                                          )}
                                           <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-400 hover:text-red-600"
                                             onClick={() => setDeleteId(row.id)} title="Eliminar">
                                             <Trash2 className="h-3.5 w-3.5" />
@@ -1549,6 +1567,12 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
           )}
         </DialogContent>
       </Dialog>
+
+      <EditarCuotasFacturacionDialog
+        fila={edicionCuotas}
+        onOpenChange={(abierto) => { if (!abierto) setEdicionCuotas(null); }}
+        onGuardado={() => { void load(page); }}
+      />
 
       <ActualizarDatosFacturacionDialog
         solicitudId={actualizarDatosId}

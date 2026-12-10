@@ -1,5 +1,6 @@
 import type { VistaFacturacion } from "@/lib/shared/constants";
 import type { DivisionFacturaCuota } from "@/lib/shared/utils/division-factura-cuota";
+import type { CuotaCronograma, DocumentoEdicionCuotas } from "@/lib/shared/utils/edicion-cuotas";
 
 /** Factura en que se divide una cuota (persistida). */
 export interface DivisionFacturaCuotaRow extends DivisionFacturaCuota {
@@ -128,12 +129,6 @@ export interface FacturacionClienteParams extends ClienteIdent {
   empresaId?: string;
 }
 
-/** Datos editables de una cuota por el cliente/admin. */
-export interface CuotaUpdate {
-  monto?: number;
-  fechaVencimiento?: string | null;
-}
-
 /** Datos del comprobante fiscal que adjunta Facturacion a una cuota pagada. */
 export interface DatosComprobanteFiscal {
   tipo: string;
@@ -185,7 +180,6 @@ export interface IFacturacionRepository {
   listarPorCliente(params: FacturacionClienteParams): Promise<FacturacionListResult>;
   detalle(id: string): Promise<FacturacionRow | null>;
   agregarCuota(facturacionId: string, monto: number, fechaVencimiento: string | null, createdBy: string): Promise<void>;
-  actualizarCuota(cuotaId: string, data: CuotaUpdate, createdBy: string): Promise<void>;
   /** Adjunta/reemplaza el voucher (comprobante) de una cuota sin cambiar su estado. */
   adjuntarVoucher(cuotaId: string, comprobante: string, createdBy: string): Promise<void>;
   pagarCuota(cuotaId: string, createdBy: string, comprobante: string | null): Promise<void>;
@@ -217,4 +211,30 @@ export interface IFacturacionRepository {
    * sola vez: si ya tiene lineas, falla. Devuelve el numero de solicitud (siempre 1).
    */
   agregarDocumentosCuota(cuotaId: string, lineas: DivisionFacturaCuota[], estado: string, createdBy: string): Promise<number>;
+  /** Cambios del cronograma de cuotas hechos por Facturacion, del mas antiguo al mas reciente. */
+  versionesCuotas(facturacionId: string): Promise<FacturacionCuotaVersionRow[]>;
+  /**
+   * Reemplaza el cronograma vigente (facturacion_cuota) por `nuevas` y guarda la version anterior, todo en una
+   * transaccion. Falla con 409 si el cronograma cambio desde que se leyo (`anteriores`). Solo crea, actualiza o borra
+   * las cuotas que cambian; el servicio ya valido que las fijas siguen iguales. Devuelve el numero de la version nueva.
+   */
+  aplicarEdicionCuotas(
+    facturacionId: string,
+    data: { anteriores: CuotaCronograma[]; nuevas: CuotaCronograma[]; total: number; motivo: string; detalle: string; documentos: DocumentoEdicionCuotas[] },
+    createdBy: string,
+  ): Promise<number>;
+}
+
+/** Un cambio del cronograma de cuotas (facturacion_cuota_version). */
+export interface FacturacionCuotaVersionRow {
+  id: string;
+  /** Version reemplazada (1 = original); la nueva es `version + 1`. */
+  version: number;
+  cuotasAnteriores: CuotaCronograma[];
+  cuotasNuevas: CuotaCronograma[];
+  documentos: DocumentoEdicionCuotas[];
+  total: number;
+  motivo: string;
+  createdBy: string | null;
+  createdAt: string;
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Badge } from "@nrivera-iimp/ui-kit-iimp";
-import { Clock, UserCircle2, History } from "lucide-react";
+import { Clock, FileText, UserCircle2, History } from "lucide-react";
 import { BADGE_STYLES } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { solicitudesService } from "@/lib/client/api/services/solicitudes-service";
@@ -14,6 +14,8 @@ interface HistorialItem {
   detalle: string;
   usuario: string | null;
   esActual: boolean;
+  /** Documentos del evento con enlace (p. ej. adendas de un cambio de cuotas). */
+  documentos?: Array<{ etiqueta: string; nombre: string; url: string }>;
 }
 
 export function HistorialModal({ solicitudId }: { solicitudId: string }) {
@@ -132,6 +134,20 @@ export function HistorialModal({ solicitudId }: { solicitudId: string }) {
                               );
                             })}
                           </div>
+                        )}
+
+                        {item.documentos && item.documentos.length > 0 && (
+                          <ul className="mt-1.5 space-y-0.5">
+                            {item.documentos.map((doc) => (
+                              <li key={doc.url} className="flex items-center gap-1.5 text-[11px]">
+                                <FileText className="h-3 w-3 shrink-0 text-primary" />
+                                <span className="text-slate-400">{doc.etiqueta}:</span>
+                                <a href={doc.url} target="_blank" rel="noreferrer" className="min-w-0 truncate font-medium text-primary hover:underline" title={doc.nombre}>
+                                  {doc.nombre}
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
                         )}
 
                         {item.usuario && (

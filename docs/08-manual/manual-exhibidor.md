@@ -304,10 +304,9 @@ Menú **"Mis pagos"**. Muestra el **plan de cuotas** de sus reservas aprobadas.
 ### 7.1 Cuotas
 
 - Cada cuota muestra: **número, monto, fecha de vencimiento, estado** y sus acciones.
-- Si el plan proviene del contrato (definido por usted al reservar), las cuotas **no son
-  editables** aquí: solo puede **adjuntar el voucher**. Si el plan lo administra el
-  IIMP, puede agregar, editar o eliminar cuotas (la suma no puede superar el total; al
-  eliminar, las cuotas restantes se renumeran).
+- Las cuotas **no son editables** aquí: usted elige su plan al reservar y, después, solo
+  el IIMP puede cambiar montos o fechas (con una adenda). En esta vista solo puede
+  **adjuntar el voucher** y los documentos de pago.
 
 ### 7.2 Adjuntar voucher
 
@@ -387,8 +386,8 @@ No. Queda **sujeta a revisión** (Asociado → Legal). Los stands permanecen blo
 para terceros durante el proceso.
 
 **¿Puedo modificar las cuotas después de reservar?**
-Si el plan proviene del contrato, no son editables en Mis pagos; solo puede adjuntar el
-voucher. Coordine cualquier cambio con Facturación del IIMP.
+No. Las cuotas no son editables en Mis pagos; solo puede adjuntar el voucher.
+Coordine cualquier cambio con Facturación del IIMP.
 
 **¿Cuándo se emite la factura?**
 Al usar **"Solicitar factura"** en Mis pagos: se emite la factura de la primera cuota y

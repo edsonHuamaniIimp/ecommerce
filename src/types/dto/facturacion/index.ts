@@ -23,6 +23,14 @@ export type {
   DatosFacturacionActualizablesResponseDTO,
   ActualizarDatosFacturacionResponseDTO,
 } from "./actualizar-datos-facturacion-response.dto";
+export type { AdendaCuotasDTO, EditarCuotasRequestDTO } from "./editar-cuotas-request.dto";
+export type {
+  CuotaVersionDTO,
+  VersionCuotasDTO,
+  CuotaEditableDTO,
+  EdicionCuotasResponseDTO,
+  EditarCuotasResponseDTO,
+} from "./editar-cuotas-response.dto";
 export type { RecordatorioCandidatoDTO } from "./recordatorio-candidato.dto";
 export type { RecordatoriosResponseDTO } from "./recordatorios-response.dto";
 export type { EnviarRecordatoriosRequestDTO } from "./enviar-recordatorios-request.dto";

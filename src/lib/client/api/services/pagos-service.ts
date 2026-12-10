@@ -125,15 +125,6 @@ export const pagosService = {
   detalle(id: string) {
     return internalApi.get<PagoRowDTO>(`/api/pagos/detalle?id=${encodeURIComponent(id)}`);
   },
-  agregarCuota(body: { facturacionId: string; monto: number; fechaVencimiento?: string | null }) {
-    return internalApi.post<{ ok: boolean }>("/api/pagos/agregar-cuota", body);
-  },
-  actualizarCuota(body: { cuotaId: string; monto?: number; fechaVencimiento?: string | null }) {
-    return internalApi.post<{ ok: boolean }>("/api/pagos/actualizar-cuota", body);
-  },
-  eliminarCuota(cuotaId: string) {
-    return internalApi.post<{ ok: boolean }>("/api/pagos/eliminar-cuota", { cuotaId });
-  },
   adjuntarVoucher(body: { cuotaId: string; comprobante: string }) {
     return internalApi.post<{ ok: boolean }>("/api/pagos/adjuntar-voucher", body);
   },

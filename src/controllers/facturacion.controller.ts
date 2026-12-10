@@ -11,10 +11,10 @@ import { facturacionRepo } from "@/infrastructure/persistence/facturacion-reposi
 import { FacturacionEstadisticasApplicationService } from "@/application/facturacion/facturacion-estadisticas";
 import { FacturacionPendientesApplicationService } from "@/application/facturacion/facturacion-pendientes";
 import { construirExcelPendientesFacturacion } from "@/lib/server/facturacion-pendientes-excel";
-import { actualizarDatosFacturacionSchema, adjuntarComprobanteFiscalSchema, correosCopiaSchema, documentosCuotaSchema, enviarRecordatoriosSchema } from "@/validators/facturacion.validator";
+import { actualizarDatosFacturacionSchema, adjuntarComprobanteFiscalSchema, correosCopiaSchema, editarCuotasSchema, documentosCuotaSchema, enviarRecordatoriosSchema } from "@/validators/facturacion.validator";
 import type { RequisitosFacturacionInput } from "@/application/facturacion-iimp/solicitar-factura-service";
 import type { ReservaIimpArchivoInput } from "@/domain/ports/reserva-iimp-client";
-import type { ActualizarDatosFacturacionRequestDTO, AdjuntarComprobanteFiscalRequestDTO, EnviarRecordatoriosRequestDTO } from "@/types/dto/facturacion";
+import type { ActualizarDatosFacturacionRequestDTO, AdjuntarComprobanteFiscalRequestDTO, EditarCuotasRequestDTO, EnviarRecordatoriosRequestDTO } from "@/types/dto/facturacion";
 
 const service = services.facturacion;
 const estadisticasService = new FacturacionEstadisticasApplicationService(facturacionRepo, services.facturacionProgramada);
@@ -234,6 +234,27 @@ export const facturacionController = {
     return success(await services.actualizarDatosFacturacion.aplicar(body.solicitudId, session.email ?? null));
   },
 
+  /** Editor de cuotas (lapiz de stands y auspicios): cronograma vigente, que cuotas estan fijas e historial (GET ?facturacionId=). */
+  async edicionCuotas(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    service.autorizarGestion(session.permissions);
+    const facturacionId = new URL(request.url).searchParams.get("facturacionId")?.trim();
+    if (!facturacionId) return error(API_ERROR_CODES.VALIDATION, "facturacionId requerido", 400);
+    return success(await services.editarCuotasFacturacion.obtener(facturacionId));
+  },
+
+  /** Guarda el cronograma nuevo de cuotas: la version anterior queda en el historial de la solicitud. */
+  async editarCuotas(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    service.autorizarGestion(session.permissions);
+    const parsed = editarCuotasSchema.safeParse(await request.json().catch(() => ({})));
+    if (!parsed.success) return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
+    const body: EditarCuotasRequestDTO = parsed.data;
+    return success(await services.editarCuotasFacturacion.aplicar(body, session.email ?? null));
+  },
+
   /** Candidatos a recordatorio: sin solicitud de factura y con documentos declarados pendientes. */  async recordatorios(): Promise<NextResponse> {
     const session = await getSession();
     if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
@@ -257,6 +278,7 @@ export const facturacionController = {
   async agregarCuota(request: Request): Promise<NextResponse> {
     const session = await getSession();
     if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    service.autorizarGestion(session.permissions);
     const { facturacionId, monto, fechaVencimiento } = (await request.json()) as { facturacionId: string; monto: number; fechaVencimiento?: string | null };
     if (!facturacionId || !monto) return error(API_ERROR_CODES.VALIDATION, "facturacionId y monto requeridos", 400);
     await service.agregarCuota(facturacionId, monto, fechaVencimiento ?? null, session.email);
@@ -303,6 +325,7 @@ export const facturacionController = {
   async actualizar(request: Request): Promise<NextResponse> {
     const session = await getSession();
     if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    service.autorizarGestion(session.permissions);
     const { id, ...data } = (await request.json()) as { id: string; tipo?: string; modoPago?: string };
     if (!id) return error(API_ERROR_CODES.VALIDATION, "id requerido", 400);
     await service.actualizar(id, data, session.email);
@@ -322,6 +345,7 @@ export const facturacionController = {
   async eliminarCuota(request: Request): Promise<NextResponse> {
     const session = await getSession();
     if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    service.autorizarGestion(session.permissions);
     const { cuotaId } = (await request.json()) as { cuotaId: string };
     if (!cuotaId) return error(API_ERROR_CODES.VALIDATION, "cuotaId requerido", 400);
     await service.eliminarCuota(cuotaId, session.email);
