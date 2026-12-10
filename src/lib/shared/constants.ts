@@ -5017,6 +5017,21 @@ export const HTTP_METHODS = {
 
 export type HttpMethod = (typeof HTTP_METHODS)[keyof typeof HTTP_METHODS];
 
+/**
+ * API publica de eventos del IIMP (servicio-eventos, SIE 2.0). Reemplaza a
+ * KBServicios `/rest/listeventtype` y `/rest/events` con la misma respuesta
+ * y los mismos codigos de tipo/evento. Rutas relativas a la base de la API.
+ */
+export const EVENTOS_API_PATHS = {
+  /** Tipos de evento activos: `{}` -> `{ success, listEvent: [{ code, event }] }`. */
+  TIPOS_ACTIVOS: "/publico/eventos/activos",
+  /** Eventos de un tipo: `{ code }` -> `{ success, eventslist: [{ codeEvent, event, inicio, fin, active }] }`. */
+  EVENTOS_POR_TIPO: "/publico/eventos/tipo",
+} as const;
+
+/** Base por defecto de servicio-eventos (Pruebas) si no hay `EVENTOS_API_URL` ni `LISTSTAND_API_URL`. */
+export const EVENTOS_API_URL_DEFAULT = "https://secure2.iimp.org:8443/servicio-eventos-pruebas/api";
+
 /** Rutas de la API de integración del SGC, relativas a `SGC_API_URL`. */
 export const SGC_API_PATHS = {
   CONTRACTS: "/contracts",
