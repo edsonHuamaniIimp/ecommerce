@@ -261,7 +261,9 @@ export function useReservaForm(
     representante: contratoEfectivo.representante.trim(),
     representanteDni: contratoEfectivo.representanteDni.trim(),
     partidaElectronica: contratoEfectivo.partidaElectronica.trim(),
-  }), [contratoEfectivo]);
+    /* Clausula de comunicaciones: el correo del contacto comercial del paso 1. */
+    correoContacto: formDatos.email.trim(),
+  }), [contratoEfectivo, formDatos.email]);
 
   // Auto-save to IndexedDB on form changes
   useEffect(() => {

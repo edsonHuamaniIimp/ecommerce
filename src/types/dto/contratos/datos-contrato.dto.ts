@@ -12,4 +12,6 @@ export interface DatosContratoDTO {
   representanteDni?: string;
   /** Partida electronica de poderes (opcional). */
   partidaElectronica?: string;
+  /** Correo del contacto comercial (paso 1 de la reserva): clausula de comunicaciones. */
+  correoContacto?: string;
 }

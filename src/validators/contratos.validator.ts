@@ -56,6 +56,8 @@ const contratoDatosSchema = z.object({
   representante: z.string().trim().max(200).optional(),
   representanteDni: z.string().trim().max(15).optional(),
   partidaElectronica: z.string().trim().max(50).optional(),
+  /** Correo del contacto comercial del paso 1 (vacio = se usa el correo de la empresa). */
+  correoContacto: z.string().trim().max(200).optional(),
 });
 
 /**

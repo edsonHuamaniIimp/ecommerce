@@ -277,6 +277,48 @@ describe("ContratoApplicationService.generar (RF-11)", () => {
     expect(texto).toContain("Calle de la Embajada 123");
   });
 
+  it("la clausula de comunicaciones usa el correo del contacto comercial de la reserva", async () => {
+    const { svc, storage, solicitudes } = build();
+    (solicitudes as unknown as { datosReservaIImp: ReturnType<typeof vi.fn> }).datosReservaIImp = vi.fn(async () => ({
+      datosFacturacion: {
+        razonSocial: "MINERA ANDINA S.A.",
+        tipoDocumento: "6",
+        numeroDocumento: "20123456789",
+        direccion: "Av. Lima 123",
+        contacto: "LUIS JARA",
+        email: "comercial@minera.pe",
+        telefono: null,
+        tipoComprobante: "01",
+      },
+    }));
+
+    await svc.generar({
+      solicitudId: "11111111-1111-4111-8111-111111111111",
+      cuotas: cuotasFijas(1),
+      userSub: "admin",
+      userPermissions: [PERMISSIONS.ADMIN_FULL],
+      /* Quien regenera envia sus datos sin correo: se conserva el contacto comercial de la reserva. */
+      contrato: { razonSocial: "MINERA ANDINA S.A." },
+    });
+
+    const texto = textoDocx(vi.mocked(storage.upload).mock.calls[0]?.[0] as Buffer);
+    expect(texto).toMatch(/EL EXHIBIDOR:\s*comercial@minera\.pe/);
+  });
+
+  it("sin contacto comercial en la reserva, la clausula usa el correo de la empresa", async () => {
+    const { svc, storage } = build();
+
+    await svc.generar({
+      solicitudId: "11111111-1111-4111-8111-111111111111",
+      cuotas: cuotasFijas(1),
+      userSub: "admin",
+      userPermissions: [PERMISSIONS.ADMIN_FULL],
+    });
+
+    const texto = textoDocx(vi.mocked(storage.upload).mock.calls[0]?.[0] as Buffer);
+    expect(texto).toMatch(/EL EXHIBIDOR:\s*contacto@minera\.pe/);
+  });
+
   it("prioriza al representante legal de la empresa sobre el contacto de facturacion", async () => {
     const { svc, storage, solicitudes } = build({
       empresa: {

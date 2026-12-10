@@ -362,6 +362,7 @@ export class ContratoApplicationService {
               ? snapshotFacturacion.numeroDocumento
               : undefined),
           partidaElectronica: empresa?.partidaElectronica ?? undefined,
+          correoContacto: snapshotFacturacion.email?.trim() || undefined,
         }
       : null;
 
@@ -581,7 +582,10 @@ export class ContratoApplicationService {
       modalidad,
       moneda,
       tipoContrato,
-      contrato: input.contrato ?? contratoSnapshot,
+      /* El contacto comercial de la reserva se conserva aunque quien regenera envie sus propios datos. */
+      contrato: input.contrato
+        ? { ...input.contrato, correoContacto: input.contrato.correoContacto?.trim() || contratoSnapshot?.correoContacto }
+        : contratoSnapshot,
       pais: detalle.pais ?? null,
       tablaEconomica,
       auspicios: auspiciosContrato,
@@ -1298,7 +1302,9 @@ export class ContratoApplicationService {
       exh_total: montoCents(componentes?.exhibicion.totalCents),
       cuotas_auspicio: cuotasPorComponente(componentes?.auspicio.totalCents ?? 0),
       cuotas_exhibicion: cuotasPorComponente(componentes?.exhibicion.totalCents ?? 0),
-      correo_participante: empresa?.emailContacto?.trim() || empresa?.emailFacturacion?.trim() || "-",
+      /* Clausula de comunicaciones: contacto comercial de la reserva -> correo de la empresa -> facturacion. */
+      correo_participante:
+        c?.correoContacto?.trim() || empresa?.emailContacto?.trim() || empresa?.emailFacturacion?.trim() || "-",
       razon_social: razonSocial,
       ruc,
       domicilio_fiscal: domicilioFiscal,
