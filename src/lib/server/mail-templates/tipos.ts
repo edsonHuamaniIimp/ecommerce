@@ -95,14 +95,14 @@ export interface DatosPlantilla {
   };
   /** Debida Diligencia: expediente enviado (primer envio = documentacion recibida; subsanacion = en revision o en Legal). */
   "dd-recibida": { codigo: string; razonSocial: string; etapa?: DdEtapaEnvio };
-  /** Debida Diligencia: expediente observado (correcciones solicitadas). */
-  "dd-observada": { codigo: string; razonSocial: string; observaciones: string[] };
+  /** Debida Diligencia: expediente observado (SIG) o "Requiere DD reforzada" (`legal`: el cliente responde a Legal). */
+  "dd-observada": { codigo: string; razonSocial: string; observaciones: string[]; legal?: boolean };
   /** Debida Diligencia: expediente aprobado. */
   "dd-aprobada": { codigo: string; razonSocial: string; fechaVencimiento: string };
   /** Debida Diligencia: expediente rechazado. */
   "dd-rechazada": { codigo: string; razonSocial: string; motivo: string };
-  /** Debida Diligencia: expediente derivado a revision legal. */
-  "dd-legal-revision": { codigo: string; razonSocial: string; motivo: string };
+  /** Debida Diligencia: derivado a revision legal o, con `respuestaCliente`, el cliente respondio a Legal (`motivo` = respuesta). */
+  "dd-legal-revision": { codigo: string; razonSocial: string; motivo: string; respuestaCliente?: boolean };
   /** Debida Diligencia: cliente reenvio documentos observados (aviso interno). */
   "dd-subsanada": { codigo: string; razonSocial: string; observacionesRespondidas: number };
   /** Solicitud de reserva observada: el cliente debe reemplazar documentos y reenviar. */

@@ -406,6 +406,7 @@ function mapFila(row: VinculoRow, reputacion: ReputacionConteo = SIN_REPUTACION)
       motivo: ctx.motivo,
       eventoProyecto: ctx.eventoProyecto,
       fechaIngreso: ctx.fechaIngreso,
+      decisionLegal: ctx.decisionLegal,
     },
   };
 }

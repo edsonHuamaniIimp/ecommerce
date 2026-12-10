@@ -1594,10 +1594,17 @@ model DebidaDiligencia {
   informeLogisticaUrl  String?   @map("informe_logistica_url") @db.VarChar(500)
   fechaLegal           DateTime? @map("fecha_legal")
   legalRevisor         String?   @map("legal_revisor") @db.VarChar(200)
+  /// aprobar (No requiere DD reforzada), observar (Requiere DD reforzada), rechazar (Observado) o conforme.
   decisionLegal        String?   @map("decision_legal") @db.VarChar(20)
+  /// Comentario de Legal visible para el cliente.
   motivoLegal          String?   @map("motivo_legal") @db.VarChar(2000)
   informeLegalNombre   String?   @map("informe_legal_nombre") @db.VarChar(250)
   informeLegalUrl      String?   @map("informe_legal_url") @db.VarChar(500)
+  /// Comentario interno de la ultima decision de Legal; solo lo leen Legal y Logistica.
+  comentarioInternoLegal String?   @map("comentario_interno_legal") @db.VarChar(2000)
+  /// Ultima respuesta del cliente a "Requiere DD reforzada".
+  respuestaLegalCliente  String?   @map("respuesta_legal_cliente") @db.VarChar(2000)
+  fechaRespuestaLegal    DateTime? @map("fecha_respuesta_legal")
 
   creadoPor        String    @map("creado_por") @db.VarChar(200)
   actualizadoPor   String?   @map("actualizado_por") @db.VarChar(200)

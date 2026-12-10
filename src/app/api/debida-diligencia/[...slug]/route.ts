@@ -29,7 +29,7 @@ export const { GET, POST } = createRouter({
   POST: {
     nueva: () => debidaDiligenciaController.iniciarNueva(),
     guardar: (req) => debidaDiligenciaController.guardar(req),
-    enviar: () => debidaDiligenciaController.enviar(),
+    enviar: (req) => debidaDiligenciaController.enviar(req),
     "regularizar-vigencia": (req) => debidaDiligenciaController.regularizarVigencia(req),
     revisar: (req) => debidaDiligenciaController.revisar(req),
     "derivar-comunicaciones": (req) => debidaDiligenciaController.derivarComunicaciones(req),

@@ -109,4 +109,48 @@ describe("historial", () => {
     ]);
     expect(resultado.eventos[1]?.detalle).toContain("Fecha de cese");
   });
+
+  describe("comentario interno de Legal", () => {
+    const eventos: DdHistorialEventoEntity[] = [
+      {
+        id: "evento-observado",
+        tipo: DD_HISTORIAL_TIPOS.LEGAL_OBSERVADO,
+        area: "legal",
+        estado: DD_ESTADOS.EN_LEGAL,
+        titulo: "Observado por Legal",
+        detalle: "Pendiente de la decisión de Gerencia.",
+        actor: "legal@iimp.org.pe",
+        metadata: { decisionLegal: "rechazar", comentarioInterno: "Escalar a Gerencia" },
+        createdAt: new Date("2026-02-01T10:00:00Z"),
+      },
+      {
+        id: "evento-conforme",
+        tipo: DD_HISTORIAL_TIPOS.LEGAL_CONFORME,
+        area: "legal",
+        estado: DD_ESTADOS.EN_REVISION,
+        titulo: "Conforme por decisión de Gerencia",
+        detalle: null,
+        actor: "legal@iimp.org.pe",
+        metadata: { decisionLegal: "conforme", gerencia: true, comentarioInterno: "Aprobado en comité" },
+        createdAt: new Date("2026-02-02T10:00:00Z"),
+      },
+    ];
+
+    it("Legal y Logística ven el Observado y el comentario interno", async () => {
+      for (const permiso of [PERMISSIONS.DD_LEGAL, PERMISSIONS.DD_REVISION]) {
+        const { servicio } = crearServicio(eventos);
+        const resultado = await servicio.historial("exp-1", { ...session, permissions: [permiso] });
+        expect(resultado.eventos).toEqual(eventos);
+      }
+    });
+
+    it("otros perfiles no ven el Observado ni el comentario interno", async () => {
+      const { servicio } = crearServicio(eventos);
+
+      const resultado = await servicio.historial("exp-1", session);
+
+      expect(resultado.eventos.map((evento) => evento.id)).toEqual(["evento-conforme"]);
+      expect(resultado.eventos[0]?.metadata).toEqual({ decisionLegal: "conforme", gerencia: true });
+    });
+  });
 });

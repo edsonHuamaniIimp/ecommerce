@@ -115,6 +115,12 @@ export function DdHistorialDialog({ expedienteId, open, onOpenChange }: Props) {
                       Documento: {item.documentoTitulo}
                     </p>
                   ) : null}
+                  {/* Solo llega a Legal y Logistica: el servidor lo quita para el cliente. */}
+                  {typeof item.metadata?.comentarioInterno === "string" ? (
+                    <p className="mt-1 whitespace-pre-line rounded-md border border-border bg-secondary/30 p-2 text-[11px] text-foreground">
+                      <strong>Comentario interno:</strong> {item.metadata.comentarioInterno}
+                    </p>
+                  ) : null}
                   {esObservacion ? (
                     <p className={`mt-2 text-[11px] font-medium ${pendiente ? "text-warning" : "text-success"}`}>
                       {pendiente

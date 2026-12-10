@@ -65,6 +65,9 @@ export interface DdEstadoExpedienteData {
   motivoLegal?: string | null;
   informeLegalNombre?: string | null;
   informeLegalUrl?: string | null;
+  comentarioInternoLegal?: string | null;
+  respuestaLegalCliente?: string | null;
+  fechaRespuestaLegal?: Date | null;
   actualizadoPor?: string | null;
 }
 

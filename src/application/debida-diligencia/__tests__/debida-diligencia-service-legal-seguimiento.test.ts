@@ -11,6 +11,7 @@ import {
   DD_DOCUMENTOS,
   DD_ESTADOS,
   DD_ETAPAS_ENVIO,
+  DD_HISTORIAL_TIPOS,
   DD_MENSAJES,
   DD_FILTRO_LEGAL_SEGUIMIENTO,
   PERMISSIONS,
@@ -124,19 +125,46 @@ describe("enviar - subsanacion de observacion legal", () => {
     eventoId: "evento-1",
   };
 
-  it("vuelve a revision legal y alerta a Legal como reenvio", async () => {
+  it("vuelve a revision legal con la respuesta del cliente y alerta a Legal como reenvio", async () => {
     const { servicio, repo, notificaciones } = crearServicio(
       expedienteObservadoPorLegal(DD_ACCIONES_LEGAL.OBSERVAR),
     );
-    await servicio.enviar(sesionCliente);
+    await servicio.enviar(sesionCliente, { respuestaLegal: "  Adjunto la vigencia de poderes.  " });
     expect(repo.actualizarEstado).toHaveBeenCalledWith(
       "exp-1",
-      expect.objectContaining({ estado: DD_ESTADOS.EN_LEGAL }),
+      expect.objectContaining({
+        estado: DD_ESTADOS.EN_LEGAL,
+        respuestaLegalCliente: "Adjunto la vigencia de poderes.",
+        fechaRespuestaLegal: expect.anything(),
+      }),
+    );
+    expect(repo.registrarHistorial).toHaveBeenCalledWith(
+      "exp-1",
+      expect.objectContaining({
+        tipo: DD_HISTORIAL_TIPOS.RESPUESTA_LEGAL,
+        detalle: "Adjunto la vigencia de poderes.",
+      }),
     );
     expect(notificaciones.notificarLegal).toHaveBeenCalledWith(
-      expect.objectContaining({ codigo: "DD-2026-0493", reenvio: true }),
+      expect.objectContaining({
+        codigo: "DD-2026-0493",
+        reenvio: true,
+        motivo: "Adjunto la vigencia de poderes.",
+      }),
     );
     expect(notificaciones.notificarReenvioLogistica).not.toHaveBeenCalled();
+  });
+
+  it("exige la respuesta del cliente cuando Legal pidio DD reforzada", async () => {
+    const { servicio, repo, notificaciones } = crearServicio(
+      expedienteObservadoPorLegal(DD_ACCIONES_LEGAL.OBSERVAR),
+    );
+    await expect(servicio.enviar(sesionCliente, { respuestaLegal: "   " })).rejects.toMatchObject({
+      status: 400,
+      message: DD_MENSAJES.LEGAL_RESPUESTA_OBLIGATORIA,
+    });
+    expect(repo.actualizarEstado).not.toHaveBeenCalled();
+    expect(notificaciones.notificarLegal).not.toHaveBeenCalled();
   });
 
   it("el primer envio queda en Documentacion recibida (no en revision)", async () => {

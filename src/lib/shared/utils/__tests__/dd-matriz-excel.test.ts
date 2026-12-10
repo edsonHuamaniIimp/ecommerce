@@ -23,6 +23,7 @@ function fila(parcial: {
     fechaIngreso: "2026-10-04T00:00:00.000Z",
     fechaRevisionExpediente: "2026-10-19T00:00:00.000Z",
     revisadoPor: "importacion_masiva",
+    decisionLegal: null,
     empresa: {
       razonSocial: "MAPTEK S.A.C.",
       ruc: "20500193906",
@@ -184,8 +185,16 @@ describe("filaMatrizExcel", () => {
     expect(v[col("CONCLUSION DE SIG")]).toBe("REQUIERE DEBIDA DILIGENCIA REFORZADA");
     expect(v[col("RESPONSABLE DE REVISIÓN")]).toBe("Gianella Neira");
     expect(v[col("CONCLUSION REPUTACIONAL")]).toBe("SIN OBSERVACIONES");
-    expect(v[col("CONCLUSION DE COMPLIANCE")]).toBe("ACEPTADO CON OBSERVACIONES");
+    expect(v[col("CONCLUSION DE COMPLIANCE")]).toBe("REQUIERE DD REFORZADA");
     expect(v[col("RESULTADO FINAL")]).toBe("APTO CON OBSERVACIONES");
+  });
+
+  it("Compliance ACEPTADO se titula CONFORME cuando Legal dio Conforme", () => {
+    const base = fila({
+      vinculo: { compliance: { ...BLOQUE, resultado: "aceptado", conclusion: "aceptado" } },
+    });
+    expect(filaMatrizExcel(base)[col("CONCLUSION DE COMPLIANCE")]).toBe("NO REQUIERE DD REFORZADA");
+    expect(filaMatrizExcel({ ...base, decisionLegal: "conforme" })[col("CONCLUSION DE COMPLIANCE")]).toBe("CONFORME");
   });
 
   it("responsable y fecha de revision caen al expediente (importacion masiva con su etiqueta)", () => {

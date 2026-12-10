@@ -20,6 +20,7 @@ export type {
 export type { DdDocumentoUploadResponseDTO } from "./dd-documento-upload-response.dto";
 export type { DdInformeLegalUploadResponseDTO } from "./dd-informe-legal-upload-response.dto";
 export type { DdLegalResolverRequestDTO } from "./dd-legal-resolver-request.dto";
+export type { DdEnviarRequestDTO } from "./dd-enviar-request.dto";
 export type {
   DdClienteEvaluacionDTO,
   DdClientesResponseDTO,

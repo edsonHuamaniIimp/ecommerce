@@ -39,6 +39,7 @@ function fila(cambios: Partial<DdMatrizEvaluacionFilaDTO>): DdMatrizEvaluacionFi
     motivo: null,
     eventoProyecto: "PERUMIN 38",
     fechaIngreso: "2026-01-01T00:00:00.000Z",
+    expedienteDecisionLegal: null,
     tipo: DD_MATRIZ_TIPOS_VINCULO.EMPRESA,
     origen: "automatico",
     nombre: "Empresa Uno S.A.C.",

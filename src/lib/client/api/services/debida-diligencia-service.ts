@@ -7,6 +7,7 @@ import type {
   DdDocumentoUploadResponseDTO,
   DdEmpresasImportResponseDTO,
   DdEmpresasResponseDTO,
+  DdEnviarRequestDTO,
   DdDeclararVinculosCompletosRequestDTO,
   DdExpedienteDTO,
   DdGuardarRequestDTO,
@@ -55,8 +56,9 @@ export const debidaDiligenciaService = {
     return internalApi.post<DdExpedienteDTO>("/api/debida-diligencia/nueva", {});
   },
 
-  enviar() {
-    return internalApi.post<DdExpedienteDTO>("/api/debida-diligencia/enviar", {});
+  /** Envia el expediente; al responder a "Requiere DD reforzada" incluye la respuesta del cliente. */
+  enviar(body: DdEnviarRequestDTO = {}) {
+    return internalApi.post<DdExpedienteDTO>("/api/debida-diligencia/enviar", body);
   },
 
   regularizarVigencia(body: DdRegularizarVigenciaRequestDTO) {

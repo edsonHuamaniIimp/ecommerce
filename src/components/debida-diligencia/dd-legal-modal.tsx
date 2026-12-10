@@ -20,12 +20,13 @@ import {
   TabsTrigger,
   Textarea,
 } from "@nrivera-iimp/ui-kit-iimp";
-import { AlertCircle, CheckCircle2, ClipboardList, Eye, FileText, Loader2, Scale, Upload, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, ClipboardList, Eye, FileText, Landmark, Loader2, Lock, MessageSquareReply, Scale, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { DdDocumentoBadge, DdReputacionBadge } from "./dd-estado-badge";
 import { DdDocumentoPreviewDialog } from "./dd-documento-preview-dialog";
 import { DdRadioIndicator } from "./dd-radio-indicator";
 import { DdVinculosEvidencias } from "./dd-vinculos-evidencias";
+import { DdLegalGerenciaDialog } from "./dd-legal-gerencia-dialog";
 import { useConfirm } from "@/hooks/use-confirm";
 import { debidaDiligenciaService } from "@/lib/client/api/services/debida-diligencia-service";
 import { ddMatrizEvaluacionService } from "@/lib/client/api/services/dd-matriz-evaluacion-service";
@@ -33,6 +34,7 @@ import {
   BADGE_STYLES,
   DD_RUTAS,
   DD_ACCIONES_LEGAL,
+  DD_ACCION_LEGAL_LABELS,
   DD_DOCUMENTO_ADICIONAL,
   DD_DOCUMENTO_ESTADOS,
   DD_DOCUMENTO_VIGENCIA,
@@ -69,6 +71,8 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
   const [decision, setDecision] = useState<DdAccionLegal>(DD_ACCIONES_LEGAL.APROBAR);
   const [documentosObservados, setDocumentosObservados] = useState<DdDocumentoTipo[]>([]);
   const [motivo, setMotivo] = useState("");
+  const [comentarioInterno, setComentarioInterno] = useState("");
+  const [gerenciaAbierta, setGerenciaAbierta] = useState(false);
   const [informe, setInforme] = useState<DdInformeLegalUploadResponseDTO | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -84,6 +88,8 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
         if (!activo) return;
         setDetalle(r);
         setMotivo("");
+        /* Primera opcion de la etapa: No requiere DD reforzada o, si el cliente respondio, Conforme. */
+        setDecision(ddUtils.decisionesLegalDisponibles(r.estado, r.decisionLegal)[0] ?? DD_ACCIONES_LEGAL.APROBAR);
       })
       .catch((e) => {
         if (activo) setError(e instanceof Error ? e.message : "No se pudo cargar el expediente");
@@ -126,12 +132,8 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
   };
 
   const guardar = async () => {
-    if (decision === DD_ACCIONES_LEGAL.RECHAZAR && !informe) {
-      setError("Adjunta el informe legal en PDF antes de rechazar.");
-      return;
-    }
     if (decision === DD_ACCIONES_LEGAL.RECHAZAR && !motivo.trim()) {
-      setError("El motivo del rechazo legal es obligatorio.");
+      setError("El motivo de Observado es obligatorio.");
       return;
     }
     if (requiereExplicarAdicional) {
@@ -139,25 +141,22 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
       return;
     }
     if (decision === DD_ACCIONES_LEGAL.OBSERVAR && !motivo.trim()) {
-      setError("El motivo de la observación legal es obligatorio.");
+      setError("El mensaje al cliente es obligatorio para Requiere DD reforzada.");
       return;
     }
 
-    const aprobar = decision === DD_ACCIONES_LEGAL.APROBAR;
     const observar = decision === DD_ACCIONES_LEGAL.OBSERVAR;
+    const observado = decision === DD_ACCIONES_LEGAL.RECHAZAR;
+    const titulo = DD_ACCION_LEGAL_LABELS[decision];
     const ok = await confirm({
-      title: observar
-        ? "Observar debida diligencia"
-        : aprobar
-          ? "Aprobar debida diligencia"
-          : "Rechazar debida diligencia",
+      title: titulo,
       description: observar
-        ? "El expediente pasará a Observada con la observación de Legal. El cliente deberá subsanar y reenviarlo."
-        : aprobar
-          ? "Legal aprobará la revisión y el expediente volverá a Logística para la decisión final."
-          : "Legal rechazará la debida diligencia y recién entonces se notificará al cliente.",
-      confirmLabel: observar ? "Observar" : aprobar ? "Aprobar" : "Rechazar",
-      destructive: !aprobar && !observar,
+        ? "El expediente pasará a Observada y el cliente responderá a tu mensaje con un comentario y los documentos solicitados (sin plazo). Se le enviará un correo."
+        : observado
+          ? "El expediente quedará en Legal pendiente de la decisión de Gerencia (Conforme o NO APTO). No se notifica al cliente."
+          : "El expediente volverá a Logística para la decisión final.",
+      confirmLabel: observar ? "Enviar al cliente" : observado ? "Marcar Observado" : "Confirmar",
+      destructive: observado,
     });
     if (!ok) return;
 
@@ -168,16 +167,17 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
         expedienteId: fila.id,
         decision,
         motivo: motivo.trim() || null,
+        comentarioInterno: comentarioInterno.trim() || null,
         documentosObservados,
         informeLegalNombre: informe?.nombre ?? null,
         informeLegalUrl: informe?.url ?? null,
       });
       toast.success(
         observar
-          ? "Expediente observado por Legal; el cliente deberá subsanar"
-          : aprobar
-            ? "Revisión legal aprobada; el expediente retornó a Logística"
-            : "Debida diligencia rechazada por Legal",
+          ? "Requiere DD reforzada: se notificó al cliente"
+          : observado
+            ? "Observado: el expediente queda pendiente de Gerencia"
+            : `${titulo}: el expediente volvió a Logística`,
       );
       onDone();
       onClose();
@@ -230,14 +230,14 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
         ]
       : [];
   const soloLectura = detalle !== null && detalle.estado !== DD_ESTADOS.EN_LEGAL;
-  const requiereInforme = decision === DD_ACCIONES_LEGAL.RECHAZAR;
+  const pendienteGerencia = detalle !== null && ddUtils.pendienteGerencia(detalle.estado, detalle.decisionLegal);
+  const disponibles = detalle ? ddUtils.decisionesLegalDisponibles(detalle.estado, detalle.decisionLegal) : [];
   const requiereMotivo = decision === DD_ACCIONES_LEGAL.RECHAZAR || decision === DD_ACCIONES_LEGAL.OBSERVAR;
   const requiereExplicarAdicional =
     decision === DD_ACCIONES_LEGAL.OBSERVAR &&
     documentosObservados.includes(DD_DOCUMENTOS.ADICIONAL) &&
     !motivo.trim();
   const puedeGuardar =
-    (!requiereInforme || Boolean(informe)) &&
     (!requiereMotivo || motivo.trim().length > 0) &&
     !guardando &&
     !subiendo;
@@ -245,23 +245,25 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
   const opcionesDecision = [
     {
       value: DD_ACCIONES_LEGAL.APROBAR,
-      label: "Aprobar",
       ayuda: "Devuelve el expediente a Logística para la decisión final.",
       icon: <CheckCircle2 className="h-4 w-4 text-success" />,
     },
     {
+      value: DD_ACCIONES_LEGAL.CONFORME,
+      ayuda: "Conformidad con la respuesta del cliente. Devuelve el expediente a Logística.",
+      icon: <CheckCircle2 className="h-4 w-4 text-success" />,
+    },
+    {
       value: DD_ACCIONES_LEGAL.OBSERVAR,
-      label: "Observar",
-      ayuda: "El cliente debe subsanar y reenviar el expediente.",
+      ayuda: "El cliente responde a tu mensaje y adjunta documentos. Sin plazo.",
       icon: <AlertCircle className="h-4 w-4 text-warning" />,
     },
     {
       value: DD_ACCIONES_LEGAL.RECHAZAR,
-      label: "Rechazar",
-      ayuda: "Cierra la DD como NO APTO. Exige informe legal en PDF.",
-      icon: <XCircle className="h-4 w-4 text-destructive" />,
+      ayuda: "Queda en Legal hasta la decisión de Gerencia: Conforme o NO APTO.",
+      icon: <AlertCircle className="h-4 w-4 text-destructive" />,
     },
-  ];
+  ].filter((opcion) => disponibles.includes(opcion.value));
 
   return (
     <Dialog open onOpenChange={(abierto) => { if (!abierto) onClose(); }}>
@@ -322,17 +324,30 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
                 <section className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
                   <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
                     <CheckCircle2 className="h-4 w-4" />
-                    <span>El cliente subsanó tu observación</span>
+                    <span>El cliente respondió a «Requiere DD reforzada»</span>
                   </p>
                   <div className="space-y-1">
                     <p className="text-xs text-muted-foreground">
-                      Tu observación{detalle.fechaLegal ? ` del ${dateUtils.formatDateTime(detalle.fechaLegal)}` : ""}
+                      Tu mensaje{detalle.fechaLegal ? ` del ${dateUtils.formatDateTime(detalle.fechaLegal)}` : ""}
                       {detalle.legalRevisor ? ` (${detalle.legalRevisor})` : ""}:
                     </p>
                     <p className="rounded-md border border-border bg-card p-3 text-sm text-foreground">
                       {detalle.motivoLegal ?? "Sin comentario registrado."}
                     </p>
                   </div>
+                  <div className="space-y-1">
+                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <MessageSquareReply className="h-3.5 w-3.5" />
+                      <span>
+                        Respuesta del cliente
+                        {detalle.fechaRespuestaLegal ? ` (${dateUtils.formatDateTime(detalle.fechaRespuestaLegal)})` : ""}:
+                      </span>
+                    </p>
+                    <p className="whitespace-pre-line rounded-md border border-primary/30 bg-card p-3 text-sm text-foreground">
+                      {detalle.respuestaLegalCliente ?? "El cliente no dejó comentario."}
+                    </p>
+                  </div>
+                  {detalle.comentarioInternoLegal ? <ComentarioInterno texto={detalle.comentarioInternoLegal} /> : null}
                   {documentosCorregidos.length > 0 ? (
                     <div className="space-y-1.5">
                       <p className="text-xs text-muted-foreground">Documentos que el cliente corrigió:</p>
@@ -346,8 +361,8 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
                     </div>
                   ) : null}
                   <p className="text-xs text-muted-foreground">
-                    Reenviado el {detalle.fechaEnvio ? dateUtils.formatDateTime(detalle.fechaEnvio) : "—"}. Revisa
-                    los documentos y registra tu decisión.
+                    Respondido el {detalle.fechaEnvio ? dateUtils.formatDateTime(detalle.fechaEnvio) : "—"} · Revisa
+                    la respuesta y los documentos, y registra tu decisión.
                   </p>
                   {detalle.motivoRechazo ? (
                     <details>
@@ -479,12 +494,12 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
                   {decision === DD_ACCIONES_LEGAL.OBSERVAR ? (
                     <div className="space-y-1 rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-muted-foreground">
                       <p>
-                        Marca los documentos que la empresa debe subsanar. Si la observación es general,
-                        déjala sin marcar y explica el motivo en el comentario legal.
+                        Marca los documentos que la empresa debe volver a adjuntar. Si es un pedido general,
+                        no marques ninguno y explícalo en el mensaje al cliente.
                       </p>
                       <p>
                         Si marcas <strong className="text-foreground">{DD_DOCUMENTO_ADICIONAL.titulo}</strong>, detalla
-                        en el comentario qué documento adicional debe subir la empresa.
+                        en el mensaje qué documento adicional debe subir la empresa.
                       </p>
                     </div>
                   ) : null}
@@ -664,13 +679,13 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
                   <div className="space-y-2 rounded-lg border border-warning/30 bg-warning/10 p-4">
                     <p className="flex items-center gap-1.5 text-sm font-semibold text-warning">
                       <AlertCircle className="h-4 w-4" />
-                      <span>Esperando subsanación del cliente</span>
+                      <span>Esperando respuesta del cliente</span>
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Legal observó este expediente
+                      Legal indicó Requiere DD reforzada
                       {detalle.fechaLegal ? ` el ${dateUtils.formatDateTime(detalle.fechaLegal)}` : ""}
-                      {detalle.legalRevisor ? ` (${detalle.legalRevisor})` : ""}. Cuando la empresa corrija y
-                      reenvíe, el expediente volverá a esta bandeja como En revisión legal.
+                      {detalle.legalRevisor ? ` (${detalle.legalRevisor})` : ""}. Cuando la empresa responda, el
+                      expediente volverá a esta bandeja como En revisión legal. No tiene plazo de respuesta.
                     </p>
                     {detalle.motivoLegal ? (
                       <p className="rounded-md border border-border bg-card p-3 text-sm text-foreground">
@@ -678,10 +693,56 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
                       </p>
                     ) : null}
                   </div>
+                  {detalle.comentarioInternoLegal ? <ComentarioInterno texto={detalle.comentarioInternoLegal} /> : null}
                 </div>
                 <div className="shrink-0 border-t border-border bg-card p-4">
                   <Button type="button" variant="outline" className="w-full text-sm" onClick={onClose}>
                     Cerrar
+                  </Button>
+                </div>
+              </aside>
+            ) : pendienteGerencia ? (
+              <aside className="flex min-h-0 flex-col border-t border-border bg-muted/30 lg:border-l lg:border-t-0">
+                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Decisión de Gerencia
+                  </h3>
+                  <div className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                    <p className="flex items-center gap-1.5 text-sm font-semibold text-destructive">
+                      <AlertCircle className="h-4 w-4" />
+                      <span>Observado · pendiente de Gerencia</span>
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Legal marcó Observado
+                      {detalle.fechaLegal ? ` el ${dateUtils.formatDateTime(detalle.fechaLegal)}` : ""}
+                      {detalle.legalRevisor ? ` (${detalle.legalRevisor})` : ""}. Registra lo que decidió Gerencia:
+                      Conforme (vuelve a Logística) o NO APTO (cierra la debida diligencia).
+                    </p>
+                    {detalle.motivoLegal ? (
+                      <p className="rounded-md border border-border bg-card p-3 text-sm text-foreground">
+                        {detalle.motivoLegal}
+                      </p>
+                    ) : null}
+                  </div>
+                  {detalle.comentarioInternoLegal ? <ComentarioInterno texto={detalle.comentarioInternoLegal} /> : null}
+                  {detalle.informeLegalUrl ? (
+                    <a
+                      href={detalle.informeLegalUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-block text-xs font-medium text-primary underline underline-offset-2"
+                    >
+                      Ver informe legal{detalle.informeLegalNombre ? `: ${detalle.informeLegalNombre}` : ""}
+                    </a>
+                  ) : null}
+                </div>
+                <div className="flex shrink-0 gap-2 border-t border-border bg-card p-4">
+                  <Button type="button" variant="outline" className="flex-1 text-sm" onClick={onClose}>
+                    Cerrar
+                  </Button>
+                  <Button type="button" className="flex-[2] gap-1.5 text-sm" onClick={() => setGerenciaAbierta(true)}>
+                    <Landmark className="h-4 w-4" />
+                    <span>Registrar decisión de Gerencia</span>
                   </Button>
                 </div>
               </aside>
@@ -690,7 +751,7 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
               <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
                 <div className="space-y-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Decisión legal
+                    Resultado de Legal
                   </h3>
                   <RadioGroup
                     value={decision}
@@ -710,7 +771,7 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
                             {opcion.icon}
-                            <span>{opcion.label}</span>
+                            <span>{DD_ACCION_LEGAL_LABELS[opcion.value]}</span>
                           </span>
                           <span className="mt-0.5 block text-xs text-muted-foreground">{opcion.ayuda}</span>
                         </span>
@@ -721,8 +782,8 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
 
                 {decision === DD_ACCIONES_LEGAL.OBSERVAR ? (
                   <p className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
-                    Se enviará una solicitud de subsanación a la empresa solicitante. Marca los documentos a
-                    corregir en la pestaña Documentos.
+                    Se enviará tu mensaje a la empresa para que responda. Marca en la pestaña Documentos los que
+                    debe volver a adjuntar.
                     {documentosObservados.length > 0
                       ? ` (${documentosObservados.length} marcado${documentosObservados.length === 1 ? "" : "s"})`
                       : ""}
@@ -731,7 +792,16 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
 
                 <div className="space-y-1.5">
                   <Label className="text-sm">
-                    Comentario legal {requiereMotivo ? <span className="text-destructive">*</span> : null}
+                    {decision === DD_ACCIONES_LEGAL.OBSERVAR
+                      ? "Mensaje al cliente"
+                      : decision === DD_ACCIONES_LEGAL.RECHAZAR
+                        ? "Motivo de Observado"
+                        : "Comentario de Legal"}{" "}
+                    {requiereMotivo ? (
+                      <span className="text-destructive">*</span>
+                    ) : (
+                      <span className="text-xs font-normal text-muted-foreground">(opcional)</span>
+                    )}
                   </Label>
                   <Textarea
                     value={motivo}
@@ -741,15 +811,19 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
                     }}
                     placeholder={
                       decision === DD_ACCIONES_LEGAL.RECHAZAR
-                        ? "Motivo del rechazo legal (obligatorio)"
+                        ? "Motivo para la decisión de Gerencia (obligatorio)"
                         : decision === DD_ACCIONES_LEGAL.OBSERVAR
                           ? requiereExplicarAdicional
                             ? "Describe qué documento adicional debe subir la empresa (obligatorio)"
-                            : "Observación de Legal para que el cliente subsane (obligatoria)"
-                          : "Comentario de la decisión legal"
+                            : "Qué debe responder o adjuntar el cliente (obligatorio)"
+                          : "Comentario de la decisión"
                     }
                     className="min-h-32 text-sm"
+                    maxLength={2000}
                   />
+                  {decision === DD_ACCIONES_LEGAL.OBSERVAR ? (
+                    <p className="text-xs text-muted-foreground">El cliente lo verá en su debida diligencia y en el correo.</p>
+                  ) : null}
                   {requiereExplicarAdicional ? (
                     <p className="text-xs font-medium text-warning">
                       Indica el nombre o detalle del documento adicional que debe adjuntar la empresa.
@@ -757,18 +831,26 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
                   ) : null}
                 </div>
 
+                <div className="space-y-1.5">
+                  <Label className="flex items-center gap-1.5 text-sm">
+                    <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span>Comentario interno</span>
+                    <span className="text-xs font-normal text-muted-foreground">(solo Legal y Logística)</span>
+                  </Label>
+                  <Textarea
+                    value={comentarioInterno}
+                    onChange={(e) => setComentarioInterno(e.target.value)}
+                    placeholder="No lo ve el cliente"
+                    className="min-h-20 text-sm"
+                    maxLength={2000}
+                  />
+                </div>
+
                 <div className="space-y-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Informe legal{" "}
-                    {requiereInforme ? (
-                      <span className="text-destructive">*</span>
-                    ) : (
-                      <span className="font-normal normal-case">(opcional)</span>
-                    )}
+                    Informe legal <span className="font-normal normal-case">(opcional)</span>
                   </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Obligatorio para rechazar. Formato PDF, máximo 10 MB.
-                  </p>
+                  <p className="text-xs text-muted-foreground">Formato PDF, máximo 10 MB.</p>
                   <input
                     ref={inputRef}
                     type="file"
@@ -797,9 +879,6 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
 
               <div className="shrink-0 space-y-2 border-t border-border bg-card p-4">
                 {error ? <p className="text-xs text-destructive">{error}</p> : null}
-                {requiereInforme && !informe ? (
-                  <p className="text-xs text-warning">Adjunta el informe legal para habilitar el rechazo.</p>
-                ) : null}
                 <div className="flex gap-2">
                   <Button
                     type="button"
@@ -829,9 +908,34 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
           documento={previewDocumento}
           onClose={() => setPreviewDocumento(null)}
         />
+        {gerenciaAbierta && detalle ? (
+          <DdLegalGerenciaDialog
+            expedienteId={detalle.id}
+            codigo={detalle.codigo}
+            motivoObservado={detalle.motivoLegal}
+            onClose={() => setGerenciaAbierta(false)}
+            onDone={() => {
+              onDone();
+              onClose();
+            }}
+          />
+        ) : null}
         {confirmDialog}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Comentario interno de Legal: solo Legal y Logistica lo reciben del servidor. */
+function ComentarioInterno({ texto }: { texto: string }) {
+  return (
+    <div className="space-y-1 rounded-lg border border-border bg-card p-3">
+      <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <Lock className="h-3.5 w-3.5" />
+        <span>Comentario interno (solo Legal y Logística)</span>
+      </p>
+      <p className="whitespace-pre-line text-sm text-foreground">{texto}</p>
+    </div>
   );
 }
 

@@ -47,6 +47,7 @@ import { debidaDiligenciaService } from "@/lib/client/api/services/debida-dilige
 import { dateUtils } from "@/lib/shared/utils/date";
 import { DD_VIGENCIAS, ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import {
+  DD_ACCIONES_LEGAL,
   DD_DOCUMENTOS_REQUERIDOS,
   DD_ESTADOS,
   DD_HITO_ESTADOS,
@@ -101,6 +102,9 @@ export function MiDebidaDiligencia() {
   const editable = ddUtils.puedeEditar(expediente?.estado);
   /* Cerrada (rechazada o SIN RESPUESTA): ya no se puede subsanar, solo presentar una nueva. */
   const cerrada = expediente?.estado === DD_ESTADOS.RECHAZADA;
+  /* Legal indico "Requiere DD reforzada": el cliente responde (comentario y documentos), sin plazo. */
+  const respondeALegal =
+    expediente?.estado === DD_ESTADOS.OBSERVADA && expediente.decisionLegal === DD_ACCIONES_LEGAL.OBSERVAR;
   const cerradaSinRespuesta = data?.cerradaSinRespuesta === true;
   const observacionesAbiertas = ddUtils.observacionesAbiertasCliente(
     expediente?.observaciones ?? [],
@@ -168,7 +172,7 @@ export function MiDebidaDiligencia() {
         estado: revisado && !reenviado ? DD_HITO_ESTADOS.COMPLETADO : enviado ? DD_HITO_ESTADOS.ACTIVO : DD_HITO_ESTADOS.PENDIENTE,
         detalle: reenviado
           ? enLegal
-            ? "Legal revisa las correcciones que enviaste."
+            ? "Legal revisa la respuesta que enviaste."
             : "Logística revisa las correcciones que enviaste."
           : revisado
           ? "Logística revisó los documentos."
@@ -442,7 +446,13 @@ export function MiDebidaDiligencia() {
                     <Button asChild size="sm" className="gap-1.5 text-xs">
                       <Link href={DD_RUTAS.FORMULARIO}>
                         <RefreshCw className="h-3.5 w-3.5" />
-                        <span>{expediente.estado === DD_ESTADOS.OBSERVADA ? "Corregir y solicitar nueva evaluación" : "Continuar formulario"}</span>
+                        <span>
+                          {respondeALegal
+                            ? "Responder a Legal"
+                            : expediente.estado === DD_ESTADOS.OBSERVADA
+                              ? "Corregir y solicitar nueva evaluación"
+                              : "Continuar formulario"}
+                        </span>
                       </Link>
                     </Button>
                   ) : null}
@@ -487,10 +497,14 @@ export function MiDebidaDiligencia() {
               <Card>
                 <CardHeader className="border-b border-border pb-4">
                   <CardTitle>
-                    <span className="text-base font-bold text-primary">Observaciones ({observacionesAgrupadas.length})</span>
+                    <span className="text-base font-bold text-primary">
+                      {respondeALegal ? "Comentarios de Legal" : "Observaciones"} ({observacionesAgrupadas.length})
+                    </span>
                   </CardTitle>
                   <p className="text-xs text-muted-foreground">
-                    {documentosObservadosCount > 0 || vinculosObservadosCount > 0
+                    {respondeALegal
+                      ? "Legal requiere información adicional. Responde a sus comentarios y adjunta los documentos solicitados. No hay plazo de respuesta."
+                      : documentosObservadosCount > 0 || vinculosObservadosCount > 0
                       ? `Corrige ${documentosObservadosCount} documento(s) y ${vinculosObservadosCount} vínculo(s) observado(s), y vuelve a enviar tu expediente.`
                       : "Revisa las observaciones y vuelve a enviar tu expediente."}
                   </p>
@@ -522,7 +536,9 @@ export function MiDebidaDiligencia() {
                       ) : null}
                       <Button asChild variant="link" size="sm" className="mt-1 h-auto p-0 text-[11px] text-primary">
                         <Link href={DD_RUTAS.FORMULARIO}>
-                          {observacion.documentos.length === 0 && observacion.vinculos.length > 0
+                          {respondeALegal
+                            ? "Responder a Legal"
+                            : observacion.documentos.length === 0 && observacion.vinculos.length > 0
                             ? "Corregir vínculos"
                             : observacion.documentos.length === 1
                               ? "Corregir documento"
@@ -542,12 +558,16 @@ export function MiDebidaDiligencia() {
                   <span className="block text-xs font-semibold">
                     {cerradaSinRespuesta ? "Debida diligencia cerrada sin respuesta" : "Debida diligencia rechazada"}
                   </span>
-                  <span className="text-xs">{expediente.motivoRechazo ?? "El rechazo definitivo se comunica mediante informe legal."}</span>
+                  <span className="text-xs">
+                    {(expediente.decisionLegal === DD_ACCIONES_LEGAL.RECHAZAR
+                      ? expediente.motivoLegal
+                      : expediente.motivoRechazo) ?? "La debida diligencia fue declarada NO APTO."}
+                  </span>
                 </AlertDescription>
               </Alert>
             ) : null}
 
-            {expediente.informeLegalUrl ? (
+            {expediente.informeLegalUrl && expediente.estado !== DD_ESTADOS.EN_LEGAL ? (
               <Card>
                 <CardHeader className="border-b border-border pb-4">
                   <CardTitle>

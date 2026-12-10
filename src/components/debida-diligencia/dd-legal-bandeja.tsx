@@ -247,12 +247,19 @@ export function DdLegalBandeja() {
                               </p>
                             </TableCell>
                             <TableCell className="hidden max-w-[220px] text-[11px] text-muted-foreground md:table-cell">
-                              {ddUtils.subsanoObservacionLegal(fila.estado, fila.decisionLegal) ? (
+                              {ddUtils.pendienteGerencia(fila.estado, fila.decisionLegal) ? (
+                                <div className="space-y-1">
+                                  <Badge className={`pointer-events-none text-[10px] ${BADGE_STYLES.WARNING}`}>
+                                    <span>Pendiente de Gerencia</span>
+                                  </Badge>
+                                  <p className="line-clamp-2">{fila.motivoLegal ?? "Observado por Legal"}</p>
+                                </div>
+                              ) : ddUtils.subsanoObservacionLegal(fila.estado, fila.decisionLegal) ? (
                                 <div className="space-y-1">
                                   <Badge className={`pointer-events-none text-[10px] ${BADGE_STYLES.INFO}`}>
-                                    <span>Cliente subsanó</span>
+                                    <span>Cliente respondió</span>
                                   </Badge>
-                                  <p className="line-clamp-2">{fila.motivoLegal ?? "Observación de Legal subsanada"}</p>
+                                  <p className="line-clamp-2">{fila.motivoLegal ?? "Respuesta a Requiere DD reforzada"}</p>
                                 </div>
                               ) : (
                                 <p className="line-clamp-2">{fila.motivoRechazo ?? "Derivado a revisión legal"}</p>
@@ -399,12 +406,15 @@ export function DdLegalBandeja() {
 
                 <div className="space-y-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    {ddUtils.subsanoObservacionLegal(seleccionado.estado, seleccionado.decisionLegal)
-                      ? "Observación de Legal subsanada por el cliente"
-                      : "Motivo de la derivación de Logística"}
+                    {ddUtils.pendienteGerencia(seleccionado.estado, seleccionado.decisionLegal)
+                      ? "Observado por Legal · pendiente de Gerencia"
+                      : ddUtils.subsanoObservacionLegal(seleccionado.estado, seleccionado.decisionLegal)
+                        ? "El cliente respondió a «Requiere DD reforzada»"
+                        : "Motivo de la derivación de Logística"}
                   </h3>
                   <p className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-[11px] text-foreground">
-                    {ddUtils.subsanoObservacionLegal(seleccionado.estado, seleccionado.decisionLegal)
+                    {ddUtils.pendienteGerencia(seleccionado.estado, seleccionado.decisionLegal) ||
+                    ddUtils.subsanoObservacionLegal(seleccionado.estado, seleccionado.decisionLegal)
                       ? (seleccionado.motivoLegal ?? "Sin comentario registrado.")
                       : (seleccionado.motivoRechazo ?? "Sin motivo registrado.")}
                   </p>

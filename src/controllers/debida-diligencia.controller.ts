@@ -21,6 +21,7 @@ import {
   ddDeclararVinculosCompletosSchema,
   ddDerivarComunicacionesSchema,
   ddEmpresasQuerySchema,
+  ddEnviarSchema,
   ddGuardarSchema,
   ddLegalResolverSchema,
   ddMatrizQuerySchema,
@@ -35,6 +36,8 @@ import {
 import { ddClasificarArchivosSchema } from "@/validators/dd-clasificar-archivos.validator";
 import type { DdMiExpedienteDTO } from "@/types/dto/debida-diligencia";
 import type { DdSession } from "@/application/debida-diligencia/debida-diligencia-service";
+import type { DdExpedienteEntity } from "@/domain/models/debida-diligencia";
+import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 
 async function sesionRequerida(): Promise<DdSession> {
   const session = await getSession();
@@ -45,6 +48,13 @@ async function sesionRequerida(): Promise<DdSession> {
     permissions: session.permissions,
     eventoId: session.eventoId,
   };
+}
+
+/** Expediente para staff: Legal y Logistica tambien leen el comentario interno de Legal. */
+function expedienteStaffDTO(expediente: DdExpedienteEntity, session: DdSession) {
+  return mapDdExpedienteToDTO(expediente, session.eventoId, {
+    verComentarioInterno: ddUtils.veComentarioInternoLegal(session.roles, session.permissions),
+  });
 }
 
 export const debidaDiligenciaController = {
@@ -120,10 +130,15 @@ export const debidaDiligenciaController = {
     return success(mapDdExpedienteToDTO(expediente, session.eventoId));
   },
 
-  /** Envia el expediente a revision de Logistica. */
-  async enviar(): Promise<NextResponse> {
+  /** Envia el expediente a revision; al responder a Legal incluye el comentario del cliente. */
+  async enviar(request: Request): Promise<NextResponse> {
     const session = await sesionRequerida();
-    const expediente = await services.debidaDiligencia.enviar(session);
+    const cuerpo: unknown = await request.json().catch(() => ({}));
+    const parsed = ddEnviarSchema.safeParse(cuerpo ?? {});
+    if (!parsed.success) {
+      return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
+    }
+    const expediente = await services.debidaDiligencia.enviar(session, parsed.data);
     return success(mapDdExpedienteToDTO(expediente, session.eventoId));
   },
 
@@ -195,7 +210,7 @@ export const debidaDiligenciaController = {
       return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
     }
     const expediente = await services.debidaDiligencia.resolverLegal(parsed.data, session);
-    return success(mapDdExpedienteToDTO(expediente, session.eventoId));
+    return success(expedienteStaffDTO(expediente, session));
   },
 
   /** Empresas con su estado consolidado de DD. */
@@ -260,7 +275,7 @@ export const debidaDiligenciaController = {
     const id = new URL(request.url).searchParams.get("id")?.trim();
     if (!id) return error(API_ERROR_CODES.VALIDATION, "id requerido", 400);
     const expediente = await services.debidaDiligencia.detalle(id, session);
-    return success(mapDdExpedienteToDTO(expediente, session.eventoId));
+    return success(expedienteStaffDTO(expediente, session));
   },
 
   /** Historial de observaciones y eventos del expediente. */
@@ -280,7 +295,7 @@ export const debidaDiligenciaController = {
       return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
     }
     const expediente = await services.debidaDiligencia.revisar(parsed.data, session);
-    return success(mapDdExpedienteToDTO(expediente, session.eventoId));
+    return success(expedienteStaffDTO(expediente, session));
   },
 
   /** Deriva manualmente empresa, representante y beneficiarios a Comunicaciones. */
@@ -304,7 +319,7 @@ export const debidaDiligenciaController = {
       parsed.data,
       session,
     );
-    return success(mapDdExpedienteToDTO(expediente, session.eventoId));
+    return success(expedienteStaffDTO(expediente, session));
   },
 
   /** Panel del modulo: KPIs, vigencias y matriz. */

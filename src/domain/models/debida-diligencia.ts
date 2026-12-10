@@ -195,6 +195,11 @@ export interface DdExpedienteEntity {
   motivoLegal: string | null;
   informeLegalNombre: string | null;
   informeLegalUrl: string | null;
+  /** Comentario interno de Legal: solo Legal y Logistica (el mapper lo oculta al cliente). */
+  comentarioInternoLegal: string | null;
+  /** Ultima respuesta del cliente a "Requiere DD reforzada". */
+  respuestaLegalCliente: string | null;
+  fechaRespuestaLegal: Date | null;
   creadoPor: string;
   actualizadoPor: string | null;
   createdAt: Date;
@@ -624,7 +629,12 @@ export interface DdGuardarData {
 export interface DdLegalResolucionData {
   expedienteId: string;
   decision: DdAccionLegal;
+  /** Comentario de Legal visible para el cliente. */
   motivo: string | null;
+  /** Comentario interno: solo Legal y Logistica. */
+  comentarioInterno?: string | null;
+  /** Decision de Gerencia sobre un expediente Observado (Conforme o NO APTO). */
+  gerencia?: boolean;
   documentosObservados?: DdDocumentoTipo[];
   informeLegalNombre: string | null;
   informeLegalUrl: string | null;

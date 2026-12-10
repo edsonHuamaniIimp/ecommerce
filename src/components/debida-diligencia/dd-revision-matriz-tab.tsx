@@ -21,6 +21,7 @@ import { ddMatrizEvaluacionService } from "@/lib/client/api/services/dd-matriz-e
 import {
   DdMatrizAmbitoBadge,
   DdMatrizConclusionBadge,
+  DdMatrizConclusionComplianceBadge,
   DdMatrizResultadoBadge,
   DdMatrizSiNoNaBadge,
 } from "./dd-matriz-badges";
@@ -72,11 +73,16 @@ function EstadoVinculo({
   resultado,
   conclusion,
   fecha,
+  compliance = false,
+  decisionLegal = null,
 }: {
   titulo: string;
   resultado: string | null;
   conclusion: string | null;
   fecha: string | null;
+  /** Legal: titulos de Compliance (con "conforme", ACEPTADO se titula CONFORME). */
+  compliance?: boolean;
+  decisionLegal?: string | null;
 }) {
   const pendiente = !resultado && !conclusion;
   return (
@@ -108,7 +114,11 @@ function EstadoVinculo({
                 Conclusión
               </p>
               <div className="flex flex-wrap gap-1">
-                <DdMatrizConclusionBadge valor={conclusion} />
+                {compliance ? (
+                  <DdMatrizConclusionComplianceBadge valor={conclusion} decisionLegal={decisionLegal} />
+                ) : (
+                  <DdMatrizConclusionBadge valor={conclusion} />
+                )}
               </div>
             </div>
           ) : null}
@@ -202,6 +212,8 @@ function VinculosMatriz({
                 resultado={vinculo.cmpResultado}
                 conclusion={vinculo.cmpConclusion}
                 fecha={vinculo.cmpFecha}
+                compliance
+                decisionLegal={vinculo.expedienteDecisionLegal}
               />
             </div>
             {(notas[vinculo.id] ?? []).length > 0 ? (

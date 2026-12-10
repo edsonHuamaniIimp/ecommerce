@@ -549,19 +549,23 @@ export const plantillasEs: PlantillasEmail = {
     ),
   }),
 
-  "dd-observada": ({ codigo, razonSocial, observaciones }) => ({
-    subject: `Debida diligencia observada (${codigo}) - IIMP`,
+  "dd-observada": ({ codigo, razonSocial, observaciones, legal }) => ({
+    subject: legal
+      ? `Debida diligencia: Legal requiere información adicional (${codigo}) - IIMP`
+      : `Debida diligencia observada (${codigo}) - IIMP`,
     html: envoltura(
-      "Debida diligencia observada",
+      legal ? "Legal requiere información adicional" : "Debida diligencia observada",
       `
-        <p>La debida diligencia de <strong>${esc(razonSocial)}</strong> requiere correcciones antes de continuar.</p>
+        <p>${legal
+          ? `El área Legal revisó la debida diligencia de <strong>${esc(razonSocial)}</strong> y requiere información adicional. Responde a sus comentarios y adjunta los documentos solicitados.`
+          : `La debida diligencia de <strong>${esc(razonSocial)}</strong> requiere correcciones antes de continuar.`}</p>
         <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px">
           ${fila("Expediente", esc(codigo))}
         </table>
-        <p style="font-size:13px;color:#475569"><strong>Observaciones:</strong></p>
+        <p style="font-size:13px;color:#475569"><strong>${legal ? "Comentarios de Legal:" : "Observaciones:"}</strong></p>
         ${listaHtml(observaciones.map(esc))}
         <div style="text-align:center;margin:20px 0">
-          <a href="${getAppUrl()}${DD_RUTAS.BASE}" style="display:inline-block;background:#1b365d;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Corregir y solicitar nueva evaluación</a>
+          <a href="${getAppUrl()}${DD_RUTAS.BASE}" style="display:inline-block;background:#1b365d;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">${legal ? "Responder a Legal" : "Corregir y solicitar nueva evaluación"}</a>
         </div>
       `,
       PIE_ES,
@@ -594,23 +598,27 @@ export const plantillasEs: PlantillasEmail = {
           ${fila("Expediente", esc(codigo))}
         </table>
         ${motivo ? `<p style="font-size:13px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px"><strong>Motivo:</strong> ${esc(motivo)}</p>` : ""}
-        <p style="font-size:13px;color:#475569">El rechazo definitivo se comunica mediante informe legal. Contacta a la Mesa de Ayuda del IIMP si necesitas más información.</p>
+        <p style="font-size:13px;color:#475569">Contacta a la Mesa de Ayuda del IIMP si necesitas más información.</p>
       `,
       PIE_ES,
     ),
   }),
 
-  "dd-legal-revision": ({ codigo, razonSocial, motivo }) => ({
-    subject: `Debida diligencia derivada a Legal (${codigo}) - IIMP`,
+  "dd-legal-revision": ({ codigo, razonSocial, motivo, respuestaCliente }) => ({
+    subject: respuestaCliente
+      ? `Respuesta del cliente a Legal (${codigo}) - IIMP`
+      : `Debida diligencia derivada a Legal (${codigo}) - IIMP`,
     html: envoltura(
-      "Debida diligencia derivada a Legal",
+      respuestaCliente ? "Respuesta del cliente a Legal" : "Debida diligencia derivada a Legal",
       `
-        <p>La debida diligencia de <strong>${esc(razonSocial)}</strong> fue derivada a Legal para su revisión y decisión final.</p>
+        <p>${respuestaCliente
+          ? `El cliente <strong>${esc(razonSocial)}</strong> respondió a «Requiere DD reforzada».`
+          : `La debida diligencia de <strong>${esc(razonSocial)}</strong> fue derivada a Legal para su revisión y decisión final.`}</p>
         <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px">
           ${fila("Expediente", esc(codigo))}
         </table>
-        ${motivo ? `<p style="font-size:13px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px"><strong>Motivo de Logística:</strong> ${esc(motivo)}</p>` : ""}
-        <p style="font-size:13px;color:#475569">Ingresa al módulo para revisar la solicitud, adjuntar el informe legal y registrar la decisión.</p>
+        ${motivo ? `<p style="font-size:13px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px"><strong>${respuestaCliente ? "Respuesta del cliente:" : "Motivo de Logística:"}</strong> ${esc(motivo)}</p>` : ""}
+        <p style="font-size:13px;color:#475569">Ingresa al módulo para revisar la solicitud y registrar la decisión.</p>
         <div style="text-align:center;margin:20px 0">
           <a href="${getAppUrl()}${DD_RUTAS.LEGAL}" style="display:inline-block;background:#1b365d;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Revisar en Legal</a>
         </div>

@@ -141,6 +141,11 @@ export interface DdExpedienteDTO {
   motivoLegal: string | null;
   informeLegalNombre: string | null;
   informeLegalUrl: string | null;
+  /** Comentario interno de Legal; null para el cliente. */
+  comentarioInternoLegal: string | null;
+  /** Ultima respuesta del cliente a "Requiere DD reforzada". */
+  respuestaLegalCliente: string | null;
+  fechaRespuestaLegal: string | null;
   creadoPor: string;
   actualizadoPor: string | null;
   createdAt: string;

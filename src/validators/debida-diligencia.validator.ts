@@ -112,8 +112,10 @@ export const ddRegularizarVigenciaSchema = z.object({
   url: z.string().trim().min(1, "url requerida").max(500),
 });
 
-/** Envio a revision (sin payload adicional; usa los datos guardados). */
-export const ddEnviarSchema = z.object({}).optional();
+/** Envio a revision: usa los datos guardados; al responder a Legal incluye el comentario del cliente. */
+export const ddEnviarSchema = z.object({
+  respuestaLegal: textoNullable(2000),
+});
 
 /** Resolucion de Logistica. */
 export const ddRevisarSchema = z
@@ -173,12 +175,17 @@ export const ddDeclararVinculosCompletosSchema = z.object({
   completos: z.boolean(),
 });
 
-/** Resolucion final de Legal con informe adjunto. */
+/**
+ * Decision de Legal (informe legal opcional). Con `gerencia` registra la decision de Gerencia
+ * sobre un expediente Observado: conforme o rechazar (NO APTO).
+ */
 export const ddLegalResolverSchema = z
   .object({
     expedienteId: z.string().min(1, "expedienteId requerido"),
     decision: z.enum(valores(DD_ACCIONES_LEGAL)),
     motivo: textoNullable(2000),
+    comentarioInterno: textoNullable(2000),
+    gerencia: z.boolean().default(false),
     documentosObservados: z.array(z.enum(valores(DD_DOCUMENTOS))).max(DD_MAX_DOCUMENTOS_EXPEDIENTE).default([]),
     informeLegalNombre: z.string().trim().max(250).nullable().default(null),
     informeLegalUrl: z.string().trim().max(500).nullable().default(null),
@@ -190,21 +197,27 @@ export const ddLegalResolverSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["motivo"],
-        message: "El motivo del rechazo legal es obligatorio",
+        message: valor.gerencia
+          ? "El motivo de NO APTO es obligatorio"
+          : "El motivo de Observado es obligatorio",
       });
     }
     if (valor.decision === DD_ACCIONES_LEGAL.OBSERVAR && !valor.motivo?.trim()) {
       ctx.addIssue({
         code: "custom",
         path: ["motivo"],
-        message: "El motivo de la observación legal es obligatorio",
+        message: "El mensaje al cliente es obligatorio para Requiere DD reforzada",
       });
     }
-    if (valor.decision === DD_ACCIONES_LEGAL.RECHAZAR && (!nombre || !url)) {
+    if (
+      valor.gerencia &&
+      valor.decision !== DD_ACCIONES_LEGAL.CONFORME &&
+      valor.decision !== DD_ACCIONES_LEGAL.RECHAZAR
+    ) {
       ctx.addIssue({
         code: "custom",
-        path: ["informeLegalUrl"],
-        message: "El informe legal es obligatorio para rechazar",
+        path: ["decision"],
+        message: "Gerencia solo registra Conforme o NO APTO",
       });
     }
     if ((nombre && !url) || (!nombre && url)) {

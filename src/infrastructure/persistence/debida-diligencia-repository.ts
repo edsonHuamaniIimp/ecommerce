@@ -206,6 +206,9 @@ function mapExpediente(row: ExpedienteRow): DdExpedienteEntity {
     motivoLegal: row.motivoLegal ?? null,
     informeLegalNombre: row.informeLegalNombre ?? null,
     informeLegalUrl: row.informeLegalUrl ?? null,
+    comentarioInternoLegal: row.comentarioInternoLegal ?? null,
+    respuestaLegalCliente: row.respuestaLegalCliente ?? null,
+    fechaRespuestaLegal: row.fechaRespuestaLegal ?? null,
     creadoPor: row.creadoPor,
     actualizadoPor: row.actualizadoPor ?? null,
     createdAt: row.createdAt,
@@ -962,9 +965,13 @@ export class DebidaDiligenciaPrismaRepository implements IDebidaDiligenciaReposi
         tipo: DD_MATRIZ_TIPOS_VINCULO.EMPRESA,
         ...(params.expedienteIds ? { expedienteId: { in: params.expedienteIds } } : {}),
         expediente: {
-          estado: { notIn: [DD_ESTADOS.APROBADA, DD_ESTADOS.RECHAZADA] },
-          /* Observado dentro del sistema (SIG o Legal): los importados del Excel no tienen observaciones. */
+          /* En Legal no corre plazo del cliente (incluye Observado pendiente de Gerencia). */
+          estado: { notIn: [DD_ESTADOS.APROBADA, DD_ESTADOS.RECHAZADA, DD_ESTADOS.EN_LEGAL] },
+          /* Observado dentro del sistema por SIG: los importados del Excel no tienen observaciones. */
           observaciones: { some: {} },
+          /* "Requiere DD reforzada" de Legal no tiene plazo: el cliente responde sin cierre automatico.
+           * Con OR null: decision_legal <> 'observar' en SQL descarta los NULL. */
+          OR: [{ decisionLegal: null }, { decisionLegal: { not: DD_ACCIONES_LEGAL.OBSERVAR } }],
         },
         /* Prefiltro de la conclusion de la matriz (el servicio la confirma con resultadoFinalEfectivo):
          * guardada DOCUMENTACION OBSERVADA o sin guardar con el expediente Observado. */
@@ -1055,9 +1062,14 @@ export class DebidaDiligenciaPrismaRepository implements IDebidaDiligenciaReposi
         fechaLegal: data.fechaLegal ?? undefined,
         legalRevisor: data.legalRevisor ?? undefined,
         decisionLegal: data.decisionLegal ?? undefined,
-        motivoLegal: data.motivoLegal ?? undefined,
+        /* El comentario de Legal (lo ve el cliente) es de la ultima decision: null lo limpia. */
+        motivoLegal: data.motivoLegal === undefined ? undefined : data.motivoLegal,
         informeLegalNombre: data.informeLegalNombre ?? undefined,
         informeLegalUrl: data.informeLegalUrl ?? undefined,
+        /* El comentario interno conserva el ultimo registrado si la nueva decision no trae uno. */
+        comentarioInternoLegal: data.comentarioInternoLegal ?? undefined,
+        respuestaLegalCliente: data.respuestaLegalCliente ?? undefined,
+        fechaRespuestaLegal: data.fechaRespuestaLegal ?? undefined,
         actualizadoPor: data.actualizadoPor ?? undefined,
       },
       include: expedienteInclude,

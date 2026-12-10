@@ -1931,7 +1931,16 @@ export const DD_MENSAJES = {
   REVISION_NO_INICIADA_DECISION:
     "Documentación recibida: SIG aún no inició la revisión. Puedes registrar DOCUMENTACIÓN OBSERVADA; para APTO o derivar a Legal primero inicia la revisión en la matriz.",
   LEGAL_OBSERVADA_ESPERA_CLIENTE:
-    "Legal observó este expediente y espera la subsanación del cliente; no puede derivarse a Legal hasta que el cliente reenvíe.",
+    "Legal indicó que requiere DD reforzada y espera la respuesta del cliente; no puede derivarse a Legal hasta que el cliente responda.",
+  /** El cliente responde a "Requiere DD reforzada": su comentario es obligatorio. */
+  LEGAL_RESPUESTA_OBLIGATORIA: "Escribe tu respuesta a Legal antes de enviar.",
+  /** Decision de Legal no disponible en la etapa actual del expediente. */
+  LEGAL_DECISION_NO_DISPONIBLE: "Esta decisión no está disponible para el expediente en su etapa actual.",
+  /** Expediente Observado por Legal: solo se registra la decision de Gerencia. */
+  LEGAL_PENDIENTE_GERENCIA:
+    "El expediente está Observado por Legal: registra la decisión de Gerencia (Conforme o NO APTO).",
+  /** La decision de Gerencia solo aplica a expedientes Observados por Legal. */
+  LEGAL_GERENCIA_NO_CORRESPONDE: "La decisión de Gerencia solo aplica a expedientes Observados por Legal.",
   CIERRE_SIN_RESPUESTA:
     "Cierre por falta de respuesta de la empresa: la debida diligencia ya no puede usarse; la empresa debe presentar una nueva.",
   CIERRE_PLAZO_VENCIDO:
@@ -2037,14 +2046,46 @@ export const DD_DECLARACION_VIGENCIA_ESTADOS = {
 export type DdDeclaracionVigenciaEstado =
   (typeof DD_DECLARACION_VIGENCIA_ESTADOS)[keyof typeof DD_DECLARACION_VIGENCIA_ESTADOS];
 
-/** Decision final de Legal sobre un expediente derivado. */
+/**
+ * Decision de Legal sobre un expediente derivado. Los valores no cambian (datos y flujo
+ * existentes): lo que ve el usuario es el titulo de DD_ACCION_LEGAL_LABELS.
+ */
 export const DD_ACCIONES_LEGAL = {
+  /** "No requiere DD reforzada": vuelve a Logistica (Compliance ACEPTADO). */
   APROBAR: "aprobar",
+  /** "Observado": queda en Legal hasta la decision de Gerencia (Conforme o NO APTO). */
   RECHAZAR: "rechazar",
+  /** "Requiere DD reforzada": el cliente responde con un comentario y documentos, sin plazo. */
   OBSERVAR: "observar",
+  /** "Conforme": tras la respuesta del cliente o por decision de Gerencia. Equivale a APROBAR. */
+  CONFORME: "conforme",
 } as const;
 
 export type DdAccionLegal = (typeof DD_ACCIONES_LEGAL)[keyof typeof DD_ACCIONES_LEGAL];
+
+/** Titulo visible de cada decision de Legal. */
+export const DD_ACCION_LEGAL_LABELS: Record<DdAccionLegal, string> = {
+  [DD_ACCIONES_LEGAL.APROBAR]: "No requiere DD reforzada",
+  [DD_ACCIONES_LEGAL.OBSERVAR]: "Requiere DD reforzada",
+  [DD_ACCIONES_LEGAL.RECHAZAR]: "Observado",
+  [DD_ACCIONES_LEGAL.CONFORME]: "Conforme",
+};
+
+/** Titulo de la decision de Legal cuando Gerencia declaro NO APTO un expediente Observado. */
+export const DD_LEGAL_NO_APTO_LABEL = "NO APTO";
+
+/** Decisiones de Gerencia sobre un expediente Observado por Legal (las registra Legal). */
+export const DD_DECISIONES_GERENCIA = {
+  /** Vuelve a Logistica como Conforme. */
+  CONFORME: DD_ACCIONES_LEGAL.CONFORME,
+  /** Cierra la DD como NO APTO (el antiguo rechazo de Legal). */
+  NO_APTO: DD_ACCIONES_LEGAL.RECHAZAR,
+} as const;
+
+export const DD_DECISION_GERENCIA_LABELS: Record<string, string> = {
+  [DD_DECISIONES_GERENCIA.CONFORME]: "Conforme",
+  [DD_DECISIONES_GERENCIA.NO_APTO]: "NO APTO",
+};
 
 export const DD_RESULTADO_LABELS: Record<DdResultado, string> = {
   [DD_RESULTADOS.APTO]: "APTO",
@@ -2360,8 +2401,18 @@ export const DD_HISTORIAL_TIPOS = {
   APROBACION: "aprobacion",
   RECHAZO: "rechazo",
   DERIVACION_LEGAL: "derivacion_legal",
+  /** "No requiere DD reforzada" (valor historico). */
   LEGAL_APROBACION: "legal_aprobacion",
+  /** NO APTO por Legal / Gerencia (valor historico). */
   LEGAL_RECHAZO: "legal_rechazo",
+  /** Legal indico "Requiere DD reforzada": el cliente debe responder. */
+  LEGAL_REQUIERE_DD: "legal_requiere_dd",
+  /** Legal marco el expediente "Observado": queda pendiente de Gerencia. Interno (no lo ve el cliente). */
+  LEGAL_OBSERVADO: "legal_observado",
+  /** Legal registro "Conforme" (respuesta del cliente o decision de Gerencia). */
+  LEGAL_CONFORME: "legal_conforme",
+  /** El cliente respondio a "Requiere DD reforzada". */
+  RESPUESTA_LEGAL: "respuesta_legal",
   DERIVACION_COMUNICACIONES: "derivacion_comunicaciones",
   REVALIDACION_APROBADA: "revalidacion_aprobada",
   REVALIDACION_OBSERVADA: "revalidacion_observada",
@@ -2372,6 +2423,9 @@ export const DD_HISTORIAL_TIPOS = {
 } as const;
 
 export type DdHistorialTipo = (typeof DD_HISTORIAL_TIPOS)[keyof typeof DD_HISTORIAL_TIPOS];
+
+/** Eventos del historial que solo ven Legal y Logistica (no el cliente). */
+export const DD_HISTORIAL_TIPOS_INTERNOS: readonly string[] = [DD_HISTORIAL_TIPOS.LEGAL_OBSERVADO];
 
 /** Alcance de una decision de revision: expediente completo o declaracion. */
 export const DD_ALCANCES_REVISION = {
@@ -2389,8 +2443,12 @@ export const DD_HISTORIAL_TIPO_LABELS: Record<DdHistorialTipo, string> = {
   [DD_HISTORIAL_TIPOS.APROBACION]: "Aprobación",
   [DD_HISTORIAL_TIPOS.RECHAZO]: "Rechazo",
   [DD_HISTORIAL_TIPOS.DERIVACION_LEGAL]: "Derivación a Legal",
-  [DD_HISTORIAL_TIPOS.LEGAL_APROBACION]: "Aprobación de Legal",
-  [DD_HISTORIAL_TIPOS.LEGAL_RECHAZO]: "Rechazo de Legal",
+  [DD_HISTORIAL_TIPOS.LEGAL_APROBACION]: "No requiere DD reforzada",
+  [DD_HISTORIAL_TIPOS.LEGAL_RECHAZO]: "NO APTO (Legal)",
+  [DD_HISTORIAL_TIPOS.LEGAL_REQUIERE_DD]: "Requiere DD reforzada",
+  [DD_HISTORIAL_TIPOS.LEGAL_OBSERVADO]: "Observado por Legal",
+  [DD_HISTORIAL_TIPOS.LEGAL_CONFORME]: "Conforme de Legal",
+  [DD_HISTORIAL_TIPOS.RESPUESTA_LEGAL]: "Respuesta a Legal",
   [DD_HISTORIAL_TIPOS.DERIVACION_COMUNICACIONES]: "Derivación a Comunicaciones",
   [DD_HISTORIAL_TIPOS.REVALIDACION_APROBADA]: "Declaración de vigencia aprobada",
   [DD_HISTORIAL_TIPOS.REVALIDACION_OBSERVADA]: "Declaración de vigencia observada",
@@ -2404,7 +2462,7 @@ export const DD_ETAPAS_ENVIO = {
   RECIBIDA: "recibida",
   /** Subsanacion de una observacion de SIG: En revision. */
   REVISION: "revision",
-  /** Subsanacion de una observacion de Legal: En revision legal. */
+  /** Respuesta del cliente a "Requiere DD reforzada": En revision legal. */
   LEGAL: "legal",
 } as const;
 
@@ -2673,13 +2731,22 @@ export const DD_MATRIZ_CONCLUSIONES_COMPLIANCE = {
 export type DdMatrizConclusionCompliance =
   (typeof DD_MATRIZ_CONCLUSIONES_COMPLIANCE)[keyof typeof DD_MATRIZ_CONCLUSIONES_COMPLIANCE];
 
+/** Titulos de la decision de Legal sobre los mismos valores (ACEPTADO, etc.). */
 export const DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS: Record<DdMatrizConclusionCompliance, string> = {
-  [DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO]: "ACEPTADO",
-  [DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO_CON_OBSERVACIONES]: "ACEPTADO CON OBSERVACIONES",
-  [DD_MATRIZ_CONCLUSIONES_COMPLIANCE.RECHAZADO]: "RECHAZADO",
+  [DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO]: "NO REQUIERE DD REFORZADA",
+  [DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO_CON_OBSERVACIONES]: "REQUIERE DD REFORZADA",
+  [DD_MATRIZ_CONCLUSIONES_COMPLIANCE.RECHAZADO]: "OBSERVADO",
 };
 
+/** Titulo de Compliance ACEPTADO cuando la decision de Legal fue "Conforme". */
+export const DD_MATRIZ_COMPLIANCE_CONFORME_LABEL = "CONFORME";
+
 export const DD_MATRIZ_CONCLUSION_COMPLIANCE_ALIAS: Record<string, DdMatrizConclusionCompliance> = {
+  /* Titulos anteriores (Excel ya exportados). */
+  ACEPTADO: DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO,
+  "ACEPTADO CON OBSERVACIONES": DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO_CON_OBSERVACIONES,
+  RECHAZADO: DD_MATRIZ_CONCLUSIONES_COMPLIANCE.RECHAZADO,
+  CONFORME: DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO,
   APTO: DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO,
   "SIN OBSERVACIONES": DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO,
   "APTO CON OBSERVACIONES": DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO_CON_OBSERVACIONES,

@@ -30,6 +30,7 @@ export function mapDdMatrizEvaluacionFilaToDTO(fila: DdMatrizFilaEntity): DdMatr
     motivo: fila.expediente.motivo,
     eventoProyecto: fila.expediente.eventoProyecto,
     fechaIngreso: fila.expediente.fechaIngreso.toISOString(),
+    expedienteDecisionLegal: fila.expediente.decisionLegal ?? null,
     tipo: fila.tipo,
     origen: fila.origen,
     nombre: fila.nombre,
@@ -147,6 +148,7 @@ export function mapDdMatrizEvaluacionDetalleToDTO(detalle: DdMatrizDetalleResult
       fechaIngreso: vinculo.expediente.fechaIngreso.toISOString(),
       revisadoPor: vinculo.expediente.revisadoPor,
       fechaRevision: iso(vinculo.expediente.fechaRevision),
+      decisionLegal: vinculo.expediente.decisionLegal ?? null,
     },
     generales,
     listas,
@@ -175,6 +177,7 @@ export function mapDdMatrizExportFilaToDTO(item: DdMatrizExportItem): DdMatrizEv
     fechaIngreso: ctx.fechaIngreso.toISOString(),
     fechaRevisionExpediente: iso(ctx.fechaRevision),
     revisadoPor: ctx.revisadoPor,
+    decisionLegal: ctx.decisionLegal ?? null,
     empresa: {
       razonSocial: ctx.empresaRazonSocial,
       ruc: ctx.empresaRuc,

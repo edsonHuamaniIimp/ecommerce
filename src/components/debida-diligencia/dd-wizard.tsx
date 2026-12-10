@@ -16,6 +16,7 @@ import {
   Progress,
   RadioGroup,
   RadioGroupItem,
+  Textarea,
 } from "@nrivera-iimp/ui-kit-iimp";
 import {
   ArrowLeft,
@@ -42,6 +43,7 @@ import { useConfirm } from "@/hooks/use-confirm";
 import {
   BADGE_STYLES,
   BYTES_POR_MB,
+  DD_ACCIONES_LEGAL,
   DD_DOCUMENTO_ACCEPT,
   DD_DOCUMENTO_ACCEPT_ADICIONAL,
   DD_DOCUMENTO_ACCEPT_DECLARACION,
@@ -58,6 +60,7 @@ import {
   DD_DOCUMENTOS,
   DD_DOCUMENTOS_REQUERIDOS,
   DD_ESTADOS,
+  DD_MENSAJES,
   DD_OBSERVACION_AREA_LABELS,
   DD_OBSERVACION_VINCULO_TIPOS,
   DD_PAIS_DEFAULT,
@@ -236,6 +239,10 @@ export function DdWizard({
   });
   /** Subsanacion: el expediente ya fue completado; el cliente solo corrige puntos puntuales. */
   const modoSubsanacion = expedienteInicial?.estado === DD_ESTADOS.OBSERVADA;
+  /** Legal indico "Requiere DD reforzada": el cliente responde con un comentario y documentos. */
+  const respondeALegal =
+    modoSubsanacion && expedienteInicial?.decisionLegal === DD_ACCIONES_LEGAL.OBSERVAR;
+  const [respuestaLegal, setRespuestaLegal] = useState("");
   const [pasoMaximo, setPasoMaximo] = useState(paso);
   const pasoPrevioRef = useRef(paso);
   if (paso > pasoMaximo) setPasoMaximo(paso);
@@ -734,18 +741,32 @@ export function DdWizard({
         return;
       }
     }
-    const ok = await confirm({
-      title: "Enviar a revisión",
-      description:
-        "Al enviar, Logística revisará los documentos. Si hay observaciones, recibirás un correo en el contacto declarado y podrás corregir y solicitar una nueva evaluación.",
-      confirmLabel: "Enviar a revisión",
-    });
+    if (respondeALegal && !respuestaLegal.trim()) {
+      setPaso(DD_PASO.DOCUMENTOS);
+      setError(DD_MENSAJES.LEGAL_RESPUESTA_OBLIGATORIA);
+      toast.error(DD_MENSAJES.LEGAL_RESPUESTA_OBLIGATORIA);
+      return;
+    }
+    const ok = await confirm(
+      respondeALegal
+        ? {
+            title: "Enviar respuesta a Legal",
+            description: "Tu respuesta y los documentos adjuntos volverán al área Legal para su revisión.",
+            confirmLabel: "Enviar respuesta",
+          }
+        : {
+            title: "Enviar a revisión",
+            description:
+              "Al enviar, Logística revisará los documentos. Si hay observaciones, recibirás un correo en el contacto declarado y podrás corregir y solicitar una nueva evaluación.",
+            confirmLabel: "Enviar a revisión",
+          },
+    );
     if (!ok) return;
     setEnviando(true);
     try {
       await debidaDiligenciaService.guardar(construirPayload());
-      await debidaDiligenciaService.enviar();
-      toast.success("Debida diligencia enviada a revisión");
+      await debidaDiligenciaService.enviar(respondeALegal ? { respuestaLegal: respuestaLegal.trim() } : {});
+      toast.success(respondeALegal ? "Respuesta enviada a Legal" : "Debida diligencia enviada a revisión");
       router.push(DD_RUTAS.BASE);
       router.refresh();
     } catch (err) {
@@ -1117,7 +1138,11 @@ export function DdWizard({
               ) : enSubsanacion ? (
                 <div className="flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs font-medium text-warning">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  <span>Documentos obligatorios completos. Envía la subsanación para que Logística los revise.</span>
+                  <span>
+                    {respondeALegal
+                      ? "Documentos obligatorios completos. Escribe tu respuesta a Legal y envíala."
+                      : "Documentos obligatorios completos. Envía la subsanación para que Logística los revise."}
+                  </span>
                 </div>
               ) : (
                 <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 p-3 text-xs font-medium text-success">
@@ -1327,11 +1352,35 @@ export function DdWizard({
                 </span>
               </label>
 
+              {respondeALegal ? (
+                <div className="space-y-2 rounded-lg border border-warning/40 bg-warning/5 p-4">
+                  <label htmlFor="dd-respuesta-legal" className="block text-sm font-semibold text-foreground">
+                    Respuesta a Legal <span className="text-destructive">*</span>
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    Responde a los comentarios del área Legal. Adjunta arriba los documentos que te solicitó.
+                  </p>
+                  <Textarea
+                    id="dd-respuesta-legal"
+                    value={respuestaLegal}
+                    onChange={(e) => {
+                      setRespuestaLegal(e.target.value);
+                      setError(null);
+                    }}
+                    placeholder="Escribe tu respuesta"
+                    className="min-h-28 text-sm"
+                    maxLength={2000}
+                  />
+                  <p className="text-right text-[11px] text-muted-foreground">{respuestaLegal.length}/2000</p>
+                </div>
+              ) : null}
+
               <div className="flex items-start gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                 <p className="text-xs leading-relaxed text-foreground">
-                  Al enviar, Logística revisará los documentos. Si hay observaciones, recibirá un correo en el
-                  contacto declarado y podrá corregir y solicitar una nueva evaluación.
+                  {respondeALegal
+                    ? "Al enviar, tu respuesta y los documentos volverán al área Legal para su revisión."
+                    : "Al enviar, Logística revisará los documentos. Si hay observaciones, recibirá un correo en el contacto declarado y podrá corregir y solicitar una nueva evaluación."}
                 </p>
               </div>
             </div>
@@ -1397,11 +1446,16 @@ export function DdWizard({
                   type="button"
                   size="sm"
                   className="h-9 gap-1.5 bg-gold text-xs text-gold-foreground hover:bg-gold/90"
-                  disabled={guardando || enviando || documentosObservados.length > 0}
+                  disabled={
+                    guardando ||
+                    enviando ||
+                    documentosObservados.length > 0 ||
+                    (respondeALegal && !respuestaLegal.trim())
+                  }
                   onClick={() => void enviar()}
                 >
                   {enviando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                  <span>Enviar a revisión</span>
+                  <span>{respondeALegal ? "Enviar respuesta a Legal" : "Enviar a revisión"}</span>
                 </Button>
               )}
             </div>

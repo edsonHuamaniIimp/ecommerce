@@ -75,6 +75,7 @@ import {
 } from "@/lib/shared/utils/dd-informe";
 import { esHallazgo, resultadoFinalEfectivo } from "@/lib/shared/utils/dd-matriz-evaluacion";
 import { dateUtils } from "@/lib/shared/utils/date";
+import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { nombrePais, nombrePaisDeTexto } from "@/lib/shared/utils/pais";
 import { esRucPeruano, paisFijadoPorDocumento } from "@/lib/shared/utils/documento-empresa";
 import type {
@@ -766,7 +767,8 @@ export function DdInformeDetalle({ expedienteId }: Props) {
                 ) : (
                   <div className="space-y-2 rounded-lg border border-border p-3 text-[11px]">
                     <p>
-                      <strong className="text-foreground">Decisión legal:</strong> {expediente?.decisionLegal ?? "Pendiente"}
+                      <strong className="text-foreground">Resultado de Legal:</strong>{" "}
+                      {ddUtils.etiquetaDecisionLegal(expediente?.decisionLegal, expediente?.estado) ?? "Pendiente"}
                     </p>
                     <p>
                       <strong className="text-foreground">Motivo:</strong> {expediente?.motivoLegal ?? "Sin motivo registrado"}
@@ -1149,7 +1151,7 @@ export function DdInformeDetalle({ expedienteId }: Props) {
                   {/* Una sola lista: «Otros» y los criterios sin seccion propia, cada uno con su nombre. */}
                   <NotasEvidencia notas={[...notasPor("OTROS"), ...notasSinSeccion]} conCriterio={notasSinSeccion.length > 0} />
                   {tieneLegal
-                    ? `${expediente?.decisionLegal ?? "Pendiente"}${expediente?.motivoLegal ? ` · ${expediente.motivoLegal}` : ""}`
+                    ? `${ddUtils.etiquetaDecisionLegal(expediente?.decisionLegal, expediente?.estado) ?? "Pendiente"}${expediente?.motivoLegal ? ` · ${expediente.motivoLegal}` : ""}`
                     : notasPor("OTROS").length > 0 || notasSinSeccion.length > 0 ? null : "No hay antecedentes"}
                 </td></tr>
               </tbody>

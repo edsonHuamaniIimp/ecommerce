@@ -6,8 +6,13 @@
   DD_DOCUMENTOS,
   DD_DOCUMENTOS_REQUERIDOS,
   DD_ACCIONES_LEGAL,
+  DD_ACCION_LEGAL_LABELS,
+  DD_LEGAL_NO_APTO_LABEL,
   DD_ESTADOS,
   DD_ESTADOS_EVALUACION,
+  DD_MATRIZ_COMPLIANCE_CONFORME_LABEL,
+  DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS,
+  DD_MATRIZ_CONCLUSIONES_COMPLIANCE,
   DD_MATRIZ_RESULTADOS_FINALES,
   DD_MENSAJES,
   DD_OBSERVACION_ESTADOS,
@@ -30,8 +35,12 @@
   DD_VINCULO_LABELS,
   DD_VINCULOS,
   PAIS_DEFAULT,
+  PERMISSIONS,
+  ROLES,
   SOLICITUDES_DD_APTITUD,
+  type DdAccionLegal,
   type DdDocumentoTipo,
+  type DdMatrizConclusionCompliance,
   type DdEstado,
   type DdEstadoEvaluacion,
   type DdReputacionEstado,
@@ -76,7 +85,7 @@ export const ddUtils = {
   },
 
   /**
-   * true si el cliente ya subsano una observacion de Legal: el expediente volvio a
+   * true si el cliente ya respondio a "Requiere DD reforzada": el expediente volvio a
    * revision legal conservando la decision `observar` del ciclo anterior.
    */
   subsanoObservacionLegal(
@@ -84,6 +93,78 @@ export const ddUtils = {
     decisionLegal: string | null | undefined,
   ): boolean {
     return estado === DD_ESTADOS.EN_LEGAL && decisionLegal === DD_ACCIONES_LEGAL.OBSERVAR;
+  },
+
+  /** "No requiere DD reforzada" o "Conforme": Legal no tiene objecion (mismo efecto en Logistica). */
+  legalSinObjecion(decisionLegal: string | null | undefined): boolean {
+    return decisionLegal === DD_ACCIONES_LEGAL.APROBAR || decisionLegal === DD_ACCIONES_LEGAL.CONFORME;
+  },
+
+  /** true si Legal marco el expediente "Observado" y espera la decision de Gerencia. */
+  pendienteGerencia(
+    estado: string | null | undefined,
+    decisionLegal: string | null | undefined,
+  ): boolean {
+    return estado === DD_ESTADOS.EN_LEGAL && decisionLegal === DD_ACCIONES_LEGAL.RECHAZAR;
+  },
+
+  /**
+   * Decisiones que Legal puede registrar segun la etapa del expediente:
+   * - Observado (pendiente de Gerencia): Conforme o NO APTO (`rechazar` con `gerencia`).
+   * - El cliente respondio a "Requiere DD reforzada": Conforme, Requiere DD reforzada u Observado.
+   * - Primera revision: No requiere DD reforzada, Requiere DD reforzada u Observado.
+   */
+  decisionesLegalDisponibles(
+    estado: string | null | undefined,
+    decisionLegal: string | null | undefined,
+  ): DdAccionLegal[] {
+    if (estado !== DD_ESTADOS.EN_LEGAL) return [];
+    if (decisionLegal === DD_ACCIONES_LEGAL.RECHAZAR) {
+      return [DD_ACCIONES_LEGAL.CONFORME, DD_ACCIONES_LEGAL.RECHAZAR];
+    }
+    if (decisionLegal === DD_ACCIONES_LEGAL.OBSERVAR) {
+      return [DD_ACCIONES_LEGAL.CONFORME, DD_ACCIONES_LEGAL.OBSERVAR, DD_ACCIONES_LEGAL.RECHAZAR];
+    }
+    return [DD_ACCIONES_LEGAL.APROBAR, DD_ACCIONES_LEGAL.OBSERVAR, DD_ACCIONES_LEGAL.RECHAZAR];
+  },
+
+  /**
+   * Titulo de la decision de Legal: "Observado" cerrado por Gerencia se muestra NO APTO
+   * (tambien el rechazo de Legal anterior a este cambio). null si Legal no decidio.
+   */
+  etiquetaDecisionLegal(
+    decisionLegal: string | null | undefined,
+    estado: string | null | undefined,
+  ): string | null {
+    if (!decisionLegal) return null;
+    if (decisionLegal === DD_ACCIONES_LEGAL.RECHAZAR && estado === DD_ESTADOS.RECHAZADA) {
+      return DD_LEGAL_NO_APTO_LABEL;
+    }
+    return DD_ACCION_LEGAL_LABELS[decisionLegal as DdAccionLegal] ?? decisionLegal;
+  },
+
+  /**
+   * Titulos de Compliance (Legal) en la matriz. Los valores no cambian: ACEPTADO se titula
+   * CONFORME cuando la decision de Legal fue "Conforme".
+   */
+  etiquetasComplianceMatriz(
+    decisionLegal: string | null | undefined,
+  ): Record<DdMatrizConclusionCompliance, string> {
+    return decisionLegal === DD_ACCIONES_LEGAL.CONFORME
+      ? {
+          ...DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS,
+          [DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO]: DD_MATRIZ_COMPLIANCE_CONFORME_LABEL,
+        }
+      : DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS;
+  },
+
+  /** Legal, Logistica y administradores leen el comentario interno de Legal; el cliente no. */
+  veComentarioInternoLegal(roles: readonly string[], permissions: readonly string[]): boolean {
+    return (
+      roles.includes(ROLES.ADMIN) ||
+      permissions.includes(PERMISSIONS.DD_LEGAL) ||
+      permissions.includes(PERMISSIONS.DD_REVISION)
+    );
   },
 
   /**

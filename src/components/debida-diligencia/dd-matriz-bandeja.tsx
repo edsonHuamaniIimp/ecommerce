@@ -85,7 +85,6 @@ import {
   DD_MATRIZ_FILTRO_TODOS,
   DD_MATRIZ_ORIGENES,
   DD_EVENTO_TODOS,
-  DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS,
   DD_MATRIZ_CONCLUSION_LABELS,
   DD_MATRIZ_CONCLUSIONES,
   DD_MATRIZ_CONCLUSIONES_COMPLIANCE,
@@ -221,20 +220,24 @@ function EstadoArea({
   compliance = false,
   reputacional = false,
   variant = "pill",
+  decisionLegal = null,
 }: {
   resultado: string | null;
   conclusion: string | null;
   compliance?: boolean;
   reputacional?: boolean;
   variant?: "pill" | "dot";
+  /** Con "conforme", la Compliance ACEPTADO se titula CONFORME. */
+  decisionLegal?: string | null;
 }) {
+  const catalogoCompliance: Record<string, string> = ddUtils.etiquetasComplianceMatriz(decisionLegal);
   const catalogoResultado: Record<string, string> = compliance
-    ? DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS
+    ? catalogoCompliance
     : reputacional
       ? DD_REPUTACION_RESULTADO_LABELS
       : DD_MATRIZ_RESULTADO_LABELS;
   const catalogoConclusion: Record<string, string> = compliance
-    ? DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS
+    ? catalogoCompliance
     : DD_MATRIZ_CONCLUSION_LABELS;
   const resultadoNormalizado = reputacional
     ? ddUtils.normalizarResultadoReputacion(resultado)
@@ -1230,7 +1233,7 @@ export function DdMatrizBandeja() {
                               </div>
                               <div className="rounded-md bg-secondary/30 p-2">
                                 <p className="mb-1 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Legal</p>
-                                <EstadoArea resultado={fila.cmpResultado} conclusion={fila.cmpConclusion} compliance variant="dot" />
+                                <EstadoArea resultado={fila.cmpResultado} conclusion={fila.cmpConclusion} compliance variant="dot" decisionLegal={fila.expedienteDecisionLegal} />
                               </div>
                             </div>
 
@@ -1401,7 +1404,7 @@ export function DdMatrizBandeja() {
                               <EstadoComunicaciones fila={fila} />
                             </TableCell>
                             <TableCell className="hidden border-l border-border bg-violet-50/20 align-top xl:table-cell">
-                              <EstadoArea resultado={fila.cmpResultado} conclusion={fila.cmpConclusion} compliance variant="dot" />
+                              <EstadoArea resultado={fila.cmpResultado} conclusion={fila.cmpConclusion} compliance variant="dot" decisionLegal={fila.expedienteDecisionLegal} />
                             </TableCell>
                             <TableCell className="align-top"><ResultadoFinalStitch valor={resultadoFinalEfectivo(fila.resultadoFinal, fila.expedienteEstado)} /></TableCell>
                             <TableCell className="text-right align-top">

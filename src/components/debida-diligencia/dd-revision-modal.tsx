@@ -308,7 +308,8 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
   const documentacionRecibida = detalle?.estado === DD_ESTADOS.DOCUMENTACION_RECIBIDA;
   const enLegal = detalle?.estado === DD_ESTADOS.EN_LEGAL;
   const rechazada = detalle?.estado === DD_ESTADOS.RECHAZADA;
-  const retornoLegal = detalle?.decisionLegal === DD_ACCIONES_LEGAL.APROBAR;
+  /* "No requiere DD reforzada" o "Conforme": mismo efecto en Logistica. */
+  const retornoLegal = ddUtils.legalSinObjecion(detalle?.decisionLegal);
   const rechazadaPorLegal =
     rechazada && detalle?.decisionLegal === DD_ACCIONES_LEGAL.RECHAZAR;
   const rechazadaCerrada = rechazada && Boolean(detalle?.decisionLegal);
@@ -582,7 +583,7 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
     /* Regla: el APTO exige el veredicto de Comunicaciones sin hallazgos en todos los vinculos
      * (salvo dictamen de aprobacion de Legal). En vez de un error, se explica y se permite el bypass. */
     const pendientesApto =
-      resultado === DD_MATRIZ_RESULTADOS_FINALES.APTO && detalle?.decisionLegal !== DD_ACCIONES_LEGAL.APROBAR
+      resultado === DD_MATRIZ_RESULTADOS_FINALES.APTO && !ddUtils.legalSinObjecion(detalle?.decisionLegal)
         ? pendientesComunicaciones(
             matrizVinculos.map((vinculo) => ({
               nombre: vinculo.nombre,
@@ -899,9 +900,19 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                       <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Resolución legal</h3>
                       <div className="rounded-lg border border-border bg-secondary/30 p-4">
                         <p className="text-xs font-semibold text-foreground">
-                          {detalle.decisionLegal === DD_ACCIONES_LEGAL.APROBAR ? "Aprobada por Legal" : "Rechazada por Legal"}
+                          Legal: {ddUtils.etiquetaDecisionLegal(detalle.decisionLegal, detalle.estado) ?? "Pendiente"}
                         </p>
                         {detalle.motivoLegal ? <p className="mt-1 text-[11px] text-muted-foreground">{detalle.motivoLegal}</p> : null}
+                        {detalle.respuestaLegalCliente ? (
+                          <p className="mt-1 whitespace-pre-line text-[11px] text-muted-foreground">
+                            <strong className="text-foreground">Respuesta del cliente:</strong> {detalle.respuestaLegalCliente}
+                          </p>
+                        ) : null}
+                        {detalle.comentarioInternoLegal ? (
+                          <p className="mt-2 whitespace-pre-line rounded-md border border-border bg-card p-2 text-[11px] text-foreground">
+                            <strong>Comentario interno de Legal:</strong> {detalle.comentarioInternoLegal}
+                          </p>
+                        ) : null}
                         <p className="mt-1 text-[10px] text-muted-foreground">
                           {detalle.legalRevisor ? `Revisado por ${detalle.legalRevisor}` : ""}
                           {detalle.fechaLegal ? ` el ${dateUtils.formatDateTime(detalle.fechaLegal)}` : ""}
@@ -1301,7 +1312,7 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                   <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Decisión</h3>
                   {retornoLegal && !sinDecision ? (
                     <p className="mb-2 rounded-md border border-success/40 bg-success/5 p-2 text-[10px] text-success">
-                      Legal aprobó la revisión. Registra la decisión final de Logística.
+                      Legal: {ddUtils.etiquetaDecisionLegal(detalle?.decisionLegal, detalle?.estado)}. Registra la decisión final de Logística.
                     </p>
                   ) : null}
                   {sinDecision || esAprobada || documentacionRecibida ? (
@@ -1312,7 +1323,7 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                         ? "El expediente está en revisión legal. La decisión final la registra el área de Legal."
                         : rechazadaCerrada
                           ? rechazadaPorLegal
-                            ? "El expediente fue rechazado por Legal. No admite nuevas decisiones de Logística."
+                            ? "El expediente fue declarado NO APTO por decisión de Gerencia (Legal). No admite nuevas decisiones de Logística."
                             : "El expediente fue rechazado por Logística después de la revisión legal. No admite nuevas decisiones."
                           : mostrarRevalidacion
                             ? "Esta DD está aprobada y vigente, pero depende de la validación de la Declaración jurada de vigencia de información. Usa el bloque de revalidación o deriva a Legal."

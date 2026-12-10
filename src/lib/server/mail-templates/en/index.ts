@@ -549,19 +549,23 @@ export const plantillasEn: PlantillasEmail = {
     ),
   }),
 
-  "dd-observada": ({ codigo, razonSocial, observaciones }) => ({
-    subject: `Due diligence with findings (${codigo}) - IIMP`,
+  "dd-observada": ({ codigo, razonSocial, observaciones, legal }) => ({
+    subject: legal
+      ? `Due diligence: Legal requires additional information (${codigo}) - IIMP`
+      : `Due diligence with findings (${codigo}) - IIMP`,
     html: envoltura(
-      "Due diligence requires corrections",
+      legal ? "Legal requires additional information" : "Due diligence requires corrections",
       `
-        <p>The due diligence for <strong>${esc(razonSocial)}</strong> requires corrections before continuing.</p>
+        <p>${legal
+          ? `The Legal area reviewed the due diligence for <strong>${esc(razonSocial)}</strong> and requires additional information. Reply to their comments and attach the requested documents.`
+          : `The due diligence for <strong>${esc(razonSocial)}</strong> requires corrections before continuing.`}</p>
         <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px">
           ${fila("File", esc(codigo))}
         </table>
-        <p style="font-size:13px;color:#475569"><strong>Findings:</strong></p>
+        <p style="font-size:13px;color:#475569"><strong>${legal ? "Legal comments:" : "Findings:"}</strong></p>
         ${listaHtml(observaciones.map(esc))}
         <div style="text-align:center;margin:20px 0">
-          <a href="${getAppUrl()}${DD_RUTAS.BASE}" style="display:inline-block;background:#1b365d;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Correct and request a new evaluation</a>
+          <a href="${getAppUrl()}${DD_RUTAS.BASE}" style="display:inline-block;background:#1b365d;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">${legal ? "Reply to Legal" : "Correct and request a new evaluation"}</a>
         </div>
       `,
       PIE_EN,
@@ -594,23 +598,27 @@ export const plantillasEn: PlantillasEmail = {
           ${fila("File", esc(codigo))}
         </table>
         ${motivo ? `<p style="font-size:13px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px"><strong>Reason:</strong> ${esc(motivo)}</p>` : ""}
-        <p style="font-size:13px;color:#475569">The final rejection is communicated through a legal report. Contact the IIMP Help Desk for more information.</p>
+        <p style="font-size:13px;color:#475569">Contact the IIMP Help Desk for more information.</p>
       `,
       PIE_EN,
     ),
   }),
 
-  "dd-legal-revision": ({ codigo, razonSocial, motivo }) => ({
-    subject: `Due diligence referred to Legal (${codigo}) - IIMP`,
+  "dd-legal-revision": ({ codigo, razonSocial, motivo, respuestaCliente }) => ({
+    subject: respuestaCliente
+      ? `Client reply to Legal (${codigo}) - IIMP`
+      : `Due diligence referred to Legal (${codigo}) - IIMP`,
     html: envoltura(
-      "Due diligence referred to Legal",
+      respuestaCliente ? "Client reply to Legal" : "Due diligence referred to Legal",
       `
-        <p>The due diligence for <strong>${esc(razonSocial)}</strong> was referred to Legal for review and final decision.</p>
+        <p>${respuestaCliente
+          ? `The client <strong>${esc(razonSocial)}</strong> replied to «Requires enhanced DD».`
+          : `The due diligence for <strong>${esc(razonSocial)}</strong> was referred to Legal for review and final decision.`}</p>
         <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px">
           ${fila("File", esc(codigo))}
         </table>
-        ${motivo ? `<p style="font-size:13px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px"><strong>Logistics reason:</strong> ${esc(motivo)}</p>` : ""}
-        <p style="font-size:13px;color:#475569">Access the module to review the request, attach the legal report and record the decision.</p>
+        ${motivo ? `<p style="font-size:13px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px"><strong>${respuestaCliente ? "Client reply:" : "Logistics reason:"}</strong> ${esc(motivo)}</p>` : ""}
+        <p style="font-size:13px;color:#475569">Access the module to review the request and record the decision.</p>
         <div style="text-align:center;margin:20px 0">
           <a href="${getAppUrl()}${DD_RUTAS.LEGAL}" style="display:inline-block;background:#1b365d;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Review in Legal</a>
         </div>

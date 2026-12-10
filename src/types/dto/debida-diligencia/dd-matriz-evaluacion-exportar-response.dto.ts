@@ -47,6 +47,8 @@ export interface DdMatrizEvaluacionExportFilaDTO {
   fechaIngreso: string;
   fechaRevisionExpediente: string | null;
   revisadoPor: string | null;
+  /** Decision de Legal: con "conforme" la Compliance ACEPTADO se titula CONFORME. */
+  decisionLegal: string | null;
   empresa: DdMatrizExportEmpresaDTO;
   vinculo: DdMatrizExportVinculoDTO;
 }

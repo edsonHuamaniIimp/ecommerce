@@ -39,7 +39,6 @@ import { DdRevisionModal } from "./dd-revision-modal";
 import { ddMatrizEvaluacionService } from "@/lib/client/api/services/dd-matriz-evaluacion-service";
 import {
   DD_MATRIZ_AMBITO_LABELS,
-  DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS,
   DD_MATRIZ_CONCLUSION_LABELS,
   DD_MATRIZ_ORIGENES,
   DD_MATRIZ_RESULTADO_LABELS,
@@ -51,6 +50,7 @@ import {
 } from "@/lib/shared/constants";
 import { esHallazgo, esRespuestaFavorable, urlFuenteLista } from "@/lib/shared/utils/dd-matriz-evaluacion";
 import { nombrePais, nombrePaisDeTexto } from "@/lib/shared/utils/pais";
+import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { nombreTipoDocumentoEmpresa, paisFijadoPorDocumento } from "@/lib/shared/utils/documento-empresa";
 
 interface Props {
@@ -359,7 +359,7 @@ export function DdMatrizRevisionVinculo({ id, onEditar }: Props) {
           <div className="grid gap-3 md:grid-cols-2">
             {cajaConclusion("Conclusiones SIG (Logística)", detalle.sig, DD_MATRIZ_CONCLUSION_LABELS)}
             {cajaConclusion("Conclusiones reputacional (Comunicaciones)", detalle.reputacional, DD_MATRIZ_CONCLUSION_LABELS)}
-            {cajaConclusion("Conclusiones Compliance (Legal)", detalle.compliance, DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS)}
+            {cajaConclusion("Conclusiones Compliance (Legal)", detalle.compliance, ddUtils.etiquetasComplianceMatriz(detalle.expediente.decisionLegal))}
           </div>
 
         </CardContent>

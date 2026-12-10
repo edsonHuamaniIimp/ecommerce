@@ -13,6 +13,8 @@ export interface DdMatrizEvaluacionFilaDTO {
   motivo: string | null;
   eventoProyecto: string | null;
   fechaIngreso: string;
+  /** Decision de Legal: con "conforme" la Compliance ACEPTADO se titula CONFORME. */
+  expedienteDecisionLegal: string | null;
   tipo: string;
   origen: string;
   nombre: string;

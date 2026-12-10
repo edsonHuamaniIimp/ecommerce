@@ -13,7 +13,6 @@ import {
   DD_MATRIZ_AMBITO_LABELS,
   DD_MATRIZ_COLORES,
   DD_MATRIZ_IMPORT_OBSERVACIONES,
-  DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS,
   DD_MATRIZ_CONCLUSION_LABELS,
   DD_MATRIZ_LISTAS,
   DD_MATRIZ_LISTA_OSCE,
@@ -29,6 +28,7 @@ import {
 import { archivoUtils } from "@/lib/shared/utils/archivo";
 import type { ColumnaExportacion } from "@/lib/shared/utils/export-tabla";
 import { listasAplicables, observacionesSigExportables } from "@/lib/shared/utils/dd-matriz-evaluacion";
+import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { nombrePais } from "@/lib/shared/utils/pais";
 
 /** Texto de una celda no aplicable al ambito del vinculo (igual que la matriz oficial). */
@@ -204,7 +204,7 @@ export const COLUMNAS_MATRIZ_EXCEL: ColumnaMatrizExcel[] = [
   columnaGeneral("FECHA DE EVALUACIÓN (COMPLIANCE)", 16, (f) => fechaDe(bloque(f, "compliance").fecha)),
   columnaGeneral("RESULTADO DE LA EVALUACIÓN REFORZADA POR COMPLIANCE", 20, (f) => etiqueta(DD_MATRIZ_RESULTADO_LABELS, bloque(f, "compliance").resultado)),
   columnaGeneral("OBSERVACIONES DE COMPLIANCE", 40, (f) => bloque(f, "compliance").observaciones),
-  columnaGeneral("CONCLUSION DE COMPLIANCE", 28, (f) => etiqueta(DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS, bloque(f, "compliance").conclusion)),
+  columnaGeneral("CONCLUSION DE COMPLIANCE", 28, (f) => etiqueta(ddUtils.etiquetasComplianceMatriz(f.decisionLegal), bloque(f, "compliance").conclusion)),
   columnaGeneral("RESULTADO FINAL", 24, (f) => etiqueta(DD_MATRIZ_RESULTADO_FINAL_LABELS, f.vinculo.resultadoFinal)),
 ];
 

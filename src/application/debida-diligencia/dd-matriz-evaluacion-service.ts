@@ -43,7 +43,6 @@ import {
   type DdMatrizAdjuntoCategoria,
   type DdMatrizAmbito,
   type DdMatrizTipoVinculo,
-  DD_ACCIONES_LEGAL,
   DD_ESTADOS,
   DD_MENSAJES,
 } from "@/lib/shared/constants";
@@ -66,6 +65,7 @@ import {
   sustentoSigCriterios,
 } from "@/lib/shared/utils/dd-matriz-evaluacion";
 import { paisDeTexto } from "@/lib/shared/utils/pais";
+import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 
 /** Que puede hacer una sesion sobre un vinculo concreto. */
 export interface DdMatrizPermisos {
@@ -685,7 +685,7 @@ export class DdMatrizEvaluacionApplicationService {
     bypass: { omitir: boolean; usuario: string } = { omitir: false, usuario: "" },
   ): Promise<void> {
     /* El dictamen de Legal (aprobar) prevalece sobre los hallazgos de Comunicaciones: SIG puede cerrar APTO. */
-    if (vinculo.expediente.decisionLegal === DD_ACCIONES_LEGAL.APROBAR) return;
+    if (ddUtils.legalSinObjecion(vinculo.expediente.decisionLegal)) return;
     const vinculos =
       vinculo.tipo === DD_MATRIZ_TIPOS_VINCULO.EMPRESA
         ? await this.repo.listarVinculosExpediente(vinculo.expediente.expedienteId)

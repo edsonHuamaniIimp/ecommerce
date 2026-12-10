@@ -1,12 +1,17 @@
 ﻿import { describe, expect, it } from "vitest";
 import {
   EMPRESA_PAIS_MENSAJES,
+  DD_ACCION_LEGAL_LABELS,
   DD_ACCIONES_LEGAL,
   DD_DOCUMENTO_ESTADOS,
   DD_DOCUMENTOS,
   DD_DOCUMENTOS_REQUERIDOS,
   DD_ESTADOS,
   DD_ESTADOS_EVALUACION,
+  DD_LEGAL_NO_APTO_LABEL,
+  DD_MATRIZ_COMPLIANCE_CONFORME_LABEL,
+  DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS,
+  DD_MATRIZ_CONCLUSIONES_COMPLIANCE,
   DD_MATRIZ_RESULTADOS_FINALES,
   DD_OBSERVACION_AREAS,
   DD_OBSERVACION_ESTADOS,
@@ -16,6 +21,8 @@ import {
   DD_REPUTACION_TIPOS,
   DD_RESULTADOS,
   DD_VINCULOS,
+  PERMISSIONS,
+  ROLES,
   SOLICITUDES_DD_APTITUD,
 } from "@/lib/shared/constants";
 import { DD_VIGENCIAS, ddUtils } from "@/lib/shared/utils/debida-diligencia";
@@ -740,5 +747,75 @@ describe("ddUtils.aptitudSolicitud - bandeja de solicitudes", () => {
     expect(ddUtils.aptitudSolicitud(null)).toBe(SOLICITUDES_DD_APTITUD.NO_APTO);
     expect(ddUtils.aptitudSolicitud(undefined)).toBe(SOLICITUDES_DD_APTITUD.NO_APTO);
     expect(ddUtils.aptitudSolicitud({})).toBe(SOLICITUDES_DD_APTITUD.NO_APTO);
+  });
+});
+
+describe("decision de Legal: titulos, Gerencia y Conforme", () => {
+  it("los titulos cambian, los valores no", () => {
+    expect(DD_ACCION_LEGAL_LABELS[DD_ACCIONES_LEGAL.APROBAR]).toBe("No requiere DD reforzada");
+    expect(DD_ACCION_LEGAL_LABELS[DD_ACCIONES_LEGAL.OBSERVAR]).toBe("Requiere DD reforzada");
+    expect(DD_ACCION_LEGAL_LABELS[DD_ACCIONES_LEGAL.RECHAZAR]).toBe("Observado");
+    expect(DD_ACCION_LEGAL_LABELS[DD_ACCIONES_LEGAL.CONFORME]).toBe("Conforme");
+    expect(DD_ACCIONES_LEGAL.APROBAR).toBe("aprobar");
+    expect(DD_ACCIONES_LEGAL.OBSERVAR).toBe("observar");
+    expect(DD_ACCIONES_LEGAL.RECHAZAR).toBe("rechazar");
+  });
+
+  it("legalSinObjecion: No requiere DD reforzada y Conforme vuelven a Logistica", () => {
+    expect(ddUtils.legalSinObjecion(DD_ACCIONES_LEGAL.APROBAR)).toBe(true);
+    expect(ddUtils.legalSinObjecion(DD_ACCIONES_LEGAL.CONFORME)).toBe(true);
+    expect(ddUtils.legalSinObjecion(DD_ACCIONES_LEGAL.OBSERVAR)).toBe(false);
+    expect(ddUtils.legalSinObjecion(DD_ACCIONES_LEGAL.RECHAZAR)).toBe(false);
+    expect(ddUtils.legalSinObjecion(null)).toBe(false);
+  });
+
+  it("pendienteGerencia: solo Observado mientras sigue en Legal", () => {
+    expect(ddUtils.pendienteGerencia(DD_ESTADOS.EN_LEGAL, DD_ACCIONES_LEGAL.RECHAZAR)).toBe(true);
+    expect(ddUtils.pendienteGerencia(DD_ESTADOS.RECHAZADA, DD_ACCIONES_LEGAL.RECHAZAR)).toBe(false);
+    expect(ddUtils.pendienteGerencia(DD_ESTADOS.EN_LEGAL, DD_ACCIONES_LEGAL.OBSERVAR)).toBe(false);
+    expect(ddUtils.pendienteGerencia(DD_ESTADOS.EN_LEGAL, null)).toBe(false);
+  });
+
+  it("decisionesLegalDisponibles segun la etapa", () => {
+    expect(ddUtils.decisionesLegalDisponibles(DD_ESTADOS.EN_LEGAL, null)).toEqual([
+      DD_ACCIONES_LEGAL.APROBAR,
+      DD_ACCIONES_LEGAL.OBSERVAR,
+      DD_ACCIONES_LEGAL.RECHAZAR,
+    ]);
+    expect(ddUtils.decisionesLegalDisponibles(DD_ESTADOS.EN_LEGAL, DD_ACCIONES_LEGAL.OBSERVAR)).toEqual([
+      DD_ACCIONES_LEGAL.CONFORME,
+      DD_ACCIONES_LEGAL.OBSERVAR,
+      DD_ACCIONES_LEGAL.RECHAZAR,
+    ]);
+    expect(ddUtils.decisionesLegalDisponibles(DD_ESTADOS.EN_LEGAL, DD_ACCIONES_LEGAL.RECHAZAR)).toEqual([
+      DD_ACCIONES_LEGAL.CONFORME,
+      DD_ACCIONES_LEGAL.RECHAZAR,
+    ]);
+    expect(ddUtils.decisionesLegalDisponibles(DD_ESTADOS.OBSERVADA, DD_ACCIONES_LEGAL.OBSERVAR)).toEqual([]);
+  });
+
+  it("etiquetaDecisionLegal: Observado cerrado por Gerencia se titula NO APTO", () => {
+    expect(ddUtils.etiquetaDecisionLegal(DD_ACCIONES_LEGAL.RECHAZAR, DD_ESTADOS.EN_LEGAL)).toBe("Observado");
+    expect(ddUtils.etiquetaDecisionLegal(DD_ACCIONES_LEGAL.RECHAZAR, DD_ESTADOS.RECHAZADA)).toBe(DD_LEGAL_NO_APTO_LABEL);
+    expect(ddUtils.etiquetaDecisionLegal(DD_ACCIONES_LEGAL.CONFORME, DD_ESTADOS.EN_REVISION)).toBe("Conforme");
+    expect(ddUtils.etiquetaDecisionLegal(null, DD_ESTADOS.EN_LEGAL)).toBeNull();
+  });
+
+  it("etiquetasComplianceMatriz: ACEPTADO se titula CONFORME solo con Conforme", () => {
+    const conforme = ddUtils.etiquetasComplianceMatriz(DD_ACCIONES_LEGAL.CONFORME);
+    expect(conforme[DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO]).toBe(DD_MATRIZ_COMPLIANCE_CONFORME_LABEL);
+    expect(conforme[DD_MATRIZ_CONCLUSIONES_COMPLIANCE.RECHAZADO]).toBe(
+      DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS[DD_MATRIZ_CONCLUSIONES_COMPLIANCE.RECHAZADO],
+    );
+    expect(ddUtils.etiquetasComplianceMatriz(DD_ACCIONES_LEGAL.APROBAR)).toBe(DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS);
+    expect(ddUtils.etiquetasComplianceMatriz(null)).toBe(DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS);
+  });
+
+  it("veComentarioInternoLegal: Legal, Logistica y admin; el cliente no", () => {
+    expect(ddUtils.veComentarioInternoLegal([], [PERMISSIONS.DD_LEGAL])).toBe(true);
+    expect(ddUtils.veComentarioInternoLegal([], [PERMISSIONS.DD_REVISION])).toBe(true);
+    expect(ddUtils.veComentarioInternoLegal([ROLES.ADMIN], [])).toBe(true);
+    expect(ddUtils.veComentarioInternoLegal([], [PERMISSIONS.DD_FORMULARIO])).toBe(false);
+    expect(ddUtils.veComentarioInternoLegal([], [PERMISSIONS.DD_VER])).toBe(false);
   });
 });

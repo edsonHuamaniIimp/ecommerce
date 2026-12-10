@@ -107,10 +107,12 @@ function EstadoAreaExtendido({
   resultado,
   conclusion,
   compliance = false,
+  decisionLegal = null,
 }: {
   resultado: string | null;
   conclusion: string | null;
   compliance?: boolean;
+  decisionLegal?: string | null;
 }) {
   if (!resultado && !conclusion) {
     return <span className="text-[11px] text-muted-foreground">Pendiente</span>;
@@ -121,7 +123,7 @@ function EstadoAreaExtendido({
       {resultado ? <DdMatrizResultadoBadge valor={resultado} /> : <span className="text-[11px] text-muted-foreground">Pendiente</span>}
       {conclusion
         ? compliance
-          ? <DdMatrizConclusionComplianceBadge valor={conclusion} />
+          ? <DdMatrizConclusionComplianceBadge valor={conclusion} decisionLegal={decisionLegal} />
           : <DdMatrizConclusionBadge valor={conclusion} />
         : <span className="text-[11px] text-muted-foreground">Pendiente</span>}
     </div>
@@ -458,7 +460,7 @@ export function DdMatrizEvaluacionLista({ variante }: { variante?: "extendida" }
                           )}
                         </TableCell>
                         <TableCell>
-                          <EstadoAreaExtendido resultado={fila.cmpResultado} conclusion={fila.cmpConclusion} compliance />
+                          <EstadoAreaExtendido resultado={fila.cmpResultado} conclusion={fila.cmpConclusion} compliance decisionLegal={fila.expedienteDecisionLegal} />
                         </TableCell>
                         <TableCell className="text-center"><DdMatrizResultadoFinalBadge valor={fila.resultadoFinal} estadoExpediente={fila.expedienteEstado} /></TableCell>
                         <TableCell className="text-center">

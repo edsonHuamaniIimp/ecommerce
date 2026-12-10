@@ -13,6 +13,8 @@ export interface DdNotificacionRecibida extends DdNotificacionBase {
 
 export interface DdNotificacionObservada extends DdNotificacionBase {
   observaciones: string[];
+  /** Legal indico "Requiere DD reforzada": el cliente responde (sin plazo). */
+  legal?: boolean;
 }
 
 export interface DdNotificacionAprobada extends DdNotificacionBase {
@@ -30,7 +32,7 @@ export interface IDebidaDiligenciaNotificacionPort {
   expedienteAprobado(datos: DdNotificacionAprobada): Promise<void>;
   expedienteRechazado(datos: DdNotificacionRechazada): Promise<void>;
   notificarLogistica(email: string, mensaje: string, url: string): Promise<void>;
-  /** Alerta + correo a quienes tienen permiso de Legal; `reenvio` = el cliente subsano una observacion legal. */
+  /** Alerta + correo a quienes tienen permiso de Legal; `reenvio` = el cliente respondio a "Requiere DD reforzada" (`motivo` = su respuesta). */
   notificarLegal(datos: {
     codigo: string;
     razonSocial: string;

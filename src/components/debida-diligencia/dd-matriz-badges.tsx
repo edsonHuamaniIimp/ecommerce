@@ -24,6 +24,7 @@ import {
   type DdMatrizSiNoNa,
 } from "@/lib/shared/constants";
 import { resultadoFinalEfectivo } from "@/lib/shared/utils/dd-matriz-evaluacion";
+import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 
 const SIN_DATO = <span className="text-[11px] text-muted-foreground">Pendiente</span>;
 
@@ -118,8 +119,14 @@ export function DdMatrizConclusionBadge({ valor }: { valor: string | null }) {
   return <Etiqueta texto={DD_MATRIZ_CONCLUSION_LABELS[codigo] ?? valor} estilo={estilo} />;
 }
 
-/** Conclusion de Compliance (Legal). */
-export function DdMatrizConclusionComplianceBadge({ valor }: { valor: string | null }) {
+/** Conclusion de Compliance (Legal); con decision "conforme", ACEPTADO se titula CONFORME. */
+export function DdMatrizConclusionComplianceBadge({
+  valor,
+  decisionLegal,
+}: {
+  valor: string | null;
+  decisionLegal?: string | null;
+}) {
   if (!valor) return SIN_DATO;
   const codigo = valor as DdMatrizConclusionCompliance;
   const estilo =
@@ -128,7 +135,7 @@ export function DdMatrizConclusionComplianceBadge({ valor }: { valor: string | n
       : codigo === DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO_CON_OBSERVACIONES
         ? BADGE_STYLES.WARNING
         : BADGE_STYLES.SUCCESS;
-  return <Etiqueta texto={DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS[codigo] ?? valor} estilo={estilo} />;
+  return <Etiqueta texto={ddUtils.etiquetasComplianceMatriz(decisionLegal)[codigo] ?? valor} estilo={estilo} />;
 }
 
 export function DdMatrizAmbitoBadge({ valor }: { valor: string }) {

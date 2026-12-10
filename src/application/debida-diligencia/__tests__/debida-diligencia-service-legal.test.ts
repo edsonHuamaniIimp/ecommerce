@@ -11,6 +11,7 @@ import {
   DD_ESTADOS,
   DD_DOCUMENTOS,
   DD_HISTORIAL_TIPOS,
+  DD_MENSAJES,
   DD_REPUTACION_ESTADOS,
   DD_REPUTACION_RESULTADOS,
   DD_MATRIZ_CONCLUSIONES_COMPLIANCE,
@@ -186,45 +187,232 @@ describe("aprobarDesdeMatriz", () => {
 });
 
 describe("resolverLegal", () => {
-  it("rechaza y notifica recién con la decisión de Legal", async () => {
+  it("Observado deja la DD en Legal pendiente de Gerencia, sin cerrarla ni notificar al cliente", async () => {
     const { servicio, repo, notificaciones } = crearServicio();
     (repo.actualizarEstado as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...EXPEDIENTE,
-      estado: DD_ESTADOS.RECHAZADA,
+      estado: DD_ESTADOS.EN_LEGAL,
+      decisionLegal: DD_ACCIONES_LEGAL.RECHAZAR,
       motivoLegal: "Informe legal",
-      motivoRechazo: "Documentación inconsistente",
     });
 
     await servicio.resolverLegal(
-      { ...resolucionBase, decision: DD_ACCIONES_LEGAL.RECHAZAR },
+      { ...resolucionBase, decision: DD_ACCIONES_LEGAL.RECHAZAR, comentarioInterno: "Escalar a Gerencia" },
       session,
     );
 
     expect(repo.actualizarEstado).toHaveBeenCalledWith(
       "exp-1",
       expect.objectContaining({
-        estado: DD_ESTADOS.RECHAZADA,
+        estado: DD_ESTADOS.EN_LEGAL,
         decisionLegal: DD_ACCIONES_LEGAL.RECHAZAR,
         informeLegalUrl: "/uploads/informe.pdf",
+        comentarioInternoLegal: "Escalar a Gerencia",
+        fechaRechazo: null,
       }),
     );
-    expect(notificaciones.expedienteRechazado).toHaveBeenCalledWith(
-      expect.objectContaining({ motivo: "Informe legal" }),
-    );
+    expect(notificaciones.expedienteRechazado).not.toHaveBeenCalled();
+    expect(notificaciones.expedienteObservado).not.toHaveBeenCalled();
     expect(repo.actualizarLegalMatriz).toHaveBeenCalledWith(
       "exp-1",
       expect.objectContaining({
         resultado: DD_MATRIZ_CONCLUSIONES_COMPLIANCE.RECHAZADO,
         conclusion: DD_MATRIZ_CONCLUSIONES_COMPLIANCE.RECHAZADO,
-        cierreFinal: expect.objectContaining({
-          resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.NO_APTO,
-        }),
       }),
+    );
+    expect(repo.actualizarLegalMatriz).not.toHaveBeenCalledWith(
+      "exp-1",
+      expect.objectContaining({ cierreFinal: expect.anything() }),
     );
     expect(repo.registrarHistorial).toHaveBeenCalledWith(
       "exp-1",
-      expect.objectContaining({ tipo: DD_HISTORIAL_TIPOS.LEGAL_RECHAZO }),
+      expect.objectContaining({
+        tipo: DD_HISTORIAL_TIPOS.LEGAL_OBSERVADO,
+        metadata: expect.objectContaining({ comentarioInterno: "Escalar a Gerencia", gerencia: false }),
+      }),
     );
+  });
+
+  describe("decisión de Gerencia sobre el Observado de Legal", () => {
+    const OBSERVADO_POR_LEGAL = {
+      ...EXPEDIENTE,
+      decisionLegal: DD_ACCIONES_LEGAL.RECHAZAR,
+      motivoLegal: "Vínculo con PEP sin sustento",
+      informeLegalNombre: "informe-legal.pdf",
+      informeLegalUrl: "/uploads/informe-legal.pdf",
+      comentarioInternoLegal: "Escalar a Gerencia",
+    } as unknown as DdExpedienteEntity;
+
+    it("NO APTO cierra la DD igual que el antiguo rechazo y conserva el informe de Legal", async () => {
+      const { servicio, repo, notificaciones } = crearServicio();
+      (repo.findExpedientePorId as ReturnType<typeof vi.fn>).mockResolvedValue(OBSERVADO_POR_LEGAL);
+      (repo.actualizarEstado as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ...OBSERVADO_POR_LEGAL,
+        estado: DD_ESTADOS.RECHAZADA,
+        motivoLegal: "Informe legal",
+      });
+
+      await servicio.resolverLegal(
+        {
+          ...resolucionBase,
+          decision: DD_ACCIONES_LEGAL.RECHAZAR,
+          gerencia: true,
+          informeLegalNombre: null,
+          informeLegalUrl: null,
+        },
+        session,
+      );
+
+      expect(repo.actualizarEstado).toHaveBeenCalledWith(
+        "exp-1",
+        expect.objectContaining({
+          estado: DD_ESTADOS.RECHAZADA,
+          decisionLegal: DD_ACCIONES_LEGAL.RECHAZAR,
+          informeLegalUrl: "/uploads/informe-legal.pdf",
+          comentarioInternoLegal: "Escalar a Gerencia",
+          fechaRechazo: expect.anything(),
+        }),
+      );
+      expect(notificaciones.expedienteRechazado).toHaveBeenCalledWith(
+        expect.objectContaining({ motivo: "Informe legal" }),
+      );
+      expect(repo.actualizarLegalMatriz).toHaveBeenCalledWith(
+        "exp-1",
+        expect.objectContaining({
+          resultado: DD_MATRIZ_CONCLUSIONES_COMPLIANCE.RECHAZADO,
+          cierreFinal: expect.objectContaining({
+            resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.NO_APTO,
+          }),
+        }),
+      );
+      expect(repo.registrarHistorial).toHaveBeenCalledWith(
+        "exp-1",
+        expect.objectContaining({ tipo: DD_HISTORIAL_TIPOS.LEGAL_RECHAZO }),
+      );
+    });
+
+    it("Conforme devuelve el expediente a Logística con Compliance ACEPTADO", async () => {
+      const { servicio, repo, notificaciones } = crearServicio();
+      (repo.findExpedientePorId as ReturnType<typeof vi.fn>).mockResolvedValue(OBSERVADO_POR_LEGAL);
+      (repo.actualizarEstado as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ...OBSERVADO_POR_LEGAL,
+        estado: DD_ESTADOS.EN_REVISION,
+        decisionLegal: DD_ACCIONES_LEGAL.CONFORME,
+      });
+
+      await servicio.resolverLegal(
+        { ...resolucionBase, decision: DD_ACCIONES_LEGAL.CONFORME, gerencia: true },
+        session,
+      );
+
+      expect(repo.actualizarEstado).toHaveBeenCalledWith(
+        "exp-1",
+        expect.objectContaining({
+          estado: DD_ESTADOS.EN_REVISION,
+          decisionLegal: DD_ACCIONES_LEGAL.CONFORME,
+          fechaRechazo: null,
+        }),
+      );
+      expect(repo.actualizarLegalMatriz).toHaveBeenCalledWith(
+        "exp-1",
+        expect.objectContaining({
+          resultado: DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO,
+          conclusion: DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO,
+        }),
+      );
+      expect(repo.actualizarLegalMatriz).not.toHaveBeenCalledWith(
+        "exp-1",
+        expect.objectContaining({ cierreFinal: expect.anything() }),
+      );
+      expect(repo.registrarHistorial).toHaveBeenCalledWith(
+        "exp-1",
+        expect.objectContaining({ tipo: DD_HISTORIAL_TIPOS.LEGAL_CONFORME }),
+      );
+      expect(notificaciones.expedienteRechazado).not.toHaveBeenCalled();
+      expect(notificaciones.expedienteAprobado).not.toHaveBeenCalled();
+    });
+
+    it("con el Observado pendiente, Legal no puede decidir sin Gerencia", async () => {
+      const { servicio, repo } = crearServicio();
+      (repo.findExpedientePorId as ReturnType<typeof vi.fn>).mockResolvedValue(OBSERVADO_POR_LEGAL);
+
+      await expect(
+        servicio.resolverLegal({ ...resolucionBase, decision: DD_ACCIONES_LEGAL.APROBAR }, session),
+      ).rejects.toMatchObject({ status: 409, message: DD_MENSAJES.LEGAL_PENDIENTE_GERENCIA });
+      expect(repo.actualizarEstado).not.toHaveBeenCalled();
+    });
+
+    it("Gerencia solo decide entre Conforme y NO APTO", async () => {
+      const { servicio, repo } = crearServicio();
+      (repo.findExpedientePorId as ReturnType<typeof vi.fn>).mockResolvedValue(OBSERVADO_POR_LEGAL);
+
+      await expect(
+        servicio.resolverLegal(
+          { ...resolucionBase, decision: DD_ACCIONES_LEGAL.OBSERVAR, gerencia: true },
+          session,
+        ),
+      ).rejects.toMatchObject({ status: 400, message: DD_MENSAJES.LEGAL_DECISION_NO_DISPONIBLE });
+      expect(repo.actualizarEstado).not.toHaveBeenCalled();
+    });
+
+    it("no corresponde a un expediente sin Observado de Legal", async () => {
+      const { servicio, repo } = crearServicio();
+
+      await expect(
+        servicio.resolverLegal(
+          { ...resolucionBase, decision: DD_ACCIONES_LEGAL.CONFORME, gerencia: true },
+          session,
+        ),
+      ).rejects.toMatchObject({ status: 409, message: DD_MENSAJES.LEGAL_GERENCIA_NO_CORRESPONDE });
+      expect(repo.actualizarEstado).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Conforme a la respuesta del cliente", () => {
+    it("solo está disponible después de Requiere DD reforzada", async () => {
+      const { servicio, repo } = crearServicio();
+
+      await expect(
+        servicio.resolverLegal({ ...resolucionBase, decision: DD_ACCIONES_LEGAL.CONFORME }, session),
+      ).rejects.toMatchObject({ status: 400, message: DD_MENSAJES.LEGAL_DECISION_NO_DISPONIBLE });
+      expect(repo.actualizarEstado).not.toHaveBeenCalled();
+    });
+
+    it("devuelve el expediente a Logística con Compliance ACEPTADO", async () => {
+      const { servicio, repo, notificaciones } = crearServicio();
+      (repo.findExpedientePorId as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ...EXPEDIENTE,
+        decisionLegal: DD_ACCIONES_LEGAL.OBSERVAR,
+        respuestaLegalCliente: "Adjunto la vigencia de poderes actualizada.",
+      });
+      (repo.actualizarEstado as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ...EXPEDIENTE,
+        estado: DD_ESTADOS.EN_REVISION,
+        decisionLegal: DD_ACCIONES_LEGAL.CONFORME,
+      });
+
+      await servicio.resolverLegal(
+        { ...resolucionBase, decision: DD_ACCIONES_LEGAL.CONFORME, informeLegalNombre: null, informeLegalUrl: null },
+        session,
+      );
+
+      expect(repo.actualizarEstado).toHaveBeenCalledWith(
+        "exp-1",
+        expect.objectContaining({
+          estado: DD_ESTADOS.EN_REVISION,
+          decisionLegal: DD_ACCIONES_LEGAL.CONFORME,
+        }),
+      );
+      expect(repo.actualizarLegalMatriz).toHaveBeenCalledWith(
+        "exp-1",
+        expect.objectContaining({ resultado: DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO }),
+      );
+      expect(repo.registrarHistorial).toHaveBeenCalledWith(
+        "exp-1",
+        expect.objectContaining({ tipo: DD_HISTORIAL_TIPOS.LEGAL_CONFORME }),
+      );
+      expect(notificaciones.expedienteObservado).not.toHaveBeenCalled();
+    });
   });
 
   it("aprueba la revisión y devuelve el expediente a Logística", async () => {
@@ -280,19 +468,37 @@ describe("resolverLegal", () => {
     ).rejects.toThrow("no está pendiente de revisión legal");
   });
 
-  it("exige informe legal al rechazar", async () => {
-    const { servicio } = crearServicio();
+  it("permite Observado sin informe legal", async () => {
+    const { servicio, repo, documentoValidator } = crearServicio();
+    (repo.actualizarEstado as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...EXPEDIENTE,
+      estado: DD_ESTADOS.EN_LEGAL,
+      decisionLegal: DD_ACCIONES_LEGAL.RECHAZAR,
+    });
+
+    await servicio.resolverLegal(
+      {
+        ...resolucionBase,
+        decision: DD_ACCIONES_LEGAL.RECHAZAR,
+        informeLegalUrl: null,
+        informeLegalNombre: null,
+      },
+      session,
+    );
+
+    expect(documentoValidator.validarInformeLegal).not.toHaveBeenCalled();
+    expect(repo.actualizarEstado).toHaveBeenCalledWith(
+      "exp-1",
+      expect.objectContaining({ estado: DD_ESTADOS.EN_LEGAL, informeLegalUrl: null }),
+    );
+  });
+
+  it("exige el motivo de Observado", async () => {
+    const { servicio, repo } = crearServicio();
     await expect(
-      servicio.resolverLegal(
-        {
-          ...resolucionBase,
-          decision: DD_ACCIONES_LEGAL.RECHAZAR,
-          informeLegalUrl: null,
-          informeLegalNombre: null,
-        },
-        session,
-      ),
-    ).rejects.toThrow("informe legal es obligatorio");
+      servicio.resolverLegal({ ...resolucionBase, decision: DD_ACCIONES_LEGAL.RECHAZAR, motivo: null }, session),
+    ).rejects.toThrow("El motivo de Observado es obligatorio");
+    expect(repo.actualizarEstado).not.toHaveBeenCalled();
   });
 
   it("permite aprobar sin informe legal", async () => {

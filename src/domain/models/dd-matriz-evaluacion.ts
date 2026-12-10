@@ -65,7 +65,7 @@ export interface DdMatrizExpedienteContexto {
   fechaIngreso: Date;
   revisadoPor: string | null;
   fechaRevision: Date | null;
-  /** Decision de Legal sobre el expediente (aprobar / observar / rechazar), si ya dictamino. */
+  /** Decision de Legal (aprobar / observar / rechazar / conforme), si ya dictamino. */
   decisionLegal?: string | null;
 }
 
@@ -142,6 +142,7 @@ export interface DdMatrizFilaEntity {
     | "motivo"
     | "eventoProyecto"
     | "fechaIngreso"
+    | "decisionLegal"
   >;
 }
 

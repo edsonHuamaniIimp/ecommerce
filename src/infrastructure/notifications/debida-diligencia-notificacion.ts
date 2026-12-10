@@ -32,6 +32,7 @@ export class DebidaDiligenciaNotificacion implements IDebidaDiligenciaNotificaci
         codigo: datos.codigo,
         razonSocial: datos.razonSocial,
         observaciones: datos.observaciones,
+        legal: datos.legal === true,
       },
     }).catch(() => undefined);
   }
@@ -91,10 +92,10 @@ export class DebidaDiligenciaNotificacion implements IDebidaDiligenciaNotificaci
           userId: usuario.userId,
           tipo: ALERTA_TIPOS.DD_LEGAL,
           titulo: datos.reenvio
-            ? "Debida diligencia subsanada: revisión legal pendiente"
+            ? "Respuesta del cliente: revisión legal pendiente"
             : "Debida diligencia derivada a Legal",
           mensaje: datos.reenvio
-            ? `${datos.razonSocial} (${datos.codigo}) subsanó la observación de Legal y requiere una nueva revisión.`
+            ? `${datos.razonSocial} (${datos.codigo}) respondió a «Requiere DD reforzada» y requiere una nueva revisión legal.`
             : `${datos.razonSocial} (${datos.codigo}) requiere revisión legal.${datos.motivo ? ` Motivo: ${datos.motivo}` : ""}`,
           url: DD_RUTAS.LEGAL,
         })),
@@ -109,6 +110,7 @@ export class DebidaDiligenciaNotificacion implements IDebidaDiligenciaNotificaci
               codigo: datos.codigo,
               razonSocial: datos.razonSocial,
               motivo: datos.motivo ?? "",
+              respuestaCliente: datos.reenvio === true,
             },
           }).catch(() => undefined),
         ),

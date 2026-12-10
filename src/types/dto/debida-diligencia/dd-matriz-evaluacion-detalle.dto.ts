@@ -80,6 +80,8 @@ export interface DdMatrizExpedienteDTO {
   fechaIngreso: string;
   revisadoPor: string | null;
   fechaRevision: string | null;
+  /** Decision de Legal: con "conforme" la Compliance ACEPTADO se titula CONFORME. */
+  decisionLegal: string | null;
 }
 
 /** Detalle completo de un vinculo de la Matriz de evaluacion DD. */

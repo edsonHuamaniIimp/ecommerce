@@ -49,7 +49,6 @@ import {
   DD_MATRIZ_AREAS,
   DD_MATRIZ_COLOR_LABELS,
   DD_MATRIZ_COLORES,
-  DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS,
   DD_MATRIZ_CONCLUSION_LABELS,
   DD_MATRIZ_CONCLUSIONES,
   DD_MATRIZ_FINAL_COMENTARIO_MAX,
@@ -70,6 +69,7 @@ import {
   type DdMatrizColor,
 } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
+import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { evaluarBloqueArea, urlFuenteLista } from "@/lib/shared/utils/dd-matriz-evaluacion";
 import { nombrePais } from "@/lib/shared/utils/pais";
 
@@ -804,7 +804,7 @@ export function DdMatrizEvaluacionDetalle({
         titulo="Conclusiones Compliance (Legal)"
         descripcion="Evaluación reforzada, solo para vínculos que SIG marcó como REQUIERE DEBIDA DILIGENCIA REFORZADA."
         bloque={detalle.compliance}
-        conclusionLabels={DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS}
+        conclusionLabels={ddUtils.etiquetasComplianceMatriz(detalle.expediente.decisionLegal)}
         puedeEditar={permisos.editarCompliance}
         bloqueado={permisos.complianceDesbloqueado ? null : { motivo: "Se habilita cuando SIG concluye REQUIERE DEBIDA DILIGENCIA REFORZADA y adjunta el informe y su sustento." }}
         guardando={guardando === "compliance"}

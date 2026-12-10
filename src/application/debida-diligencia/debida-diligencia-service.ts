@@ -45,6 +45,7 @@ import {
   API_ERROR_CODES,
   DD_CIERRE_AUTOMATICO,
   DD_ACCIONES_LEGAL,
+  DD_HISTORIAL_TIPOS_INTERNOS,
   DD_ACCIONES_REVISION,
   DD_ALCANCES_REVISION,
   DD_DECLARACION_VIGENCIA_ESTADOS,
@@ -217,8 +218,19 @@ export class DebidaDiligenciaApplicationService {
       this.repo.listarHistorial(expediente.id),
       this.repo.listarObservaciones(expediente.id),
     ]);
+    const todos = eventos.length > 0 ? eventos : this.eventosHistoricos(expediente);
+    if (ddUtils.veComentarioInternoLegal(session.roles, session.permissions)) {
+      return { eventos: todos, observaciones };
+    }
     return {
-      eventos: eventos.length > 0 ? eventos : this.eventosHistoricos(expediente),
+      eventos: todos
+        .filter((evento) => !DD_HISTORIAL_TIPOS_INTERNOS.includes(evento.tipo))
+        .map((evento) => {
+          if (!evento.metadata || !("comentarioInterno" in evento.metadata)) return evento;
+          const metadata = { ...evento.metadata };
+          delete metadata.comentarioInterno;
+          return { ...evento, metadata };
+        }),
       observaciones,
     };
   }
@@ -285,7 +297,7 @@ export class DebidaDiligenciaApplicationService {
             : DD_HISTORIAL_TIPOS.LEGAL_APROBACION,
           area: DD_OBSERVACION_AREAS.LEGAL,
           estado: expediente.estado,
-          titulo: rechazada ? "Debida diligencia rechazada por Legal" : "Revisión legal aprobada",
+          titulo: ddUtils.etiquetaDecisionLegal(expediente.decisionLegal, expediente.estado) ?? "Decisión de Legal",
           detalle: expediente.motivoLegal ?? "Registro reconstruido desde las fechas del expediente.",
           actor: expediente.legalRevisor ?? expediente.creadoPor,
           createdAt: expediente.fechaLegal,
@@ -613,8 +625,14 @@ export class DebidaDiligenciaApplicationService {
     return actualizado;
   }
 
-  /** Envia el expediente a revision (o lo reenvia tras subsanar observaciones). */
-  async enviar(session: DdSession): Promise<DdExpedienteEntity> {
+  /**
+   * Envia el expediente a revision (o lo reenvia tras subsanar observaciones). Si Legal indico
+   * "Requiere DD reforzada", el cliente responde con un comentario obligatorio y vuelve a Legal.
+   */
+  async enviar(
+    session: DdSession,
+    datos: { respuestaLegal?: string | null } = {},
+  ): Promise<DdExpedienteEntity> {
     this.exigirPermiso(session, PERMISSIONS.DD_FORMULARIO);
     const empresaId = await this.empresaDelUsuario(session);
     const eventoId = this.eventoRequerido(session);
@@ -655,6 +673,10 @@ export class DebidaDiligenciaApplicationService {
      * observaciones de area legal y no deben cambiar el retorno a Logistica.
      */
     const volveraLegal = expediente.decisionLegal === DD_ACCIONES_LEGAL.OBSERVAR;
+    const respuestaLegal = volveraLegal ? datos.respuestaLegal?.trim() || null : null;
+    if (volveraLegal && !respuestaLegal) {
+      throw new DomainError(DD_MENSAJES.LEGAL_RESPUESTA_OBLIGATORIA, API_ERROR_CODES.VALIDATION, 400);
+    }
     const requiereDocumentoAdicional = observaciones.some(
       (observacion) =>
         observacion.estado === DD_OBSERVACION_ESTADOS.ABIERTA &&
@@ -693,6 +715,7 @@ export class DebidaDiligenciaApplicationService {
           ? DD_ESTADOS.DOCUMENTACION_RECIBIDA
           : DD_ESTADOS.EN_REVISION,
       fechaEnvio: dateUtils.now(),
+      ...(respuestaLegal ? { respuestaLegalCliente: respuestaLegal, fechaRespuestaLegal: dateUtils.now() } : {}),
       actualizadoPor: session.email,
     });
     await this.repo.registrarAuditoria(
@@ -700,7 +723,7 @@ export class DebidaDiligenciaApplicationService {
       `debida_diligencia:${actualizado.codigo}`,
       session.email,
       volveraLegal
-        ? "El cliente subsanó la observación y reenvió el expediente a revisión legal"
+        ? "El cliente respondió a Requiere DD reforzada y el expediente volvió a revisión legal"
         : esPrimerEnvio
           ? "El cliente envió la debida diligencia (documentación recibida)"
           : "El cliente reenvió la debida diligencia a revisión",
@@ -711,17 +734,21 @@ export class DebidaDiligenciaApplicationService {
     ).length;
     const esReenvio = volveraLegal || observacionesAbiertas > 0;
     await this.registrarHistorial(actualizado.id, {
-      tipo: esReenvio ? DD_HISTORIAL_TIPOS.REENVIO : DD_HISTORIAL_TIPOS.ENVIO,
+      tipo: volveraLegal
+        ? DD_HISTORIAL_TIPOS.RESPUESTA_LEGAL
+        : esReenvio
+          ? DD_HISTORIAL_TIPOS.REENVIO
+          : DD_HISTORIAL_TIPOS.ENVIO,
       estado: actualizado.estado,
       titulo: volveraLegal
-        ? "Expediente reenviado a Legal"
+        ? "Respuesta enviada a Legal"
         : esReenvio
           ? "Expediente reenviado a Logística"
           : esPrimerEnvio
             ? "Documentación recibida"
             : "Expediente enviado a revisión",
       detalle: volveraLegal
-        ? "El cliente corrigió las observaciones y solicitó una nueva revisión legal."
+        ? (respuestaLegal ?? "El cliente respondió a Legal.")
         : esReenvio
           ? `El cliente respondió ${observacionesAbiertas} observación(es) y solicitó una nueva revisión.`
           : esPrimerEnvio
@@ -731,6 +758,7 @@ export class DebidaDiligenciaApplicationService {
       metadata: {
         observacionesRespondidas: observacionesAbiertas,
         reenvioLegal: volveraLegal,
+        ...(respuestaLegal ? { respuestaLegal } : {}),
       },
     });
 
@@ -738,7 +766,7 @@ export class DebidaDiligenciaApplicationService {
       await this.notificaciones.notificarLegal({
         codigo: actualizado.codigo,
         razonSocial: actualizado.empresa.razonSocial,
-        motivo: "El cliente subsanó la observación de Legal.",
+        motivo: respuestaLegal,
         reenvio: true,
       });
     } else if (esReenvio) {
@@ -1782,7 +1810,7 @@ export class DebidaDiligenciaApplicationService {
     }
 
     const ahora = dateUtils.now();
-    const retornoLegal = expediente.decisionLegal === DD_ACCIONES_LEGAL.APROBAR;
+    const retornoLegal = ddUtils.legalSinObjecion(expediente.decisionLegal);
     let actualizado: DdExpedienteEntity;
 
     if (dto.accion === DD_ACCIONES_REVISION.APROBAR) {
@@ -2285,7 +2313,15 @@ export class DebidaDiligenciaApplicationService {
   }
 
   /** Panel del modulo: KPIs y agregados de vigencia/vinculo. */
-  /** Decision final de Legal sobre un expediente derivado por Logistica. */
+  /**
+   * Decision de Legal sobre un expediente derivado por Logistica. Los valores no cambian; el
+   * titulo si (DD_ACCION_LEGAL_LABELS):
+   * - aprobar "No requiere DD reforzada" y conforme "Conforme": vuelve a Logistica (Compliance ACEPTADO).
+   * - observar "Requiere DD reforzada": el cliente responde con un comentario y documentos, sin plazo.
+   * - rechazar "Observado": queda en Legal hasta la decision de Gerencia, que Legal registra con
+   *   `gerencia`: conforme (vuelve a Logistica) o rechazar (NO APTO: cierra la DD como antes).
+   * El informe legal es opcional; el comentario interno solo lo leen Legal y Logistica.
+   */
   async resolverLegal(
     dto: DdLegalResolucionData,
     session: DdSession,
@@ -2302,51 +2338,58 @@ export class DebidaDiligenciaApplicationService {
         409,
       );
     }
-    const informeLegalNombre = dto.informeLegalNombre?.trim() || null;
-    const informeLegalUrl = dto.informeLegalUrl?.trim() || null;
-    if (
-      dto.decision === DD_ACCIONES_LEGAL.RECHAZAR &&
-      (!informeLegalNombre || !informeLegalUrl)
-    ) {
+    const gerencia = dto.gerencia === true;
+    const pendienteGerencia = ddUtils.pendienteGerencia(expediente.estado, expediente.decisionLegal);
+    if (pendienteGerencia && !gerencia) {
+      throw new DomainError(DD_MENSAJES.LEGAL_PENDIENTE_GERENCIA, API_ERROR_CODES.CONFLICT, 409);
+    }
+    if (!pendienteGerencia && gerencia) {
+      throw new DomainError(DD_MENSAJES.LEGAL_GERENCIA_NO_CORRESPONDE, API_ERROR_CODES.CONFLICT, 409);
+    }
+    if (!ddUtils.decisionesLegalDisponibles(expediente.estado, expediente.decisionLegal).includes(dto.decision)) {
+      throw new DomainError(DD_MENSAJES.LEGAL_DECISION_NO_DISPONIBLE, API_ERROR_CODES.VALIDATION, 400);
+    }
+    const motivo = dto.motivo?.trim() || null;
+    const comentarioInterno = dto.comentarioInterno?.trim() || null;
+    if (dto.decision === DD_ACCIONES_LEGAL.RECHAZAR && !motivo) {
       throw new DomainError(
-        "El informe legal es obligatorio para rechazar",
+        gerencia ? "El motivo de NO APTO es obligatorio" : "El motivo de Observado es obligatorio",
         API_ERROR_CODES.VALIDATION,
         400,
       );
     }
-    if (dto.decision === DD_ACCIONES_LEGAL.RECHAZAR && !dto.motivo?.trim()) {
+    if (dto.decision === DD_ACCIONES_LEGAL.OBSERVAR && !motivo) {
       throw new DomainError(
-        "El motivo del rechazo legal es obligatorio",
+        "El mensaje al cliente es obligatorio para Requiere DD reforzada",
         API_ERROR_CODES.VALIDATION,
         400,
       );
     }
-    if (dto.decision === DD_ACCIONES_LEGAL.OBSERVAR && !dto.motivo?.trim()) {
-      throw new DomainError(
-        "El motivo de la observación legal es obligatorio",
-        API_ERROR_CODES.VALIDATION,
-        400,
-      );
-    }
-    if (informeLegalNombre && informeLegalUrl) {
+    const informeNombreNuevo = dto.informeLegalNombre?.trim() || null;
+    const informeUrlNuevo = dto.informeLegalUrl?.trim() || null;
+    if (informeNombreNuevo && informeUrlNuevo) {
       await this.documentoValidator.validarInformeLegal({
-        url: informeLegalUrl,
-        nombre: informeLegalNombre,
+        url: informeUrlNuevo,
+        nombre: informeNombreNuevo,
       });
     }
+    /* Gerencia decide sobre el Observado de Legal: sin informe o comentario nuevos se conservan los de Legal. */
+    const informeNuevo = Boolean(informeNombreNuevo && informeUrlNuevo);
+    const informeLegalNombre = informeNuevo ? informeNombreNuevo : gerencia ? expediente.informeLegalNombre : null;
+    const informeLegalUrl = informeNuevo ? informeUrlNuevo : gerencia ? expediente.informeLegalUrl : null;
+    const comentarioInternoLegal = comentarioInterno ?? (gerencia ? expediente.comentarioInternoLegal : null);
 
     const ahora = dateUtils.now();
-    const aprobar = dto.decision === DD_ACCIONES_LEGAL.APROBAR;
+    const sinObjecion = ddUtils.legalSinObjecion(dto.decision);
     const observar = dto.decision === DD_ACCIONES_LEGAL.OBSERVAR;
+    /* "Observado": queda en Legal hasta Gerencia. NO APTO: decision de Gerencia, cierra la DD. */
+    const observado = dto.decision === DD_ACCIONES_LEGAL.RECHAZAR && !gerencia;
+    const noApto = dto.decision === DD_ACCIONES_LEGAL.RECHAZAR && gerencia;
     await this.repo.resolverObservaciones(expediente.id);
     if (observar) {
       const documentosObservados = dto.documentosObservados ?? [];
       if (documentosObservados.length > 0) {
-        await this.repo.resolverDocumentos(
-          expediente.id,
-          documentosObservados,
-          dto.motivo?.trim() || null,
-        );
+        await this.repo.resolverDocumentos(expediente.id, documentosObservados, motivo);
       }
       await this.repo.crearObservaciones(
         expediente.id,
@@ -2354,12 +2397,12 @@ export class DebidaDiligenciaApplicationService {
           ? documentosObservados.map((documentoTipo) => ({
               area: DD_OBSERVACION_AREAS.LEGAL,
               documentoTipo,
-              texto: dto.motivo?.trim() || "Documento observado por Legal.",
+              texto: motivo ?? "Documento solicitado por Legal.",
             }))
           : [{
               area: DD_OBSERVACION_AREAS.LEGAL,
               documentoTipo: null,
-              texto: dto.motivo?.trim() || "Observación de Legal.",
+              texto: motivo ?? "Legal requiere información adicional.",
             }],
         session.email,
       );
@@ -2368,27 +2411,27 @@ export class DebidaDiligenciaApplicationService {
     const actualizado = await this.repo.actualizarEstado(expediente.id, {
       estado: observar
         ? DD_ESTADOS.OBSERVADA
-        : aprobar
+        : sinObjecion
           ? DD_ESTADOS.EN_REVISION
-          : DD_ESTADOS.RECHAZADA,
+          : noApto
+            ? DD_ESTADOS.RECHAZADA
+            : DD_ESTADOS.EN_LEGAL,
       fechaRevision: ahora,
       fechaLegal: ahora,
       legalRevisor: session.email,
       decisionLegal: dto.decision,
-      motivoLegal: dto.motivo?.trim() || null,
+      motivoLegal: motivo,
       informeLegalNombre,
       informeLegalUrl,
-      ...(observar || aprobar
-        ? {
-            fechaAprobacion: null,
-            fechaVencimiento: null,
-            fechaRechazo: null,
-          }
-        : { fechaAprobacion: null, fechaVencimiento: null, fechaRechazo: ahora }),
+      comentarioInternoLegal,
+      fechaAprobacion: null,
+      fechaVencimiento: null,
+      fechaRechazo: noApto ? ahora : null,
       actualizadoPor: session.email,
     });
 
-    const resultadoLegal = aprobar
+    /* Compliance en la matriz: mismos valores de siempre (Conforme = ACEPTADO). */
+    const resultadoLegal = sinObjecion
       ? DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO
       : observar
         ? DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO_CON_OBSERVACIONES
@@ -2396,53 +2439,79 @@ export class DebidaDiligenciaApplicationService {
     await this.repo.actualizarLegalMatriz(expediente.id, {
       resultado: resultadoLegal,
       conclusion: resultadoLegal,
-      observaciones: dto.motivo?.trim() || null,
+      observaciones: motivo,
       responsable: session.email,
       fecha: ahora,
-      ...(aprobar || observar
-        ? {}
-        : {
+      ...(noApto
+        ? {
             cierreFinal: {
               resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.NO_APTO,
-              comentario: dto.motivo?.trim() || "Cierre por rechazo legal.",
+              comentario: motivo ?? "Cierre NO APTO por decisión de Gerencia.",
             },
-          }),
+          }
+        : {}),
     });
 
+    const titulo = ddUtils.etiquetaDecisionLegal(dto.decision, actualizado.estado) ?? dto.decision;
     await this.repo.registrarAuditoria(
-      `legal:${dto.decision}`,
+      `legal:${dto.decision}${gerencia ? ":gerencia" : ""}`,
       `debida_diligencia:${actualizado.codigo}`,
       session.email,
-      observar
-        ? "Legal observó la debida diligencia y devolvió el expediente al cliente"
-        : aprobar
-          ? "Legal aprobó la revisión y devolvió el expediente a Logística"
-          : "Legal rechazó la debida diligencia con informe legal",
+      gerencia
+        ? `Gerencia decidió ${titulo} sobre el expediente Observado por Legal`
+        : observado
+          ? "Legal registró Observado: el expediente queda pendiente de la decisión de Gerencia"
+          : observar
+            ? "Legal registró Requiere DD reforzada y solicitó la respuesta del cliente"
+            : `Legal registró ${titulo} y devolvió el expediente a Logística`,
     );
 
-    if (aprobar) {
-      await this.registrarHistorial(actualizado.id, {
-        tipo: DD_HISTORIAL_TIPOS.LEGAL_APROBACION,
-        area: DD_OBSERVACION_AREAS.LEGAL,
-        estado: actualizado.estado,
-        titulo: "Revisión legal aprobada",
-        detalle: "Legal aprobó la revisión y devolvió el expediente a Logística.",
-        actor: session.email,
-      });
-    } else if (!observar) {
-      await this.registrarHistorial(actualizado.id, {
-        tipo: DD_HISTORIAL_TIPOS.LEGAL_RECHAZO,
-        area: DD_OBSERVACION_AREAS.LEGAL,
-        estado: actualizado.estado,
-        titulo: "Debida diligencia rechazada por Legal",
-        detalle: actualizado.motivoLegal ?? "Legal rechazó la debida diligencia.",
-        actor: session.email,
-        metadata: {
-          informeLegalNombre: actualizado.informeLegalNombre,
-          informeLegalUrl: actualizado.informeLegalUrl,
-        },
-      });
-    }
+    const metadata = {
+      decisionLegal: dto.decision,
+      gerencia,
+      ...(comentarioInterno ? { comentarioInterno } : {}),
+      ...(informeNuevo ? { informeLegalNombre, informeLegalUrl } : {}),
+    };
+    const evento = noApto
+      ? {
+          tipo: DD_HISTORIAL_TIPOS.LEGAL_RECHAZO,
+          titulo: "Debida diligencia NO APTO por decisión de Gerencia",
+          detalle: motivo ?? "Gerencia declaró NO APTO la debida diligencia.",
+        }
+      : observado
+        ? {
+            tipo: DD_HISTORIAL_TIPOS.LEGAL_OBSERVADO,
+            titulo: "Observado por Legal",
+            detalle: `${motivo ?? ""} Pendiente de la decisión de Gerencia.`.trim(),
+          }
+        : observar
+          ? {
+              tipo: DD_HISTORIAL_TIPOS.LEGAL_REQUIERE_DD,
+              titulo: "Requiere DD reforzada",
+              detalle: "Legal requiere información adicional: responde a sus comentarios desde tu debida diligencia.",
+            }
+          : dto.decision === DD_ACCIONES_LEGAL.CONFORME
+            ? {
+                tipo: DD_HISTORIAL_TIPOS.LEGAL_CONFORME,
+                titulo: gerencia ? "Conforme por decisión de Gerencia" : "Conforme de Legal",
+                detalle:
+                  motivo ??
+                  (gerencia
+                    ? "Gerencia dio conformidad; el expediente vuelve a Logística."
+                    : "Legal dio conformidad a la respuesta del cliente; el expediente vuelve a Logística."),
+              }
+            : {
+                tipo: DD_HISTORIAL_TIPOS.LEGAL_APROBACION,
+                titulo: "No requiere DD reforzada",
+                detalle: motivo ?? "Legal indicó que no requiere DD reforzada; el expediente vuelve a Logística.",
+              };
+    await this.registrarHistorial(actualizado.id, {
+      ...evento,
+      area: DD_OBSERVACION_AREAS.LEGAL,
+      estado: actualizado.estado,
+      actor: session.email,
+      metadata,
+    });
 
     const destino =
       actualizado.emailRepresentante ??
@@ -2457,8 +2526,9 @@ export class DebidaDiligenciaApplicationService {
         observaciones: observaciones
           .filter((observacion) => observacion.estado === DD_OBSERVACION_ESTADOS.ABIERTA)
           .map((observacion) => observacion.texto),
+        legal: true,
       });
-    } else if (destino && !aprobar) {
+    } else if (destino && noApto) {
       await this.notificaciones.expedienteRechazado({
         to: destino,
         codigo: actualizado.codigo,

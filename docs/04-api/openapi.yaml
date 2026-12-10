@@ -2512,7 +2512,22 @@ paths:
   /debida-diligencia/enviar:
     post:
       tags: [DebidaDiligencia]
-      summary: Envia el expediente a revision de Logistica
+      summary: Envia el expediente a revision de Logistica (o la respuesta del cliente a Legal)
+      description: |
+        Si Legal registro "Requiere DD reforzada" (decisionLegal = observar), el envio vuelve
+        a Legal y `respuestaLegal` es obligatoria. En los demas casos el body es opcional.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                respuestaLegal:
+                  type: string
+                  nullable: true
+                  maxLength: 2000
+                  description: Respuesta del cliente a los comentarios de Legal.
       responses:
         "200":
           description: OK
@@ -2795,7 +2810,7 @@ paths:
   /debida-diligencia/legal/resolver:
     post:
       tags: [DebidaDiligencia]
-      summary: Decision de Legal (aprobar devuelve a Logistica; rechazar finaliza)
+      summary: Decision de Legal (No requiere DD reforzada, Requiere DD reforzada, Observado, Conforme) y de Gerencia
       requestBody:
         required: true
         content:
@@ -4227,6 +4242,18 @@ components:
         informeLegalUrl:
           type: string
           nullable: true
+        comentarioInternoLegal:
+          type: string
+          nullable: true
+          description: Solo se envia a Legal, Logistica y administradores; null para el cliente.
+        respuestaLegalCliente:
+          type: string
+          nullable: true
+          description: Ultima respuesta del cliente a "Requiere DD reforzada".
+        fechaRespuestaLegal:
+          type: string
+          format: date-time
+          nullable: true
         creadoPor:
           type: string
         actualizadoPor:
@@ -4475,18 +4502,35 @@ components:
       type: object
       required: [expedienteId, decision]
       description: |
-        El informe legal es obligatorio cuando la decision es rechazar y opcional
-        cuando es aprobar. Aprobar devuelve el expediente a Logistica en estado
-        en_revision para la decision final; rechazar finaliza el expediente.
+        Los valores no cambian; solo los titulos que ve el usuario:
+        - aprobar = "No requiere DD reforzada": vuelve a Logistica (en_revision), Compliance ACEPTADO.
+        - observar = "Requiere DD reforzada": el cliente responde (comentario y documentos), sin plazo.
+        - rechazar = "Observado": queda en Legal (en_legal) pendiente de la decision de Gerencia.
+        - conforme = "Conforme": equivale a aprobar (Compliance ACEPTADO, titulo CONFORME). Disponible
+          tras la respuesta del cliente o como decision de Gerencia.
+        Con `gerencia: true` Legal registra la decision de Gerencia sobre un expediente Observado:
+        conforme vuelve a Logistica; rechazar (NO APTO) cierra la DD (rechazada).
+        El informe legal es opcional en todas las decisiones. El motivo es obligatorio en
+        observar y rechazar.
       properties:
         expedienteId:
           type: string
         decision:
           type: string
-          enum: [aprobar, rechazar]
+          enum: [aprobar, observar, rechazar, conforme]
         motivo:
           type: string
           nullable: true
+          description: Comentario de Legal (visible para el cliente).
+        comentarioInterno:
+          type: string
+          nullable: true
+          maxLength: 2000
+          description: Comentario interno, solo visible para Legal y Logistica.
+        gerencia:
+          type: boolean
+          default: false
+          description: Registra la decision de Gerencia (solo conforme o rechazar) sobre un expediente Observado.
         informeLegalNombre:
           type: string
           nullable: true
@@ -4767,6 +4811,7 @@ components:
         cmpResultado: { type: string, nullable: true }
         cmpConclusion: { type: string, nullable: true, enum: [aceptado, aceptado_con_observaciones, rechazado] }
         cmpFecha: { type: string, format: date-time, nullable: true }
+        expedienteDecisionLegal: { type: string, nullable: true, enum: [aprobar, observar, rechazar, conforme, null], description: Con conforme el valor aceptado de Compliance se titula CONFORME }
         resultadoFinal: { type: string, nullable: true, enum: [apto, apto_con_observaciones, no_apto, documentacion_observada, en_revision, sin_respuesta, documentacion_recibida], description: documentacion_recibida solo se deriva del estado doc_recibida (no se registra a mano) }
         finalFecha: { type: string, format: date-time, nullable: true }
     DdMatrizEvaluacionResponse:
@@ -4829,6 +4874,12 @@ components:
         sig: { $ref: "#/components/schemas/DdMatrizBloque" }
         reputacional: { $ref: "#/components/schemas/DdMatrizBloque" }
         compliance: { $ref: "#/components/schemas/DdMatrizBloque" }
+        expediente:
+          type: object
+          description: Contexto del expediente (codigo, estado, empresa, fechas de ingreso y revision).
+          additionalProperties: true
+          properties:
+            decisionLegal: { type: string, nullable: true, enum: [aprobar, observar, rechazar, conforme, null], description: Con conforme el valor aceptado de Compliance se titula CONFORME }
         resultadoFinal: { type: string, nullable: true }
         adjuntos: { type: array, items: { type: object } }
         permisos:

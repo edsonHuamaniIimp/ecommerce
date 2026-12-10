@@ -68,9 +68,14 @@ export function mapDdEmpresaToDTO(empresa: DdEmpresaResumen): DdEmpresaDTO {
   };
 }
 
+/**
+ * `verComentarioInterno`: solo Legal y Logistica (ddUtils.veComentarioInternoLegal). Por defecto
+ * el comentario interno de Legal no sale del servidor.
+ */
 export function mapDdExpedienteToDTO(
   expediente: DdExpedienteEntity,
   eventoActivoId?: string,
+  opciones: { verComentarioInterno?: boolean } = {},
 ): DdExpedienteDTO {
   return {
     id: expediente.id,
@@ -116,6 +121,9 @@ export function mapDdExpedienteToDTO(
     motivoLegal: expediente.motivoLegal,
     informeLegalNombre: expediente.informeLegalNombre,
     informeLegalUrl: expediente.informeLegalUrl,
+    comentarioInternoLegal: opciones.verComentarioInterno ? expediente.comentarioInternoLegal : null,
+    respuestaLegalCliente: expediente.respuestaLegalCliente,
+    fechaRespuestaLegal: fecha(expediente.fechaRespuestaLegal),
     creadoPor: expediente.creadoPor,
     actualizadoPor: expediente.actualizadoPor,
     createdAt: dateUtils.toIso(expediente.createdAt),
