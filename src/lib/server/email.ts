@@ -16,6 +16,7 @@ const PLANTILLAS_SIN_REDIRECCION: ReadonlySet<PlantillaEmailKind> = new Set([
   "codigo-registro",
   "reset-password",
   "credenciales-empresa",
+  "cambio-correo-acceso",
   "invitacion-cuenta",
   "rechazo-cuenta",
   "notificacion-solicitud-cuenta",

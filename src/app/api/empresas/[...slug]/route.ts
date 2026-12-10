@@ -17,6 +17,7 @@ export const { GET, POST } = createRouter({
     "crear-cuentas": (req) => empresaController.crearCuentasMasivas(req),
     "reenviar-credenciales": (req) => empresaController.reenviarCredenciales(req),
     "revertir-cuenta": (req) => empresaController.revertirCuenta(req),
+    "cambiar-correo-acceso": (req) => empresaController.cambiarCorreoAcceso(req),
     "sincronizar-representante": (req) => empresaController.sincronizarRepresentante(req),
     "sincronizar-paises": (req) => empresaController.sincronizarPaises(req),
     "carga-masiva/previsualizar": (req) => empresaController.cargaMasivaPrevisualizar(req),

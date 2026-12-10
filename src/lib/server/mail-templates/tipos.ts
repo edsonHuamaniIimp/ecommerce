@@ -21,6 +21,16 @@ export interface DatosPlantilla {
     email: string;
     passwordTemporal: string;
   };
+  /**
+   * Aviso de seguridad: el backoffice cambio el correo de acceso de la cuenta del Portal.
+   * Se envia al correo anterior y al nuevo (`destino` indica a cual).
+   */
+  "cambio-correo-acceso": {
+    razonSocial: string;
+    emailAnterior: string;
+    emailNuevo: string;
+    destino: "anterior" | "nuevo";
+  };
   /** Notificacion a RR.HH. por una solicitud de cuenta de exhibidor. */
   "notificacion-solicitud-cuenta": {
     email: string;

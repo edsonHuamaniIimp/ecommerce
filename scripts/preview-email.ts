@@ -20,6 +20,12 @@ const DATOS: { [K in PlantillaEmailKind]: DatosPlantilla[K] } = {
     email: "contacto@mineracordillera.pe",
     passwordTemporal: "TempPass22",
   },
+  "cambio-correo-acceso": {
+    razonSocial: "Minera Cordillera S.A.C.",
+    emailAnterior: "antes@mineracordillera.pe",
+    emailNuevo: "nuevo@mineracordillera.pe",
+    destino: "nuevo",
+  },
   "notificacion-solicitud-cuenta": {
     email: "contacto@mineracordillera.pe",
     nombre: "Jorge",

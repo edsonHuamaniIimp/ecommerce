@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { API_ERROR_CODES, CARGA_MASIVA_MAX_FILAS, ESTADOS_EMPRESA, ESTADOS_FILA_CARGA, FOTO_PERSONA_MAX_BYTES, IDIOMA_DEFAULT, PAIS_DEFAULT, PERMISSIONS, REGEX_EMAIL, REGEX_PAIS, REGEX_RUC, ROLES, TIPOS_COMPROBANTE, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, UBIGEO_PAIS_PERU } from "@/lib/shared/constants";
+import { API_ERROR_CODES, AUDITORIA_TIPO_CAMBIO_CORREO_ACCESO, AUDITORIA_TIPO_EDICION_EMPRESA, CARGA_MASIVA_MAX_FILAS, ESTADOS_EMPRESA, ESTADOS_FILA_CARGA, FOTO_PERSONA_MAX_BYTES, IDIOMA_DEFAULT, MENSAJES_CAMBIO_CORREO_ACCESO, PAIS_DEFAULT, PERMISOS_CUENTA_PERSONAL, PERMISSIONS, REGEX_EMAIL, REGEX_PAIS, REGEX_RUC, ROLES, TIPOS_COMPROBANTE, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, UBIGEO_PAIS_PERU, VALIDACIONES } from "@/lib/shared/constants";
 import type { TipoComprobante } from "@/lib/shared/constants";
 import { DomainError } from "@/lib/server/router";
 import { hashPassword, generarPasswordTemporal } from "@/lib/server/utils/password";
@@ -11,14 +11,18 @@ import { emailProvisionalPorDocumento, esEmailProvisional } from "@/lib/shared/u
 import { actualizarPersonaSiDifiere } from "@/lib/server/utils/persona-fuente";
 import { leerImagenFuente, tipoImagen } from "@/lib/server/utils/imagen-fuente";
 import { configCuotasValida, normalizarConfigCuotas, type ConfigCuotasEmpresa } from "@/lib/shared/utils/cuotas";
+import { cambiosEmpresa } from "@/lib/shared/utils/cambios-empresa";
 import { dateUtils } from "@/lib/shared/utils/date";
 import type { IConsultaDocumentoClient } from "@/domain/ports/consulta-documento-client";
 import type { EmpresaApi, IEmpresaClient } from "@/domain/ports/empresa-client";
 import type { IPersonaClient } from "@/domain/ports/persona-client";
 import type { ActualizarEmpresaData, IEmpresaRepository } from "@/domain/ports/empresa-repository";
-import type { IAuthRepository } from "@/domain/ports/auth-repository";
+import type { CuentaAccesoResumen, IAuthRepository } from "@/domain/ports/auth-repository";
+import type { IAuditoriaRepository } from "@/domain/ports/auditoria-repository";
 import type { IRoleRepository } from "@/domain/ports/role-repository";
 import type {
+  ActorAuditoriaEmpresa,
+  CambioCorreoAccesoInput,
   CrearEmpresaData,
   EmpresaEntity,
   EmpresaInput,
@@ -27,6 +31,7 @@ import type {
   FilaCargaEmpresa,
   FilaCargaValidada,
   PrevisualizacionCargaEmpresas,
+  ResultadoCambioCorreoAcceso,
   ResultadoCreacionCuentasEmpresas,
   ResultadoCredencialesEmpresa,
   ResultadoCuentaEmpresa,
@@ -172,6 +177,8 @@ export class EmpresaApplicationService {
     private readonly personaClient: IPersonaClient,
     private readonly empresaClient: IEmpresaClient,
     private readonly consultaDocumento: IConsultaDocumentoClient,
+    /** Auditoria (audit_log) de operaciones sensibles de cuentas; opcional en tests. */
+    private readonly auditoria?: IAuditoriaRepository,
   ) {}
 
   async listar(params: EmpresasListParams): Promise<EmpresasPaginatedResult> {
@@ -814,8 +821,11 @@ export class EmpresaApplicationService {
     return empresa;
   }
 
-  /** Edicion parcial: solo actualiza los campos enviados (undefined = sin cambio). */
-  async actualizar(id: string, input: Partial<EmpresaInput>): Promise<EmpresaEntity> {
+  /**
+   * Edicion parcial: solo actualiza los campos enviados (undefined = sin cambio).
+   * Con `actor` (edicion desde el backoffice) audita los campos que realmente cambiaron.
+   */
+  async actualizar(id: string, input: Partial<EmpresaInput>, actor?: ActorAuditoriaEmpresa): Promise<EmpresaEntity> {
     const actual = await this.obtener(id);
 
     const cambios: Record<string, unknown> = {};
@@ -924,7 +934,35 @@ export class EmpresaApplicationService {
       actualizada = (await this.obtener(id)) ?? actualizada;
     }
 
+    if (actor) await this.auditarEdicion(actual, actor);
+
     return actualizada;
+  }
+
+  /**
+   * Auditoria best-effort de la edicion: compara la ficha anterior con la recien leida
+   * (incluye representantes adicionales) y registra solo lo que cambio. Nunca rompe la edicion.
+   */
+  private async auditarEdicion(antes: EmpresaEntity, actor: ActorAuditoriaEmpresa): Promise<void> {
+    if (!this.auditoria) return;
+    try {
+      const despues = await this.obtener(antes.id);
+      const cambios = cambiosEmpresa(antes, despues);
+      if (cambios.length === 0) return;
+      await this.auditoria.registrar({
+        tipo: AUDITORIA_TIPO_EDICION_EMPRESA,
+        entidad: `empresa:${antes.id}`,
+        actor: actor.email,
+        mensaje: `Empresa ${despues.razonSocial} editada: ${cambios.map((c) => c.campo).join(", ")}`,
+        ip: actor.ip ?? null,
+        userAgent: actor.userAgent ?? null,
+        metodo: actor.metodo ?? null,
+        ruta: actor.ruta ?? null,
+        metadata: { cambios },
+      });
+    } catch {
+      /* La auditoria no debe bloquear ni revertir la edicion. */
+    }
   }
 
   /** Activa o desactiva la empresa (baja logica). */
@@ -1519,6 +1557,121 @@ export class EmpresaApplicationService {
     await this.authRepo.marcarCambioPasswordRequerido(usuario, true);
     await this.repo.update(id, { cuentaCreada: true, primerAccesoCompletado: false });
     return { email: usuario, usuario: empresa.ruc, passwordTemporal, emailEnviado: null };
+  }
+
+  /**
+   * Cambia el correo de acceso (login) de la cuenta del Portal de la empresa (backoffice).
+   * No toca la contrasena. El token vigente lleva el correo anterior, asi que la sesion
+   * abierta se corta sola (getSession/proxy) y el cliente vuelve a ingresar con el correo
+   * nuevo o con su RUC/RUT. Solo cuentas de cliente: las del personal se cambian en Usuarios.
+   */
+  async cambiarCorreoAcceso(
+    id: string,
+    input: CambioCorreoAccesoInput,
+    actor: ActorAuditoriaEmpresa,
+  ): Promise<ResultadoCambioCorreoAcceso> {
+    const empresa = await this.obtener(id);
+    const email = String(input.email ?? "").trim().toLowerCase();
+    if (!REGEX_EMAIL.test(email) || email.length > VALIDACIONES.EMAIL_MAX) {
+      throw new DomainError(MENSAJES_CAMBIO_CORREO_ACCESO.CORREO_INVALIDO, API_ERROR_CODES.VALIDATION, 400);
+    }
+    if (esEmailProvisional(email)) {
+      throw new DomainError(MENSAJES_CAMBIO_CORREO_ACCESO.CORREO_PROVISIONAL, API_ERROR_CODES.VALIDATION, 400);
+    }
+
+    const cuenta = await this.resolverCuentaAcceso(empresa);
+    if (!cuenta) {
+      throw new DomainError(MENSAJES_CAMBIO_CORREO_ACCESO.SIN_CUENTA, API_ERROR_CODES.NOT_FOUND, 404);
+    }
+    if (PERMISOS_CUENTA_PERSONAL.some((permiso) => cuenta.permisos.includes(permiso))) {
+      throw new DomainError(MENSAJES_CAMBIO_CORREO_ACCESO.CUENTA_NO_CLIENTE, API_ERROR_CODES.CONFLICT, 409);
+    }
+    const emailAnterior = cuenta.email.trim().toLowerCase();
+    if (emailAnterior === email) {
+      throw new DomainError(MENSAJES_CAMBIO_CORREO_ACCESO.MISMO_CORREO, API_ERROR_CODES.VALIDATION, 400);
+    }
+    if (await this.authRepo.existeEmailEnOtraCuenta(email, cuenta.userId)) {
+      throw new DomainError(MENSAJES_CAMBIO_CORREO_ACCESO.CORREO_EN_USO(email), API_ERROR_CODES.CONFLICT, 409);
+    }
+    /* Re-verificacion atomica: otro cambio concurrente pudo tomar el correo. */
+    if (!(await this.authRepo.cambiarEmailCuentaSiLibre(cuenta.userId, email))) {
+      throw new DomainError(MENSAJES_CAMBIO_CORREO_ACCESO.CORREO_EN_USO(email), API_ERROR_CODES.CONFLICT, 409);
+    }
+
+    /* La ficha queda vinculada a la cuenta cambiada y, si se pidio, su representante usa el correo nuevo. */
+    const cambios: ActualizarEmpresaData = {};
+    if (empresa.representanteUserId !== cuenta.userId) cambios.representanteUserId = cuenta.userId;
+    const representanteActualizado =
+      input.actualizarRepresentante === true && limpiar(empresa.representanteCorreo)?.toLowerCase() !== email;
+    if (representanteActualizado) cambios.representanteCorreo = email;
+    if (Object.keys(cambios).length > 0) await this.repo.update(id, cambios);
+
+    await this.auditoria
+      ?.registrar({
+        tipo: AUDITORIA_TIPO_CAMBIO_CORREO_ACCESO,
+        entidad: `empresa:${id}`,
+        actor: actor.email,
+        mensaje: `Correo de acceso de ${empresa.razonSocial} cambiado de ${emailAnterior} a ${email}`,
+        ip: actor.ip ?? null,
+        userAgent: actor.userAgent ?? null,
+        metodo: actor.metodo ?? null,
+        ruta: actor.ruta ?? null,
+        metadata: { userId: cuenta.userId, emailAnterior, emailNuevo: email, representanteActualizado },
+      })
+      .catch(() => {});
+
+    const avisoEnviado = await this.avisarCambioCorreo(empresa.razonSocial, emailAnterior, email, "nuevo");
+    /* El correo provisional (acceso.iimp) no recibe correos. */
+    if (!esEmailProvisional(emailAnterior)) {
+      await this.avisarCambioCorreo(empresa.razonSocial, emailAnterior, email, "anterior");
+    }
+
+    return {
+      emailAnterior,
+      emailNuevo: email,
+      representanteActualizado,
+      avisoEnviado,
+      empresa: await this.obtener(id),
+    };
+  }
+
+  /**
+   * Cuenta del Portal de la empresa: la vinculada al representante legal o, si no hay,
+   * la principal por documento (misma regla que `cuentaEmail`). Solo cuentas de esta empresa.
+   */
+  private async resolverCuentaAcceso(empresa: EmpresaEntity): Promise<CuentaAccesoResumen | null> {
+    const candidatos: string[] = [];
+    if (empresa.representanteUserId) candidatos.push(empresa.representanteUserId);
+    const porDocumento = empresa.ruc ? await this.authRepo.findByRuc(empresa.ruc).catch(() => []) : [];
+    const principal = porDocumento.find((c) => c.empresaId === empresa.id) ?? porDocumento[0];
+    if (principal && !candidatos.includes(principal.userId)) candidatos.push(principal.userId);
+
+    for (const userId of candidatos) {
+      const cuenta = await this.authRepo.findCuentaPorUserId(userId).catch(() => null);
+      const deEstaEmpresa = cuenta
+        && (cuenta.empresaId === empresa.id || (!cuenta.empresaId && cuenta.ruc === empresa.ruc));
+      if (cuenta && deEstaEmpresa) return cuenta;
+    }
+    return null;
+  }
+
+  /** Aviso best-effort del cambio de correo de acceso (no revierte el cambio). */
+  private async avisarCambioCorreo(
+    razonSocial: string,
+    emailAnterior: string,
+    emailNuevo: string,
+    destino: "anterior" | "nuevo",
+  ): Promise<boolean> {
+    try {
+      return await enviarEmailPlantilla({
+        to: destino === "nuevo" ? emailNuevo : emailAnterior,
+        plantilla: "cambio-correo-acceso",
+        idioma: IDIOMA_DEFAULT,
+        datos: { razonSocial, emailAnterior, emailNuevo, destino },
+      });
+    } catch {
+      return false;
+    }
   }
 
   /** Envio best-effort del correo con las credenciales (no revierte la cuenta). */

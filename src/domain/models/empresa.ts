@@ -287,6 +287,39 @@ export interface ResultadoCredencialesEmpresa {
   emailEnviado: boolean | null;
 }
 
+/** Datos del cambio del correo de acceso de la cuenta de la empresa (backoffice). */
+export interface CambioCorreoAccesoInput {
+  email: string;
+  /** true = el correo nuevo tambien pasa a ser el del representante legal de la ficha. */
+  actualizarRepresentante?: boolean;
+}
+
+/** Quien hace un cambio de backoffice sobre la empresa y desde donde (auditoria). */
+export interface ActorAuditoriaEmpresa {
+  email: string;
+  ip?: string | null;
+  userAgent?: string | null;
+  metodo?: string | null;
+  ruta?: string | null;
+}
+
+/** Un campo que cambio en la edicion de la empresa (metadata de auditoria). */
+export interface CambioCampoEmpresa {
+  campo: string;
+  anterior: unknown;
+  nuevo: unknown;
+}
+
+/** Resultado del cambio del correo de acceso de la cuenta de la empresa. */
+export interface ResultadoCambioCorreoAcceso {
+  emailAnterior: string;
+  emailNuevo: string;
+  representanteActualizado: boolean;
+  /** true = se envio el aviso al correo nuevo; false = no se pudo enviar. */
+  avisoEnviado: boolean;
+  empresa: EmpresaEntity;
+}
+
 /** Resultado por empresa de la creacion masiva de cuentas. */
 export interface ResultadoCuentaEmpresa {
   /** Documento de la empresa (RUC o RUT). */

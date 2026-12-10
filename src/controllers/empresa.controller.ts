@@ -4,11 +4,13 @@ import { success, error } from "@/lib/server/api-response";
 import { API_ERROR_CODES, CARGA_MASIVA_EXTENSIONES, CARGA_MASIVA_MAX_BYTES } from "@/lib/shared/constants";
 import { DomainError } from "@/lib/server/router";
 import { getSession } from "@/lib/server/auth";
-import { mapEmpresaToDTO, mapEmpresasPaginatedToDTO, mapEmpresaFuenteToDTO, mapPersonaFuenteToDTO } from "@/lib/shared/mappers/empresa";
+import { mapEmpresaToDTO, mapEmpresasPaginatedToDTO, mapEmpresaFuenteToDTO, mapPersonaFuenteToDTO, mapResultadoCambioCorreoAccesoToDTO } from "@/lib/shared/mappers/empresa";
+import { requestMetadata } from "@/lib/server/request-metadata";
 import { ParserTablaError, parsearArchivoEmpresas } from "@/lib/server/parsers/tabla-empresas";
 import {
   actualizarEmpresaSchema,
   buscarEmpresaFuenteSchema,
+  cambiarCorreoAccesoEmpresaSchema,
   buscarPersonaFuenteSchema,
   cambiarEstadoEmpresaSchema,
   configurarCuotasEmpresaSchema,
@@ -21,7 +23,7 @@ import {
 } from "@/validators/empresas.validator";
 import { TIPOS_DOCUMENTO_PERSONA } from "@/lib/shared/constants";
 import { mismoConjuntoRepresentantes } from "@/lib/shared/utils/representantes-adicionales";
-import type { CrearEmpresaRequestDTO } from "@/types/dto/empresas";
+import type { CambiarCorreoAccesoEmpresaRequestDTO, CrearEmpresaRequestDTO, ResultadoCambioCorreoAccesoDTO } from "@/types/dto/empresas";
 
 const PER_PAGE_DEFAULT = 10;
 const PER_PAGE_MAX = 100;
@@ -102,7 +104,7 @@ export const empresaController = {
     }
     const { id, ...cambios } = parsed.data;
     const antes = await services.empresas.obtener(id);
-    const empresa = await services.empresas.actualizar(id, cambios);
+    const empresa = await services.empresas.actualizar(id, cambios, { email: session.email, ...requestMetadata(request) });
     const cambiaronRepresentantes =
       cambios.representantesAdicionales !== undefined &&
       !mismoConjuntoRepresentantes(
@@ -250,6 +252,28 @@ export const empresaController = {
 
     const resultado = await services.empresas.reenviarCredenciales(parsed.data.id);
     return success(resultado);
+  },
+
+  /**
+   * Cambia el correo de acceso (login) de la cuenta del Portal de la empresa.
+   * @request CambiarCorreoAccesoEmpresaRequestDTO
+   */
+  async cambiarCorreoAcceso(request: Request): Promise<NextResponse> {
+    const session = await sesionRequerida();
+    services.empresas.autorizarGestion(session.permissions);
+
+    const parsed = cambiarCorreoAccesoEmpresaSchema.safeParse(await request.json());
+    if (!parsed.success) {
+      return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
+    }
+    const body: CambiarCorreoAccesoEmpresaRequestDTO = parsed.data;
+    const resultado = await services.empresas.cambiarCorreoAcceso(
+      body.id,
+      { email: body.email, actualizarRepresentante: body.actualizarRepresentante },
+      { email: session.email, ...requestMetadata(request) },
+    );
+    const dto: ResultadoCambioCorreoAccesoDTO = mapResultadoCambioCorreoAccesoToDTO(resultado);
+    return success(dto);
   },
 
   /** Revierte una cuenta con correo real a cuenta solo-RUC (usuario = RUC); sin envio de correo. */

@@ -1,6 +1,8 @@
 export type { EmpresaDTO, EmpresaRepresentanteAdicionalDTO } from "./empresa.dto";
 export type { EmpresasPaginatedDTO } from "./empresas-paginated.dto";
 export type { ResultadoCredencialesEmpresaDTO } from "./resultado-credenciales-empresa.dto";
+export type { CambiarCorreoAccesoEmpresaRequestDTO } from "./cambiar-correo-acceso-request.dto";
+export type { ResultadoCambioCorreoAccesoDTO } from "./resultado-cambio-correo-acceso.dto";
 export type { ResultadoCreacionCuentasEmpresasDTO, ResultadoCuentaEmpresaDTO } from "./resultado-creacion-cuentas.dto";
 export type { EmpresasListResponse, EmpresaDetalleResponse, EmpresaMutacionResponse } from "./empresas-response.dto";
 export type { CrearEmpresaRequestDTO } from "./crear-empresa-request.dto";

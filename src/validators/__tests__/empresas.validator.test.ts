@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA } from "@/lib/shared/constants";
-import { actualizarEmpresaSchema, configurarCuotasEmpresaSchema, crearEmpresaSchema, validarDatosEmpresaSchema } from "../empresas.validator";
+import { actualizarEmpresaSchema, cambiarCorreoAccesoEmpresaSchema, configurarCuotasEmpresaSchema, crearEmpresaSchema, validarDatosEmpresaSchema } from "../empresas.validator";
 
 describe("crearEmpresaSchema (documento RUC o RUT)", () => {
   it("acepta un RUC de 11 digitos con tipo explicito y correo", () => {
@@ -220,5 +220,27 @@ describe("configurarCuotasEmpresaSchema", () => {
       ...base,
       configCuotas: { ...base.configCuotas, porcentajes: [60.001, 39.999] },
     }).success).toBe(false);
+  });
+});
+
+describe("cambiarCorreoAccesoEmpresaSchema", () => {
+  it("normaliza el correo (trim + minusculas) y actualizarRepresentante es false por defecto", () => {
+    const r = cambiarCorreoAccesoEmpresaSchema.safeParse({ id: "emp-1", email: "  Rep@Empresa.PE " });
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect(r.data.email).toBe("rep@empresa.pe");
+      expect(r.data.actualizarRepresentante).toBe(false);
+    }
+  });
+
+  it("rechaza correo invalido, del dominio provisional o sin id", () => {
+    expect(cambiarCorreoAccesoEmpresaSchema.safeParse({ id: "emp-1", email: "rep@" }).success).toBe(false);
+    expect(cambiarCorreoAccesoEmpresaSchema.safeParse({ id: "emp-1", email: "acceso-20601234567@acceso.iimp" }).success).toBe(false);
+    expect(cambiarCorreoAccesoEmpresaSchema.safeParse({ id: "", email: "rep@empresa.pe" }).success).toBe(false);
+  });
+
+  it("rechaza correos de mas de 200 caracteres", () => {
+    const largo = `${"a".repeat(196)}@x.pe`;
+    expect(cambiarCorreoAccesoEmpresaSchema.safeParse({ id: "emp-1", email: largo }).success).toBe(false);
   });
 });

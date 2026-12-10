@@ -4401,6 +4401,41 @@ export const CARGA_MASIVA_EXTENSIONES = ["xlsx", "csv"] as const;
  */
 export const EMAIL_PROVISIONAL_DOMINIO = "acceso.iimp";
 
+/** Tipo de `audit_log` del cambio del correo de acceso de la cuenta de una empresa (backoffice). */
+export const AUDITORIA_TIPO_CAMBIO_CORREO_ACCESO = "cambio_correo_acceso";
+
+/** Tipo de `audit_log` de la edicion de una empresa desde el backoffice (/dashboard/empresas). */
+export const AUDITORIA_TIPO_EDICION_EMPRESA = "edicion_empresa";
+
+/**
+ * Marcador que reemplaza archivos (logo, firmas) o valores binarios/base64 en la metadata
+ * de auditoria: solo se indica que cambiaron, nunca se guarda su contenido.
+ */
+export const AUDITORIA_VALOR_ARCHIVO = "(archivo)";
+
+/** Largo maximo de un valor de texto en la metadata de auditoria; uno mas largo se trata como archivo. */
+export const AUDITORIA_VALOR_MAX = 500;
+
+/**
+ * Permisos que identifican una cuenta del personal: su correo de acceso no se cambia
+ * desde Empresas (evita que quien gestiona empresas tome una cuenta administrativa).
+ */
+export const PERMISOS_CUENTA_PERSONAL: readonly string[] = [
+  PERMISSIONS.ADMIN_FULL,
+  PERMISSIONS.USUARIOS_MANAGE,
+  PERMISSIONS.EMPRESAS_MANAGE,
+];
+
+/** Mensajes del cambio del correo de acceso (cuenta del Portal del Cliente) desde Empresas. */
+export const MENSAJES_CAMBIO_CORREO_ACCESO = {
+  CORREO_INVALIDO: "Correo invalido",
+  CORREO_PROVISIONAL: "El correo de acceso no puede usar el dominio provisional; para volver a usuario RUC usa 'Revertir a RUC'",
+  SIN_CUENTA: "La empresa no tiene una cuenta del Portal vinculada",
+  CUENTA_NO_CLIENTE: "La cuenta vinculada no es una cuenta de cliente: cambia su correo desde Usuarios",
+  MISMO_CORREO: "El correo nuevo es igual al correo de acceso actual",
+  CORREO_EN_USO: (email: string) => `El correo ${email} ya pertenece a otra cuenta`,
+} as const;
+
 /** Longitud minima de la contrasena al cambiarla (credencial temporal -> definitiva). */
 export const PASSWORD_MIN_LENGTH = 8;
 

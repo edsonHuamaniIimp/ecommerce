@@ -80,6 +80,28 @@ export const plantillasEs: PlantillasEmail = {
     ),
   }),
 
+  "cambio-correo-acceso": ({ razonSocial, emailAnterior, emailNuevo, destino }) => ({
+    subject: "Cambio del correo de acceso - Portal del Cliente IIMP",
+    html: envoltura(
+      "Cambio de correo de acceso",
+      `
+        <p>Hola, el IIMP cambio el correo de acceso de la cuenta del Portal del Cliente de <strong>${esc(razonSocial)}</strong>.</p>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin:16px 0">
+          ${fila("Correo anterior", esc(emailAnterior))}
+          ${fila("Correo nuevo", esc(emailNuevo))}
+        </table>
+        <p style="font-size:13px;color:#475569">${destino === "nuevo"
+          ? "Desde ahora ingresa con este correo (o con el RUC/RUT de la empresa) y tu misma contrasena."
+          : "Este correo ya no permite ingresar al portal y las sesiones abiertas se cerraron."}</p>
+        <div style="text-align:center;margin:20px 0">
+          <a href="${getAppUrl()}/auth/login" style="display:inline-block;background:#1b365d;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Ingresar al portal</a>
+        </div>
+        <p style="font-size:13px;color:#475569">Si no solicitaste este cambio, contacta de inmediato a la Mesa de Ayuda del IIMP.</p>
+      `,
+      PIE_ES,
+    ),
+  }),
+
   "notificacion-solicitud-cuenta": (datos) => ({
     subject: `Nueva solicitud de cuenta - ${datos.razonSocial}`,
     html: envoltura(

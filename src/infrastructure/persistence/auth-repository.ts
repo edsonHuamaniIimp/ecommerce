@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/server/db";
 import { esHash, hashPassword } from "@/lib/server/utils/password";
 import { dateUtils } from "@/lib/shared/utils/date";
@@ -13,10 +14,50 @@ function emailNormalizado(email: string) {
   return { email: { equals: email.trim(), mode: "insensitive" as const } };
 }
 import type {
+  CuentaAccesoResumen,
   IAuthRepository,
   NuevoUsuarioAuth,
   RegistroPendienteData,
 } from "@/domain/ports/auth-repository";
+
+/**
+ * Cambia el correo de acceso de la cuenta completa (todas sus filas de rol) y refleja
+ * el correo visible en sus solicitudes y documentos subidos. El userId UUID no cambia.
+ */
+async function propagarEmailCuenta(tx: Prisma.TransactionClient, userId: string, email: string): Promise<void> {
+  const cuenta = await tx.userRole.findFirst({
+    where: { userId },
+    select: { email: true },
+  });
+  const emailAnterior = cuenta?.email ?? null;
+
+  await tx.userRole.updateMany({
+    where: { userId },
+    data: { email },
+  });
+
+  if (!emailAnterior) return;
+
+  /* El correo visible de la solicitud se actualiza; el userId no cambia. */
+  await tx.solicitud.updateMany({
+    where: { userId },
+    data: { email },
+  });
+
+  const solicitudes = await tx.solicitud.findMany({
+    where: { userId },
+    select: { id: true },
+  });
+  const solicitudIds = solicitudes.map((s) => s.id);
+
+  /* Auditoria visible (uploadedBy): solo documentos de estas solicitudes. */
+  if (solicitudIds.length > 0) {
+    await tx.solicitudDocumento.updateMany({
+      where: { solicitudId: { in: solicitudIds }, uploadedBy: emailAnterior },
+      data: { uploadedBy: email },
+    });
+  }
+}
 
 export class AuthPrismaRepository implements IAuthRepository {
   async findByEmail(email: string) {
@@ -283,40 +324,48 @@ export class AuthPrismaRepository implements IAuthRepository {
    * El userId es un UUID inmutable: no se modifica.
    */
   async actualizarEmailCuenta(userId: string, email: string): Promise<void> {
-    await prisma.$transaction(async (tx) => {
-      const cuenta = await tx.userRole.findFirst({
-        where: { userId },
-        select: { email: true },
+    await prisma.$transaction((tx) => propagarEmailCuenta(tx, userId, email));
+  }
+
+  /**
+   * Cambio de correo con exclusion mutua: user_role.email no puede ser UNIQUE (una fila
+   * por rol), asi que un lock transaccional por correo serializa los cambios concurrentes
+   * y la unicidad se re-verifica dentro de la transaccion.
+   */
+  async cambiarEmailCuentaSiLibre(userId: string, email: string): Promise<boolean> {
+    const normalizado = email.trim().toLowerCase();
+    return prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${normalizado}))`;
+      const ocupado = await tx.userRole.count({
+        where: { ...emailNormalizado(normalizado), NOT: { userId } },
       });
-      const emailAnterior = cuenta?.email ?? null;
-
-      await tx.userRole.updateMany({
-        where: { userId },
-        data: { email },
-      });
-
-      if (!emailAnterior) return;
-
-      /* El correo visible de la solicitud se actualiza; el userId no cambia. */
-      await tx.solicitud.updateMany({
-        where: { userId },
-        data: { email },
-      });
-
-      const solicitudes = await tx.solicitud.findMany({
-        where: { userId },
-        select: { id: true },
-      });
-      const solicitudIds = solicitudes.map((s) => s.id);
-
-      /* Auditoria visible (uploadedBy): solo documentos de estas solicitudes. */
-      if (solicitudIds.length > 0) {
-        await tx.solicitudDocumento.updateMany({
-          where: { solicitudId: { in: solicitudIds }, uploadedBy: emailAnterior },
-          data: { uploadedBy: email },
-        });
-      }
+      if (ocupado > 0) return false;
+      await propagarEmailCuenta(tx, userId, normalizado);
+      return true;
     });
+  }
+
+  async existeEmailEnOtraCuenta(email: string, userId: string): Promise<boolean> {
+    const total = await prisma.userRole.count({
+      where: { ...emailNormalizado(email), NOT: { userId } },
+    });
+    return total > 0;
+  }
+
+  async findCuentaPorUserId(userId: string): Promise<CuentaAccesoResumen | null> {
+    const filas = await prisma.userRole.findMany({
+      where: { userId },
+      select: { email: true, empresaId: true, ruc: true, role: { select: { permisos: true } } },
+    });
+    const primera = filas[0];
+    if (!primera) return null;
+    return {
+      userId,
+      email: primera.email,
+      empresaId: filas.find((f) => f.empresaId)?.empresaId ?? null,
+      ruc: filas.find((f) => f.ruc)?.ruc ?? null,
+      permisos: [...new Set(filas.flatMap((f) => f.role.permisos))],
+    };
   }
 
   /** Setea el sie_code (persona en servicio-persona) a las cuentas de la empresa que aun no lo tienen. */

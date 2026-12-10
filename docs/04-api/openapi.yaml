@@ -568,6 +568,12 @@ paths:
     post:
       tags: [Empresas]
       summary: Edición parcial de una empresa (solo campos enviados)
+      description: |
+        Registra en `audit_log` (tipo `edicion_empresa`, entidad `empresa:<id>`) los campos
+        que realmente cambiaron: `metadata.cambios = [{ campo, anterior, nuevo }]`, con actor,
+        IP, user agent, método y ruta. Sin cambios no se registra nada. Logo, firmas y valores
+        binarios/base64 solo se marcan como `(archivo)`. La auditoría es best-effort: si falla,
+        la edición se guarda igual.
       requestBody:
         required: true
         content:
@@ -767,6 +773,43 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: La empresa tiene representante legal, no tiene cuenta, o la cuenta ya usa el RUC
+  /empresas/cambiar-correo-acceso:
+    post:
+      tags: [Empresas]
+      summary: Cambia el correo de acceso (login) de la cuenta del Portal de la empresa
+      description: |
+        Requiere `admin:full` o `empresas:manage`. Cambia `user_role.email` de la cuenta
+        vinculada al representante legal (o, si no hay, la principal por RUC/RUT) en todas
+        sus filas de rol, junto con el correo visible de sus solicitudes y documentos.
+        No cambia la contraseña. La sesión abierta del cliente se corta (el token lleva el
+        correo anterior) y vuelve a ingresar con el correo nuevo o con su RUC/RUT.
+        Solo cuentas de cliente: las cuentas con permisos de personal (`admin:full`,
+        `usuarios:manage`, `empresas:manage`) se cambian desde Usuarios. Registra
+        `audit_log` (tipo `cambio_correo_acceso`) y avisa al correo anterior y al nuevo
+        (best-effort; el correo provisional `acceso.iimp` no recibe avisos).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CambiarCorreoAccesoEmpresaRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultadoCambioCorreoAcceso"
+        "400":
+          description: Correo inválido, del dominio provisional o igual al actual
+        "401":
+          description: Sin sesión
+        "403":
+          description: Sin permiso para gestionar empresas
+        "404":
+          description: La empresa no existe o no tiene cuenta del Portal vinculada
+        "409":
+          description: El correo ya pertenece a otra cuenta, o la cuenta vinculada es del personal
   /empresas/sincronizar-representante:
     post:
       tags: [Empresas]
@@ -5360,6 +5403,23 @@ components:
         usuario: { type: string, description: "Usuario de acceso (RUC para cuentas solo-RUC)" }
         passwordTemporal: { type: string, description: "Contrasena temporal (se muestra una vez al administrador)" }
         emailEnviado: { type: boolean, nullable: true, description: "True si el correo con las credenciales salió" }
+    CambiarCorreoAccesoEmpresaRequest:
+      type: object
+      required: [id, email]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email, maxLength: 200, description: "Correo nuevo de acceso; nunca el dominio provisional acceso.iimp" }
+        actualizarRepresentante: { type: boolean, default: false, description: "True = también pasa a ser el correo del representante legal de la ficha" }
+    ResultadoCambioCorreoAcceso:
+      type: object
+      required: [emailAnterior, emailNuevo, representanteActualizado, avisoEnviado, empresa]
+      properties:
+        emailAnterior: { type: string, description: "Correo de acceso anterior (puede ser el provisional acceso-<RUC>@acceso.iimp)" }
+        emailNuevo: { type: string }
+        representanteActualizado: { type: boolean, description: "True si el correo del representante legal de la ficha también se actualizó" }
+        avisoEnviado: { type: boolean, description: "True si salió el aviso al correo nuevo" }
+        empresa:
+          $ref: "#/components/schemas/EmpresaRegistrada"
     ApiError:
       type: object
       required: [error]

@@ -1,8 +1,8 @@
-import type { EmpresaEntity, EmpresasPaginatedResult } from "@/domain/models/empresa";
+import type { EmpresaEntity, EmpresasPaginatedResult, ResultadoCambioCorreoAcceso } from "@/domain/models/empresa";
 import type { EmpresaApi } from "@/domain/ports/empresa-client";
 import type { PersonaApi } from "@/domain/ports/persona-client";
 import { REGEX_RUC, TIPOS_DOCUMENTO_EMPRESA } from "@/lib/shared/constants";
-import type { EmpresaDTO, EmpresaFuenteDTO, EmpresasPaginatedDTO, PersonaFuenteDTO } from "@/types/dto/empresas";
+import type { EmpresaDTO, EmpresaFuenteDTO, EmpresasPaginatedDTO, PersonaFuenteDTO, ResultadoCambioCorreoAccesoDTO } from "@/types/dto/empresas";
 
 /** Entidad de dominio -> DTO de respuesta (fechas ISO para la API). */
 export function mapEmpresaToDTO(entity: EmpresaEntity): EmpresaDTO {
@@ -110,5 +110,16 @@ export function mapPersonaFuenteToDTO(persona: PersonaApi): PersonaFuenteDTO {
     direccion: persona.direccion ?? null,
     correo: persona.correo ?? null,
     celular: persona.celular ?? null,
+  };
+}
+
+/** Resultado del cambio del correo de acceso -> DTO (incluye la ficha actualizada). */
+export function mapResultadoCambioCorreoAccesoToDTO(resultado: ResultadoCambioCorreoAcceso): ResultadoCambioCorreoAccesoDTO {
+  return {
+    emailAnterior: resultado.emailAnterior,
+    emailNuevo: resultado.emailNuevo,
+    representanteActualizado: resultado.representanteActualizado,
+    avisoEnviado: resultado.avisoEnviado,
+    empresa: mapEmpresaToDTO(resultado.empresa),
   };
 }

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@nrivera-iimp/ui-kit-iimp";
-import { Image as ImageIcon, Loader2, Pencil, Search, Upload, UserPlus } from "lucide-react";
+import { AtSign, Image as ImageIcon, Loader2, Pencil, Search, Upload, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { empresasService } from "@/lib/client/api/services/empresas-service";
 import { entidadesService, type EmpresaEntidadDTO } from "@/lib/client/api/services/entidades-service";
@@ -13,7 +13,9 @@ import { validarDocumentoPersona } from "@/lib/shared/utils/documento-persona";
 import { etiquetaTipoDocumentoEmpresa, normalizarDocumentoEmpresa, resolverTipoDocumentoEmpresa, validarDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 import type { EmpresaDTO, EmpresaFuenteDTO } from "@/types/dto/empresas";
 import { PaisSelect } from "@/components/shared/pais-select";
+import { esEmailProvisional } from "@/lib/shared/utils/email";
 import { RepresentanteLegalModal } from "./representante-legal-modal";
+import { CambiarCorreoAccesoModal } from "./cambiar-correo-acceso-modal";
 import { RepresentantesAdicionalesEditor } from "@/components/empresa/representantes-adicionales-editor";
 import {
   erroresRepresentantesAdicionales,
@@ -128,6 +130,9 @@ export function EmpresaFormModal({ empresa, onClose, onSaved }: Props) {
     () => (empresa?.representantesAdicionales ?? []).map(representanteAdicionalDesdeDTO),
   );
   const [erroresAdicionales, setErroresAdicionales] = useState<RepresentanteAdicionalErrores[]>([]);
+  /* Cuenta del Portal (login): su correo se cambia aparte, no con "Guardar cambios". */
+  const [cuentaEmail, setCuentaEmail] = useState<string | null>(empresa?.cuentaEmail ?? null);
+  const [correoAccesoOpen, setCorreoAccesoOpen] = useState(false);
   const logoRef = useRef<HTMLInputElement>(null);
   const esEdicion = empresa !== null;
   /* Documento de empresa: RUC (11 digitos) o RUT/no domiciliado (alfanumerico hasta 20). */
@@ -614,6 +619,35 @@ export function EmpresaFormModal({ empresa, onClose, onSaved }: Props) {
             />
           </div>
           {controlRepresentante}
+          {esEdicion && (
+            <div className="rounded-lg border border-border px-3 py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-foreground">Cuenta del Portal (correo de acceso)</p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    <span>
+                      {cuentaEmail
+                        ? esEmailProvisional(cuentaEmail)
+                          ? `${cuentaEmail} · ingresa solo con RUC/RUT`
+                          : cuentaEmail
+                        : "La empresa aun no tiene cuenta del Portal."}
+                    </span>
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 shrink-0 gap-1.5 text-xs"
+                  disabled={!cuentaEmail || enviando}
+                  onClick={() => setCorreoAccesoOpen(true)}
+                >
+                  <AtSign className="h-3.5 w-3.5" />
+                  <span>Cambiar correo de acceso</span>
+                </Button>
+              </div>
+            </div>
+          )}
           <RepresentantesAdicionalesEditor
             value={representantesAdicionales}
             onChange={(valor) => {
@@ -701,6 +735,24 @@ export function EmpresaFormModal({ empresa, onClose, onSaved }: Props) {
             }}
             onGuardar={(datos) => setForm((prev) => ({ ...prev, ...datos }))}
             onClose={() => setRepModalOpen(false)}
+          />
+        )}
+
+        {correoAccesoOpen && empresa && cuentaEmail && (
+          <CambiarCorreoAccesoModal
+            empresaId={empresa.id}
+            razonSocial={form.razonSocial || empresa.razonSocial}
+            correoActual={cuentaEmail}
+            correoRepresentante={form.representanteCorreo}
+            onClose={() => setCorreoAccesoOpen(false)}
+            onCambiado={(resultado) => {
+              setCuentaEmail(resultado.empresa.cuentaEmail ?? resultado.emailNuevo);
+              /* Evita que "Guardar cambios" devuelva el correo anterior al representante. */
+              if (resultado.representanteActualizado) {
+                setForm((prev) => ({ ...prev, representanteCorreo: resultado.emailNuevo }));
+              }
+              onSaved();
+            }}
           />
         )}
       </DialogContent>

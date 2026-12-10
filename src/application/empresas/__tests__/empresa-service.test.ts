@@ -1685,3 +1685,262 @@ describe("EmpresaApplicationService.registrarCuentaEmpresa", () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 });
+
+describe("EmpresaApplicationService.cambiarCorreoAcceso", () => {
+  const USER_ID = "22222222-2222-4222-8222-222222222222";
+  const ACTOR = { email: "admin@iimp.org.pe", ip: "10.0.0.1", userAgent: "vitest", metodo: "POST", ruta: "/api/empresas/cambiar-correo-acceso" };
+
+  /** Auth falso con la cuenta del Portal de la empresa y los metodos del cambio de correo. */
+  function authConCuenta(opciones: {
+    empresaId: string;
+    email?: string;
+    permisos?: string[];
+    ocupadoAntes?: boolean;
+    ocupadoEnTransaccion?: boolean;
+    cuentaEmpresaId?: string | null;
+  }) {
+    const base = fakeAuthRepo({
+      cuentaRuc: { id: "ur-1", userId: USER_ID, email: opciones.email ?? "antes@empresa.pe" },
+    });
+    const cambios: Array<{ userId: string; email: string }> = [];
+    return {
+      ...base,
+      cambios,
+      findByRuc: vi.fn(async () => [{ id: "ur-1", userId: USER_ID, email: opciones.email ?? "antes@empresa.pe", empresaId: opciones.empresaId }]),
+      findCuentaPorUserId: vi.fn(async (userId: string) => (userId === USER_ID
+        ? {
+            userId,
+            email: opciones.email ?? "antes@empresa.pe",
+            empresaId: opciones.cuentaEmpresaId === undefined ? opciones.empresaId : opciones.cuentaEmpresaId,
+            ruc: "20601234567",
+            permisos: opciones.permisos ?? ["mis-reservas:view"],
+          }
+        : null)),
+      existeEmailEnOtraCuenta: vi.fn(async () => opciones.ocupadoAntes ?? false),
+      cambiarEmailCuentaSiLibre: vi.fn(async (userId: string, email: string) => {
+        if (opciones.ocupadoEnTransaccion) return false;
+        cambios.push({ userId, email });
+        return true;
+      }),
+    };
+  }
+
+  function servicioCon(repo: FakeEmpresaRepo, auth: ReturnType<typeof authConCuenta>) {
+    const auditoria = { registrar: vi.fn(async () => undefined) };
+    const service = new EmpresaApplicationService(
+      repo,
+      auth as unknown as IAuthRepository,
+      fakeRoleRepo() as unknown as IRoleRepository,
+      fakePersonaClient() as unknown as IPersonaClient,
+      fakeEmpresaClient() as unknown as IEmpresaClient,
+      fakeConsultaDocumento() as unknown as IConsultaDocumentoClient,
+      auditoria,
+    );
+    return { service, auditoria };
+  }
+
+  function sembrar(repo: FakeEmpresaRepo, extra: Partial<EmpresaEntity> = {}) {
+    return repo.seed({ ruc: "20601234567", razonSocial: "Minera Cordillera S.A.C.", cuentaCreada: true, ...extra });
+  }
+
+  it("cambia el correo de la cuenta, audita y avisa sin tocar la contrasena", async () => {
+    const { enviarEmailPlantilla } = await import("@/lib/server/email");
+    vi.mocked(enviarEmailPlantilla).mockClear();
+    const repo = new FakeEmpresaRepo();
+    const empresa = sembrar(repo, { representanteCorreo: "antes@empresa.pe" });
+    const auth = authConCuenta({ empresaId: empresa.id });
+    const { service, auditoria } = servicioCon(repo, auth);
+
+    const resultado = await service.cambiarCorreoAcceso(empresa.id, { email: "  Nuevo@Empresa.PE ", actualizarRepresentante: true }, ACTOR);
+
+    expect(auth.cambios).toEqual([{ userId: USER_ID, email: "nuevo@empresa.pe" }]);
+    expect(resultado).toMatchObject({ emailAnterior: "antes@empresa.pe", emailNuevo: "nuevo@empresa.pe", representanteActualizado: true, avisoEnviado: true });
+    const ficha = await repo.findById(empresa.id);
+    expect(ficha?.representanteCorreo).toBe("nuevo@empresa.pe");
+    expect(ficha?.representanteUserId).toBe(USER_ID);
+    expect(auth.updatePassword).not.toHaveBeenCalled();
+    expect(auth.marcarCambioPasswordRequerido).not.toHaveBeenCalled();
+    expect(auditoria.registrar).toHaveBeenCalledWith(expect.objectContaining({
+      tipo: "cambio_correo_acceso",
+      entidad: `empresa:${empresa.id}`,
+      actor: "admin@iimp.org.pe",
+      ip: "10.0.0.1",
+      metadata: expect.objectContaining({ userId: USER_ID, emailAnterior: "antes@empresa.pe", emailNuevo: "nuevo@empresa.pe" }),
+    }));
+    const destinos = vi.mocked(enviarEmailPlantilla).mock.calls.map(([p]) => p.to);
+    expect(destinos).toEqual(["nuevo@empresa.pe", "antes@empresa.pe"]);
+  });
+
+  it("sin actualizarRepresentante conserva el correo del representante", async () => {
+    const repo = new FakeEmpresaRepo();
+    const empresa = sembrar(repo, { representanteCorreo: "gerencia@empresa.pe", representanteUserId: USER_ID });
+    const auth = authConCuenta({ empresaId: empresa.id });
+    const { service } = servicioCon(repo, auth);
+
+    const resultado = await service.cambiarCorreoAcceso(empresa.id, { email: "nuevo@empresa.pe" }, ACTOR);
+
+    expect(resultado.representanteActualizado).toBe(false);
+    expect((await repo.findById(empresa.id))?.representanteCorreo).toBe("gerencia@empresa.pe");
+  });
+
+  it("desde una cuenta provisional no envia aviso al dominio acceso.iimp", async () => {
+    const { enviarEmailPlantilla } = await import("@/lib/server/email");
+    vi.mocked(enviarEmailPlantilla).mockClear();
+    const repo = new FakeEmpresaRepo();
+    const empresa = sembrar(repo);
+    const auth = authConCuenta({ empresaId: empresa.id, email: "acceso-20601234567@acceso.iimp" });
+    const { service } = servicioCon(repo, auth);
+
+    await service.cambiarCorreoAcceso(empresa.id, { email: "rep@empresa.pe" }, ACTOR);
+
+    expect(vi.mocked(enviarEmailPlantilla).mock.calls.map(([p]) => p.to)).toEqual(["rep@empresa.pe"]);
+  });
+
+  it("409 si el correo ya pertenece a otra cuenta (antes o dentro de la transaccion)", async () => {
+    const repo = new FakeEmpresaRepo();
+    const empresa = sembrar(repo);
+
+    const ocupado = servicioCon(repo, authConCuenta({ empresaId: empresa.id, ocupadoAntes: true }));
+    await expect(ocupado.service.cambiarCorreoAcceso(empresa.id, { email: "otro@empresa.pe" }, ACTOR))
+      .rejects.toMatchObject({ code: API_ERROR_CODES.CONFLICT, status: 409 });
+    expect(ocupado.auditoria.registrar).not.toHaveBeenCalled();
+
+    const carrera = servicioCon(repo, authConCuenta({ empresaId: empresa.id, ocupadoEnTransaccion: true }));
+    await expect(carrera.service.cambiarCorreoAcceso(empresa.id, { email: "otro@empresa.pe" }, ACTOR))
+      .rejects.toMatchObject({ status: 409 });
+  });
+
+  it("400 si el correo es igual al actual (sin distinguir mayusculas), invalido o provisional", async () => {
+    const repo = new FakeEmpresaRepo();
+    const empresa = sembrar(repo);
+    const auth = authConCuenta({ empresaId: empresa.id });
+    const { service } = servicioCon(repo, auth);
+
+    await expect(service.cambiarCorreoAcceso(empresa.id, { email: "ANTES@empresa.pe" }, ACTOR)).rejects.toMatchObject({ status: 400 });
+    await expect(service.cambiarCorreoAcceso(empresa.id, { email: "no-es-correo" }, ACTOR)).rejects.toMatchObject({ status: 400 });
+    await expect(service.cambiarCorreoAcceso(empresa.id, { email: "acceso-1@acceso.iimp" }, ACTOR)).rejects.toMatchObject({ status: 400 });
+    expect(auth.cambiarEmailCuentaSiLibre).not.toHaveBeenCalled();
+  });
+
+  it("404 si la empresa no tiene cuenta del Portal o la cuenta es de otra empresa", async () => {
+    const repo = new FakeEmpresaRepo();
+    const empresa = sembrar(repo);
+    const sinCuenta = authConCuenta({ empresaId: empresa.id });
+    sinCuenta.findByRuc.mockResolvedValue([]);
+    await expect(servicioCon(repo, sinCuenta).service.cambiarCorreoAcceso(empresa.id, { email: "nuevo@empresa.pe" }, ACTOR))
+      .rejects.toMatchObject({ code: API_ERROR_CODES.NOT_FOUND, status: 404 });
+
+    const ajena = authConCuenta({ empresaId: empresa.id, cuentaEmpresaId: "otra-empresa" });
+    await expect(servicioCon(repo, ajena).service.cambiarCorreoAcceso(empresa.id, { email: "nuevo@empresa.pe" }, ACTOR))
+      .rejects.toMatchObject({ status: 404 });
+    expect(ajena.cambiarEmailCuentaSiLibre).not.toHaveBeenCalled();
+  });
+
+  it("409 si la cuenta vinculada tiene permisos de personal", async () => {
+    const repo = new FakeEmpresaRepo();
+    const empresa = sembrar(repo, { representanteUserId: USER_ID });
+    const auth = authConCuenta({ empresaId: empresa.id, permisos: [PERMISSIONS.ADMIN_FULL] });
+    const { service } = servicioCon(repo, auth);
+
+    await expect(service.cambiarCorreoAcceso(empresa.id, { email: "nuevo@empresa.pe" }, ACTOR))
+      .rejects.toMatchObject({ code: API_ERROR_CODES.CONFLICT, status: 409 });
+    expect(auth.cambiarEmailCuentaSiLibre).not.toHaveBeenCalled();
+  });
+});
+
+describe("EmpresaApplicationService.actualizar (auditoria de la edicion)", () => {
+  const ACTOR = { email: "admin@iimp.org.pe", ip: "10.0.0.2", userAgent: "vitest", metodo: "POST", ruta: "/api/empresas/actualizar" };
+
+  function servicioConAuditoria(repo: FakeEmpresaRepo, registrar = vi.fn(async () => undefined)) {
+    const service = new EmpresaApplicationService(
+      repo,
+      fakeAuthRepo() as unknown as IAuthRepository,
+      fakeRoleRepo() as unknown as IRoleRepository,
+      fakePersonaClient() as unknown as IPersonaClient,
+      fakeEmpresaClient() as unknown as IEmpresaClient,
+      fakeConsultaDocumento() as unknown as IConsultaDocumentoClient,
+      { registrar },
+    );
+    return { service, registrar };
+  }
+
+  function sembrar(repo: FakeEmpresaRepo) {
+    return repo.seed({
+      ruc: "20601234567",
+      razonSocial: "Minera Cordillera S.A.C.",
+      telefono: "014445555",
+      emailContacto: "contacto@minera.pe",
+      logoUrl: "/uploads/logo-viejo.png",
+    });
+  }
+
+  it("registra solo los campos que cambiaron, con actor y metadatos del request", async () => {
+    const repo = new FakeEmpresaRepo();
+    const empresa = sembrar(repo);
+    const { service, registrar } = servicioConAuditoria(repo);
+
+    await service.actualizar(
+      empresa.id,
+      { razonSocial: "Minera Cordillera S.A.C.", telefono: "014446666", emailContacto: "contacto@minera.pe", sitioWeb: "" },
+      ACTOR,
+    );
+
+    expect(registrar).toHaveBeenCalledTimes(1);
+    expect(registrar).toHaveBeenCalledWith({
+      tipo: "edicion_empresa",
+      entidad: `empresa:${empresa.id}`,
+      actor: "admin@iimp.org.pe",
+      mensaje: "Empresa Minera Cordillera S.A.C. editada: telefono",
+      ip: "10.0.0.2",
+      userAgent: "vitest",
+      metodo: "POST",
+      ruta: "/api/empresas/actualizar",
+      metadata: { cambios: [{ campo: "telefono", anterior: "014445555", nuevo: "014446666" }] },
+    });
+  });
+
+  it("el logo solo se marca como cambiado (sin URL ni contenido)", async () => {
+    const repo = new FakeEmpresaRepo();
+    const empresa = sembrar(repo);
+    const { service, registrar } = servicioConAuditoria(repo);
+
+    await service.actualizar(empresa.id, { logoUrl: "data:image/png;base64,iVBORw0KGgo=" }, ACTOR);
+
+    const metadata = JSON.stringify((registrar.mock.calls[0] as unknown[])[0]);
+    expect(metadata).toContain('"campo":"logoUrl","anterior":"(archivo)","nuevo":"(archivo)"');
+    expect(metadata).not.toContain("base64");
+    expect(metadata).not.toContain("logo-viejo");
+  });
+
+  it("no registra si no cambio nada", async () => {
+    const repo = new FakeEmpresaRepo();
+    const empresa = sembrar(repo);
+    const { service, registrar } = servicioConAuditoria(repo);
+
+    await service.actualizar(empresa.id, { razonSocial: "  Minera Cordillera S.A.C. ", telefono: "014445555" }, ACTOR);
+
+    expect(registrar).not.toHaveBeenCalled();
+  });
+
+  it("sin actor (portal del cliente) no audita", async () => {
+    const repo = new FakeEmpresaRepo();
+    const empresa = sembrar(repo);
+    const { service, registrar } = servicioConAuditoria(repo);
+
+    await service.actualizar(empresa.id, { telefono: "019998888" });
+
+    expect(registrar).not.toHaveBeenCalled();
+  });
+
+  it("un fallo de la auditoria no rompe la edicion", async () => {
+    const repo = new FakeEmpresaRepo();
+    const empresa = sembrar(repo);
+    const { service, registrar } = servicioConAuditoria(repo, vi.fn(async () => { throw new Error("audit_log caido"); }));
+
+    const actualizada = await service.actualizar(empresa.id, { telefono: "019998888" }, ACTOR);
+
+    expect(registrar).toHaveBeenCalledTimes(1);
+    expect(actualizada.telefono).toBe("019998888");
+    expect((await repo.findById(empresa.id))?.telefono).toBe("019998888");
+  });
+});

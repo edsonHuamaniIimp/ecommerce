@@ -80,6 +80,28 @@ export const plantillasEn: PlantillasEmail = {
     ),
   }),
 
+  "cambio-correo-acceso": ({ razonSocial, emailAnterior, emailNuevo, destino }) => ({
+    subject: "Sign-in email changed - IIMP Client Portal",
+    html: envoltura(
+      "Sign-in email changed",
+      `
+        <p>Hi, IIMP changed the sign-in email of the Client Portal account for <strong>${esc(razonSocial)}</strong>.</p>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin:16px 0">
+          ${fila("Previous email", esc(emailAnterior))}
+          ${fila("New email", esc(emailNuevo))}
+        </table>
+        <p style="font-size:13px;color:#475569">${destino === "nuevo"
+          ? "From now on sign in with this email (or with the company RUC/RUT) and your current password."
+          : "This email can no longer sign in to the portal and open sessions were closed."}</p>
+        <div style="text-align:center;margin:20px 0">
+          <a href="${getAppUrl()}/auth/login" style="display:inline-block;background:#1b365d;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Sign in to the portal</a>
+        </div>
+        <p style="font-size:13px;color:#475569">If you did not request this change, please contact the IIMP Help Desk immediately.</p>
+      `,
+      PIE_EN,
+    ),
+  }),
+
   "notificacion-solicitud-cuenta": (datos) => ({
     subject: `New account request - ${datos.razonSocial}`,
     html: envoltura(

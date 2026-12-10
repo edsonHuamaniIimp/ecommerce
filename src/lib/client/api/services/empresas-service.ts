@@ -3,6 +3,7 @@ import 'client-only';
 import { internalApi } from "./internal-api";
 import type {
   ActualizarEmpresaRequestDTO,
+  CambiarCorreoAccesoEmpresaRequestDTO,
   CrearEmpresaRequestDTO,
   EmpresaDTO,
   EmpresaFuenteDTO,
@@ -12,6 +13,7 @@ import type {
   PersonaFuenteDTO,
   PrevisualizacionCargaEmpresasDTO,
   RegistrarCuentaEmpresaRequestDTO,
+  ResultadoCambioCorreoAccesoDTO,
   ResultadoCreacionCuentasEmpresasDTO,
   ResultadoCredencialesEmpresaDTO,
   ResultadoImportacionEmpresasDTO,
@@ -76,6 +78,11 @@ export const empresasService = {
   /** Regenera la contrasena temporal y reenvia/entrega las credenciales. */
   reenviarCredenciales(id: string) {
     return internalApi.post<ResultadoCredencialesEmpresaDTO>("/api/empresas/reenviar-credenciales", { id });
+  },
+
+  /** Cambia el correo de acceso (login) de la cuenta del Portal; la sesion abierta del cliente se cierra. */
+  cambiarCorreoAcceso(dto: CambiarCorreoAccesoEmpresaRequestDTO) {
+    return internalApi.post<ResultadoCambioCorreoAccesoDTO>("/api/empresas/cambiar-correo-acceso", dto);
   },
 
   /** Revierte una cuenta creada con correo a cuenta RUC (usuario = RUC); sin envio de correo. */

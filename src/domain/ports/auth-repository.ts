@@ -46,6 +46,18 @@ export interface RegistroPendienteData {
   expiraEn: Date;
 }
 
+/** Cuenta de acceso agregada por userId (una cuenta puede tener varias filas de rol). */
+export interface CuentaAccesoResumen {
+  userId: string;
+  email: string;
+  /** Empresa del Portal (FK local) de la primera fila que la tenga; null si ninguna. */
+  empresaId: string | null;
+  /** Documento de empresa copiado en la cuenta (RUC/RUT); null si ninguno. */
+  ruc: string | null;
+  /** Union de los permisos de todos los roles de la cuenta. */
+  permisos: string[];
+}
+
 export interface RegistroPendienteEntity extends RegistroPendienteData {
   id: string;
   intentos: number;
@@ -77,6 +89,16 @@ export interface IAuthRepository {
   updatePassword(id: string, password: string): Promise<void>;
   /** Cambia el correo de todas las filas de rol de la cuenta; el userId UUID no cambia. */
   actualizarEmailCuenta(userId: string, email: string): Promise<void>;
+  /**
+   * Igual que `actualizarEmailCuenta`, pero dentro de la transaccion bloquea el correo y
+   * re-verifica que ninguna otra cuenta lo use (sin distinguir mayusculas).
+   * false = el correo ya pertenece a otra cuenta y no se cambio nada.
+   */
+  cambiarEmailCuentaSiLibre(userId: string, email: string): Promise<boolean>;
+  /** true si otra cuenta (distinto userId) ya usa ese correo de acceso (sin distinguir mayusculas). */
+  existeEmailEnOtraCuenta(email: string, userId: string): Promise<boolean>;
+  /** Cuenta completa (todas sus filas de rol) por userId; null si no existe. */
+  findCuentaPorUserId(userId: string): Promise<CuentaAccesoResumen | null>;
   /** Setea el sie_code (persona en servicio-persona) a las cuentas de la empresa que aun no lo tienen. */
   actualizarSieCodeDeEmpresa(empresaId: string, sieCode: string): Promise<void>;
   /** Refleja los datos del representante (usuario del sistema) en las cuentas de la empresa. */

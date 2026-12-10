@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { CARGA_MASIVA_MAX_FILAS, CUOTAS_PORCENTAJE_PASO, CUOTAS_SUMA_TOLERANCIA, ESTADOS_EMPRESA, IDIOMAS, MAX_CUOTAS_PERSONALIZADAS, MAX_REPRESENTANTES_ADICIONALES, REGEX_EMAIL, TIPOS_COMPROBANTE, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, UBIGEO_PAIS_PERU } from "@/lib/shared/constants";
+import { CARGA_MASIVA_MAX_FILAS, CUOTAS_PORCENTAJE_PASO, CUOTAS_SUMA_TOLERANCIA, ESTADOS_EMPRESA, IDIOMAS, MAX_CUOTAS_PERSONALIZADAS, MAX_REPRESENTANTES_ADICIONALES, MENSAJES_CAMBIO_CORREO_ACCESO, REGEX_EMAIL, TIPOS_COMPROBANTE, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, UBIGEO_PAIS_PERU, VALIDACIONES } from "@/lib/shared/constants";
 import { validarDocumentoPersona } from "@/lib/shared/utils/documento-persona";
+import { esEmailProvisional } from "@/lib/shared/utils/email";
 import { resolverTipoDocumentoEmpresa, validarDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 
 const emailOpcional = z
@@ -161,6 +162,23 @@ export const cambiarEstadoEmpresaSchema = z.object({
 /** Operaciones que solo requieren el id de la empresa. */
 export const idEmpresaSchema = z.object({
   id: z.string().min(1, "id requerido"),
+});
+
+/**
+ * Cambio del correo de acceso (login) de la cuenta del Portal de la empresa.
+ * Nunca acepta el dominio provisional: volver a usuario RUC es "Revertir a RUC".
+ */
+export const cambiarCorreoAccesoEmpresaSchema = z.object({
+  id: z.string().min(1, "id requerido"),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(VALIDACIONES.EMAIL_MAX, `Maximo ${VALIDACIONES.EMAIL_MAX} caracteres`)
+    .regex(REGEX_EMAIL, MENSAJES_CAMBIO_CORREO_ACCESO.CORREO_INVALIDO)
+    .refine((email) => !esEmailProvisional(email), MENSAJES_CAMBIO_CORREO_ACCESO.CORREO_PROVISIONAL),
+  /** true = el correo nuevo tambien pasa a ser el correo del representante legal de la ficha. */
+  actualizarRepresentante: z.boolean().optional().default(false),
 });
 
 /** Configuracion personalizada de cuotas por empresa (Modalidad 4). */
