@@ -1313,6 +1313,20 @@ describe("ContratoApplicationService.generar (RF-11)", () => {
     }
   });
 
+  it("la clausula de comunicaciones del contrato regular completa el correo del exhibidor", () => {
+    const etiquetas: Record<string, string> = {
+      "contrato-perumin38-tags.docx": "EL EXHIBIDOR:",
+      "contrato-perumin38-tags-en.docx": "THE EXHIBITOR:",
+    };
+    for (const [archivo, etiqueta] of Object.entries(etiquetas)) {
+      const plantilla = fs.readFileSync(path.join(process.cwd(), "plantillas", archivo));
+      const xml = new PizZip(plantilla).file("word/document.xml")?.asText() ?? "";
+      const texto = xml.split("</w:p>").join("\n").replace(/<[^>]+>/g, "");
+      const despuesDelIimp = texto.slice(texto.indexOf("extemin@iimp.org.pe"));
+      expect(despuesDelIimp).toMatch(new RegExp(`${etiqueta.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{correo_participante\\}`));
+    }
+  });
+
   it("genera el borrador SIN crear ni persistir la solicitud (wizard, paso Contrato)", async () => {
     const { svc, solicitudes, storage, gess } = build();
     vi.mocked(gess.findById).mockResolvedValue({
