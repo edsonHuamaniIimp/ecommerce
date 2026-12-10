@@ -33,10 +33,15 @@ legado KBServicios.
 
 | Método | Ruta | Comportamiento |
 |---|---|---|
-| `POST` | `/api/auspicios/listar` | Exige sesión; reenvía `{code, codeEvent}` a `${AUSPICIOS_API_URL}/rest/listauspicio` con `x-api-key` |
-| `POST` | `/api/auspicios/grabar` | Exige sesión; reenvía el body **tal cual** a `/rest/saveauspicio` |
+| `POST` | `/api/auspicios/listar` | Exige sesión; consulta `{code, codeEvent}` en el SIE 2.0 `POST /stands/listauspicio` (`auspicios-sie-client.ts`) |
+| `POST` | `/api/auspicios/grabar` | Exige sesión; reenvía el body **tal cual** a KBServicios `/rest/saveauspicio` |
 
-Base: `AUSPICIOS_API_URL ?? KBSERVICIOS_URL`. Error externo → 502.
+- **Catálogo (`listar`)**: base `LISTSTAND_API_URL` (servicio-eventos) con el token Bearer de la cuenta técnica VTA
+  (`LISTSTAND_USUARIO`/`LISTSTAND_CLAVE`); ante 401 re-login y un reintento. Respuesta `{ auspicios: [{ codigo, nombre, tipo, moneda, monto }] }`.
+  404 = evento inexistente en el SIE; otro error → 502 `Error externo: <status>`. Reemplaza `listauspicio` de KBServicios
+  (dado de baja el 10-12-2026; ver `../05-integraciones/incidencia-kbservicios-auspicios-2026-12-10.md`).
+- **Registro (`grabar`)**: sigue en `AUSPICIOS_API_URL ?? KBSERVICIOS_URL`, que ya no responde. El SIE indica como reemplazo
+  `POST /stands/reserva` con `RESERVA_EMPRESA_AUSPICIO`, que es el que usa "Solicitud de stands y auspicios".
 
 ## 5. Estados
 

@@ -1,7 +1,8 @@
 import type { IKbServiciosClient, ApiEventType, ApiEvent } from "@/domain/ports/kbservicios-client";
-import { EVENTOS_API_PATHS, EVENTOS_API_URL_DEFAULT } from "@/lib/shared/constants";
+import { EVENTOS_API_PATHS } from "@/lib/shared/constants";
 import { LOCAL_MOCK_EVENTS, LOCAL_MOCK_EVENT_TYPES } from "./kbservicios-local-mock";
 import { fetchIimp } from "./liststand-client";
+import { servicioEventosBaseUrl } from "./servicio-eventos";
 
 /*
  * Tipos de evento y eventos del IIMP desde la API publica de servicio-eventos
@@ -13,13 +14,8 @@ function usarMockLocal(): boolean {
   return process.env.NEXT_PUBLIC_APP_ENV === "local";
 }
 
-/** Base de servicio-eventos: `EVENTOS_API_URL`, o la misma del liststand, o Pruebas. */
-function baseUrl(): string {
-  return (process.env.EVENTOS_API_URL || process.env.LISTSTAND_API_URL || EVENTOS_API_URL_DEFAULT).replace(/\/+$/, "");
-}
-
 async function fetchApi<T>(path: string, body: Record<string, unknown> = {}): Promise<T> {
-  const res = await fetchIimp(`${baseUrl()}${path}`, {
+  const res = await fetchIimp(`${servicioEventosBaseUrl()}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

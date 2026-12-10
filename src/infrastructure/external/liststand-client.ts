@@ -95,6 +95,11 @@ export async function obtenerTokenIimp(): Promise<string> {
   return tokenVigente();
 }
 
+/** Descarta el token cacheado (p. ej. tras un 401): la siguiente llamada hace login de nuevo. */
+export function invalidarTokenIimp(): void {
+  tokenCache = null;
+}
+
 /** URL base del API de eventos del IIMP (misma configuracion que liststand). */
 export function getIimpApiUrl(): string {
   return config().apiUrl;

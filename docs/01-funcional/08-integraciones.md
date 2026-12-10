@@ -58,17 +58,25 @@ Autenticación por header `x-api-key` contra `INTEGRACION_API_KEY` (**bypass si 
 | Método | Ruta | Upstream |
 |---|---|---|
 | `POST` | `/api/entidades/persona` `{documento?, nombre?}` | `${ENTIDADES_API_URL ?? KBSERVICIOS_URL}/rest/searchpersonv00` |
-| `POST` | `/api/entidades/empresa` `{nroDocument?, razonSocial?}` | `.../rest/searchempresa` |
+| `POST` | `/api/entidades/empresa` `{nroDocument?, razonSocial?}` | SIE 2.0 `POST /publico/entidades/buscar` (sin token; base `EVENTOS_API_URL ?? LISTSTAND_API_URL`). Ver nota abajo |
 | `GET` | `/api/empresas/fuente` (y `/api/empresas/persona-fuente`) | **servicio-persona** (`PERSONAS_API_URL`; login `PERSONAS_API_USUARIO`/`PERSONAS_API_CLAVE`) |
 | `GET` | `/api/usuarios/personas` | servicio-persona (busca personas para crear accesos) |
 | `GET` | `/api/reserva-datos/prellenar` | servicio-persona (persona/empresa del usuario logueado; self-only) |
 | `POST`/`PUT` | `/api/empresas/registrar-cuenta-empresa` | servicio-persona (asegura empresa/persona; foto en `POST /personas/{codigo}/foto`) |
 | `GET` | `/api/reniec/dni?numero=` (8 dígitos) | `https://api.apis.net.pe/v2/reniec/dni` |
 | `GET` | `/api/sunat/ruc?numero=` (11 dígitos) | `.../sunat/ruc/full` (Bearer `SUNAT_API_TOKEN`) |
-| `POST` | `/api/kbservicios/events` | `${KBSERVICIOS_URL}/rest/events` |
-| `POST` | `/api/kbservicios/event-types` | `${KBSERVICIOS_URL}/rest/listeventtype` |
+| `POST` | `/api/kbservicios/events` | SIE 2.0 `POST /publico/eventos/tipo` `{code}` (base `EVENTOS_API_URL ?? LISTSTAND_API_URL`) |
+| `POST` | `/api/kbservicios/event-types` | SIE 2.0 `POST /publico/eventos/activos` `{}` |
 
-- KBServicios alimenta la presala (tipos y eventos) y auspicios.
+- **KBServicios dejó de responder el 10-12-2026** (404 en todas sus rutas). Tipos y eventos (presala), el catálogo de
+  auspicios y la búsqueda de empresas pasaron al SIE 2.0 (servicio-eventos) con los mismos códigos. Solo quedan en
+  KBServicios `searchpersonv00` (sin equivalente aún) y `saveauspicio` (pantalla `/dashboard/auspicios`).
+- **Búsqueda de empresas (`/publico/entidades/buscar`)**: exige `TipoDocumento` (`6` RUC, `0` extranjera). Por documento:
+  11 dígitos = RUC, otro = extranjera. Por razón social: RUC y, si no hay resultados, extranjeras. 404 = sin resultados
+  (lista vacía). Máximo 10 resultados. **Límite de ~30 consultas/min por IP** (todo el servidor comparte la cuota): 429 se
+  devuelve al usuario con `MENSAJE_SIE_LIMITE_BUSQUEDA`, y las respuestas se cachean 5 min en memoria. La respuesta se
+  adapta al formato legado (`ListInfoEmpresa`/`ListEmpresa` con `ecicod` = `codigo` SIE). En el selector de empresa,
+  un resultado del SIE sin código no se puede elegir.
 - **servicio-persona es la fuente de personas y empresas** del ecosistema IIMP: la persona/empresa
   vive en la fuente y localmente solo se guardan sus identificadores (`sie_code`, `id_empresa`),
   correo, rol y la ficha contractual minima. La foto de la persona se sube/borra por

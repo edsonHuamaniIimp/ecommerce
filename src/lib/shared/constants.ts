@@ -5027,7 +5027,39 @@ export const EVENTOS_API_PATHS = {
   TIPOS_ACTIVOS: "/publico/eventos/activos",
   /** Eventos de un tipo: `{ code }` -> `{ success, eventslist: [{ codeEvent, event, inicio, fin, active }] }`. */
   EVENTOS_POR_TIPO: "/publico/eventos/tipo",
+  /**
+   * Catalogo de auspicios del evento (reemplaza `listauspicio` de KBServicios). Requiere el token
+   * Bearer de la cuenta tecnica VTA: `{ code, codeEvent }` -> `{ auspicios: [{ codigo, nombre, tipo, moneda, monto }] }`.
+   */
+  AUSPICIOS_LISTAR: "/stands/listauspicio",
+  /**
+   * Busqueda publica de empresas del SIE (reemplaza `searchempresa` de KBServicios). Sin token:
+   * `{ TipoDocumento, NumeroDocumento | RazonSocial }` -> `{ total, entidades: [...] }`; 404 sin resultados.
+   */
+  ENTIDADES_BUSCAR: "/publico/entidades/buscar",
 } as const;
+
+/** Tipo de documento que exige la busqueda de entidades del SIE: RUC o empresa extranjera. */
+export const ENTIDADES_TIPO_DOCUMENTO = {
+  RUC: "6",
+  EXTRANJERA: "0",
+} as const;
+
+/** RUC peruano: 11 digitos. Cualquier otro documento se busca como empresa extranjera. */
+export const REGEX_RUC_ENTIDAD = /^\d{11}$/;
+
+/**
+ * La busqueda publica de entidades del SIE admite ~30 consultas por minuto por IP (todo el
+ * servidor comparte la cuota). Se cachean los resultados para no repetir la misma consulta.
+ */
+export const ENTIDADES_BUSQUEDA_CACHE = {
+  TTL_MS: 5 * 60_000,
+  MAX_ENTRADAS: 300,
+} as const;
+
+/** Mensaje cuando el SIE limita la busqueda de empresas (HTTP 429). */
+export const MENSAJE_SIE_LIMITE_BUSQUEDA =
+  "El SIE limitó temporalmente la búsqueda de empresas por exceso de consultas. Espera un par de minutos e inténtalo de nuevo.";
 
 /** Base por defecto de servicio-eventos (Pruebas) si no hay `EVENTOS_API_URL` ni `LISTSTAND_API_URL`. */
 export const EVENTOS_API_URL_DEFAULT = "https://secure2.iimp.org:8443/servicio-eventos-pruebas/api";

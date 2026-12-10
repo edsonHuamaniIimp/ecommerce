@@ -143,7 +143,7 @@
 | Ruta | MÃ©todos | DescripciÃ³n |
 |---|---|---|
 | `/api/entidades/persona` | POST | Busca personas por `documento` o `nombre` (cliente externo) |
-| `/api/entidades/empresa` | POST | Busca empresas por `nroDocument` o `razonSocial` |
+| `/api/entidades/empresa` | POST | Busca empresas por `nroDocument` o `razonSocial` en el SIE 2.0 (`/publico/entidades/buscar`); 429 si el SIE limita las consultas |
 
 ### 3.9 Consultas externas (SUNAT/RENIEC)
 
@@ -170,7 +170,7 @@
 
 | Ruta | MÃ©todos | DescripciÃ³n |
 |---|---|---|
-| `/api/auspicios/listar` | POST | Proxy autenticado a KBServicios `/rest/listauspicio` |
+| `/api/auspicios/listar` | POST | Catálogo de auspicios del evento desde el SIE 2.0 `/stands/listauspicio` (token VTA) |
 | `/api/auspicios/grabar` | POST | Proxy autenticado a KBServicios `/rest/saveauspicio` |
 
 ### 3.13 Stands / IntegraciÃ³n M2M
@@ -237,8 +237,8 @@ Vista del cliente (`pagos:view`); cada acciÃ³n valida propiedad de la facturac
 
 | Ruta | MÃ©todos | DescripciÃ³n |
 |---|---|---|
-| `/api/kbservicios/events` | POST | Lista eventos desde KBServicios (`code`, default 14) |
-| `/api/kbservicios/event-types` | POST | Lista tipos de evento desde KBServicios |
+| `/api/kbservicios/events` | POST | Lista eventos de un tipo desde el SIE 2.0 `/publico/eventos/tipo` (`code`, default 14) |
+| `/api/kbservicios/event-types` | POST | Lista tipos de evento desde el SIE 2.0 `/publico/eventos/activos` |
 
 ### 3.18 Observabilidad
 

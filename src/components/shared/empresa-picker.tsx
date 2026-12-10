@@ -89,10 +89,10 @@ export function EmpresaPicker({ seleccion, onSeleccion, label = "Empresa", fuent
   const buscarSie = async (termino: string): Promise<OpcionEmpresa[]> => {
     const lista: EmpresaEntidadDTO[] = await entidadesService.buscarEmpresas(termino);
     return lista.map((e) => ({
-      key: `sie-${e.idEmpresa || e.razonSocial}`,
+      key: `sie-${e.idEmpresa || e.documento || e.razonSocial}`,
       empresaId: null,
       titulo: e.razonSocial,
-      sub: `${e.idEmpresa}${e.documento ? ` · ${e.documento}` : ""}`,
+      sub: `${e.idEmpresa || "sin codigo SIE"}${e.documento ? ` · ${e.documento}` : ""}`,
       idEmpresa: e.idEmpresa,
       nombreEmpresa: e.razonSocial,
       ruc: e.documento || null,
@@ -107,7 +107,8 @@ export function EmpresaPicker({ seleccion, onSeleccion, label = "Empresa", fuent
       direccionFiscal: null,
       emailContacto: null,
       emailFacturacion: null,
-      seleccionable: true,
+      /* Sin codigo SIE no hay cliente al cual reservar ni facturar (salvo que el flujo lo permita). */
+      seleccionable: Boolean(e.idEmpresa) || permitirSinSie,
     }));
   };
 
