@@ -2828,6 +2828,88 @@ paths:
                 $ref: "#/components/schemas/DdExpedienteResponse"
         "409":
           description: Legal aun no cierra su revision o el estado del expediente no admite la decision
+  /debida-diligencia/derivar-comunicaciones:
+    post:
+      tags: [DebidaDiligencia]
+      summary: SIG deriva vinculos de un expediente a Comunicaciones
+      description: >
+        Requiere `dd:revision`, vinculos declarados completos y la matriz con todos los vinculos de la solicitud.
+        Sin `vinculoIds` deriva todos. Los vinculos que ya tienen caso no se duplican. Si se crearon casos nuevos,
+        avisa una sola vez (correo `dd-comunicaciones-derivacion` + campana) a los usuarios activos cuyo rol tiene
+        `dd:reputacion` (sin `admin:full`); un fallo del aviso no revierte la derivacion.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DdDerivarComunicacionesGrupo"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+            type: object
+            properties:
+              derivados: { type: integer, description: Casos nuevos creados }
+              existentes: { type: integer, description: Vinculos elegidos que ya estaban en Comunicaciones }
+              total: { type: integer }
+        "400":
+          description: Sin vinculos elegidos o vinculos que no pertenecen a la solicitud
+        "409":
+          description: Vinculos no declarados completos o la matriz no tiene todos los vinculos
+  /debida-diligencia/derivar-comunicaciones/lote:
+    post:
+      tags: [DebidaDiligencia]
+      summary: SIG deriva a Comunicaciones los vinculos marcados de varios expedientes (un solo aviso)
+      description: >
+        Una sola accion desde los checks de la matriz. Valida todos los grupos antes de crear: si uno falla
+        (el mensaje lleva el codigo del expediente) no se crea ningun caso ni se avisa. Los grupos del mismo
+        expediente se unen. Con casos nuevos envia un solo correo `dd-comunicaciones-derivacion` y una sola
+        alerta por destinatario (rol con `dd:reputacion`, sin `admin:full`), con los vinculos agrupados por
+        expediente; sin casos nuevos no avisa. Maximo `DD_DERIVACION_COMUNICACIONES_MAX_EXPEDIENTES` (200) grupos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grupos]
+              properties:
+                grupos:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    $ref: "#/components/schemas/DdDerivarComunicacionesGrupo"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - type: object
+                    properties:
+                      derivados: { type: integer }
+                      existentes: { type: integer }
+                      total: { type: integer }
+                  - type: object
+                    properties:
+                      expedientes:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            expedienteId: { type: string }
+                            codigo: { type: string }
+                            derivados: { type: integer }
+                            existentes: { type: integer }
+                            total: { type: integer }
+        "400":
+          description: Lote vacio, mas de 200 expedientes o vinculos que no pertenecen a la solicitud
+        "409":
+          description: Algun expediente sin vinculos declarados completos o con la matriz incompleta
   /debida-diligencia/legal/bandeja:
     get:
       tags: [DebidaDiligencia]
@@ -3998,6 +4080,16 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   schemas:
+    DdDerivarComunicacionesGrupo:
+      type: object
+      required: [expedienteId]
+      properties:
+        expedienteId: { type: string }
+        vinculoIds:
+          type: array
+          maxItems: 500
+          items: { type: string }
+          description: Vinculos elegidos; sin el campo se derivan todos los del expediente
     DdEmpresa:
       type: object
       properties:

@@ -64,6 +64,15 @@ export type {
 export type { DdReputacionResolverRequestDTO } from "./dd-reputacion-resolver-request.dto";
 export type { DdReputacionObservarRequestDTO } from "./dd-reputacion-observar-request.dto";
 export type { DdDeclararVinculosCompletosRequestDTO } from "./dd-declarar-vinculos-completos-request.dto";
+export type {
+  DdDerivarComunicacionesGrupoDTO,
+  DdDerivarComunicacionesLoteRequestDTO,
+} from "./dd-derivar-comunicaciones-lote-request.dto";
+export type {
+  DdDerivarComunicacionesConteoDTO,
+  DdDerivarComunicacionesExpedienteDTO,
+  DdDerivarComunicacionesLoteResponseDTO,
+} from "./dd-derivar-comunicaciones-lote-response.dto";
 export type { DdMatrizEvaluacionQueryDTO } from "./dd-matriz-evaluacion-query.dto";
 export type { DdMatrizEvaluacionFilaDTO } from "./dd-matriz-evaluacion-fila.dto";
 export type { DdMatrizEvaluacionResponseDTO } from "./dd-matriz-evaluacion-response.dto";

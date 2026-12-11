@@ -33,6 +33,7 @@ export const { GET, POST } = createRouter({
     "regularizar-vigencia": (req) => debidaDiligenciaController.regularizarVigencia(req),
     revisar: (req) => debidaDiligenciaController.revisar(req),
     "derivar-comunicaciones": (req) => debidaDiligenciaController.derivarComunicaciones(req),
+    "derivar-comunicaciones/lote": (req) => debidaDiligenciaController.derivarComunicacionesLote(req),
     "vinculos-completos": (req) => debidaDiligenciaController.declararVinculosCompletos(req),
     "legal/resolver": (req) => debidaDiligenciaController.resolverLegal(req),
     "reputacion/iniciar": (req) => debidaDiligenciaController.reputacionIniciar(req),

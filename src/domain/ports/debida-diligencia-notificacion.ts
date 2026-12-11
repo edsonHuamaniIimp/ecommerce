@@ -25,6 +25,16 @@ export interface DdNotificacionRechazada extends DdNotificacionBase {
   motivo: string | null;
 }
 
+/** Vinculos derivados a Comunicaciones en una sola accion, agrupados por expediente. */
+export interface DdNotificacionComunicaciones {
+  derivadoPor: string;
+  expedientes: {
+    codigo: string;
+    razonSocial: string;
+    vinculos: { nombre: string; tipo: string | null }[];
+  }[];
+}
+
 /** Puerto de notificaciones del modulo (correo + campana interna). */
 export interface IDebidaDiligenciaNotificacionPort {
   expedienteRecibido(datos: DdNotificacionRecibida): Promise<void>;
@@ -39,6 +49,8 @@ export interface IDebidaDiligenciaNotificacionPort {
     motivo: string | null;
     reenvio?: boolean;
   }): Promise<void>;
+  /** Un solo aviso (correo + campana) a Comunicaciones por cada derivacion de SIG, aunque incluya varios expedientes. */
+  notificarComunicaciones(datos: DdNotificacionComunicaciones): Promise<void>;
   /** Avisa a los usuarios con acceso a la matriz que el cliente reenvió la documentación. */
   notificarReenvioLogistica(datos: {
     codigo: string;

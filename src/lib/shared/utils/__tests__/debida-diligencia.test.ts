@@ -842,4 +842,23 @@ describe("decision de Legal: titulos, Gerencia y Conforme", () => {
     expect(ddUtils.veComentarioInternoLegal([], [PERMISSIONS.DD_FORMULARIO])).toBe(false);
     expect(ddUtils.veComentarioInternoLegal([], [PERMISSIONS.DD_VER])).toBe(false);
   });
+
+  it("mensajeDerivacionComunicaciones: un expediente o varios (con tope de códigos)", () => {
+    const expediente = (codigo: string, vinculos = 1) => ({
+      codigo,
+      razonSocial: `Empresa ${codigo}`,
+      vinculos: Array.from({ length: vinculos }, () => ({})),
+    });
+    expect(ddUtils.mensajeDerivacionComunicaciones([expediente("DD-2026-0001", 3)])).toBe(
+      "Empresa DD-2026-0001 (DD-2026-0001): 3 vínculo(s) por revisar.",
+    );
+    expect(ddUtils.mensajeDerivacionComunicaciones([expediente("DD-2026-0001", 2), expediente("DD-2026-0002")])).toBe(
+      "3 vínculo(s) de 2 debidas diligencias por revisar: DD-2026-0001, DD-2026-0002.",
+    );
+    const muchos = Array.from({ length: 12 }, (_, i) => expediente(`DD-2026-${String(i + 1).padStart(4, "0")}`));
+    const mensaje = ddUtils.mensajeDerivacionComunicaciones(muchos);
+    expect(mensaje).toContain("12 vínculo(s) de 12 debidas diligencias");
+    expect(mensaje).toContain("DD-2026-0010 y 2 más.");
+    expect(mensaje).not.toContain("DD-2026-0011");
+  });
 });

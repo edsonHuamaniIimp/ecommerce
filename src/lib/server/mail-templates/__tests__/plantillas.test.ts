@@ -80,6 +80,20 @@ const DATOS: { [K in keyof DatosPlantilla]: DatosPlantilla[K] } = {
   "dd-aprobada": { codigo: "DD-2026-0142", razonSocial: "Minera Cordillera S.A.C.", fechaVencimiento: "2026-11-12" },
   "dd-rechazada": { codigo: "DD-2026-0142", razonSocial: "Minera Cordillera S.A.C.", motivo: "Documentacion inconsistente." },
   "dd-legal-revision": { codigo: "DD-2026-0142", razonSocial: "Minera Cordillera S.A.C.", motivo: "Documentacion inconsistente." },
+  "dd-comunicaciones-derivacion": {
+    derivadoPor: "sig@iimp.org.pe",
+    expedientes: [
+      {
+        codigo: "DD-2026-0142",
+        razonSocial: "Minera Cordillera S.A.C.",
+        vinculos: [
+          { nombre: "Minera Cordillera S.A.C.", tipo: "empresa" },
+          { nombre: "Jorge Quispe Ramos", tipo: "representante" },
+        ],
+      },
+      { codigo: "DD-2026-0143", razonSocial: "Andes Drilling S.A.", vinculos: [{ nombre: "Ana Pérez", tipo: "beneficiario" }] },
+    ],
+  },
   "dd-subsanada": { codigo: "DD-2026-0142", razonSocial: "Minera Cordillera S.A.C.", observacionesRespondidas: 4 },
   "sgc-contrato-observado": { standCode: "523", empresa: "PRODIMIN S.A.C.", motivo: "Corrige el contrato", autoRegenerado: true, url: "https://ejemplo.pe/dashboard/solicitudes" },
   "documentos-observados": {
@@ -154,5 +168,29 @@ describe("dd-recibida: estado segun la etapa del envio", () => {
     expect(revision).toContain("En revisión por Logística");
     expect(legal).toContain("En revisión legal");
     expect(getPlantillaEmail("dd-recibida", "en", { ...base, etapa: DD_ETAPAS_ENVIO.RECIBIDA }).html).toContain("Documents received");
+  });
+
+  it("dd-comunicaciones-derivacion: un correo con los vínculos agrupados por expediente", () => {
+    const datos = DATOS["dd-comunicaciones-derivacion"];
+    const varios = getPlantillaEmail("dd-comunicaciones-derivacion", "es", datos);
+    expect(varios.subject).toBe("3 vínculos de 2 debidas diligencias derivados a Comunicaciones - IIMP");
+    expect(varios.html).toContain("DD-2026-0142");
+    expect(varios.html).toContain("DD-2026-0143");
+    expect(varios.html).toContain("Jorge Quispe Ramos");
+    expect(varios.html).toContain("(Representante legal)");
+    expect(varios.html).toContain("(Beneficiario final)");
+    expect(varios.html).toContain("/dashboard/debida-diligencia/reputacion");
+    expect(varios.html).toContain("sig@iimp.org.pe");
+
+    const uno = getPlantillaEmail("dd-comunicaciones-derivacion", "es", {
+      derivadoPor: "sig@iimp.org.pe",
+      expedientes: [{ codigo: "DD-2026-0142", razonSocial: "A & B <S.A.C.>", vinculos: [{ nombre: "Ana", tipo: null }] }],
+    });
+    expect(uno.subject).toBe("Vínculos derivados a Comunicaciones (DD-2026-0142) - IIMP");
+    expect(uno.html).toContain("A &amp; B &lt;S.A.C.&gt;");
+
+    const en = getPlantillaEmail("dd-comunicaciones-derivacion", "en", datos);
+    expect(en.subject).toContain("referred to Communications");
+    expect(en.html).toContain("(Legal representative)");
   });
 });

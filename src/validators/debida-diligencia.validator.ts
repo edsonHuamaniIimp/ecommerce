@@ -3,6 +3,8 @@ import {
   DD_ACCIONES_LEGAL,
   DD_ACCIONES_REVISION,
   DD_ALCANCES_REVISION,
+  DD_DERIVACION_COMUNICACIONES_MAX_EXPEDIENTES,
+  DD_MENSAJES,
   DD_DOCUMENTO_ESTADOS,
   DD_DOCUMENTOS,
   DD_MAX_DOCUMENTOS_EXPEDIENTE,
@@ -167,6 +169,14 @@ export const ddRevisarSchema = z
 export const ddDerivarComunicacionesSchema = z.object({
   expedienteId: z.string().min(1, "expedienteId requerido"),
   vinculoIds: z.array(z.string().min(1)).max(500).optional(),
+});
+
+/** Derivacion a Comunicaciones en lote (checks de la matriz): un grupo por expediente. */
+export const ddDerivarComunicacionesLoteSchema = z.object({
+  grupos: z
+    .array(ddDerivarComunicacionesSchema)
+    .min(1, DD_MENSAJES.DERIVACION_SIN_VINCULOS)
+    .max(DD_DERIVACION_COMUNICACIONES_MAX_EXPEDIENTES, DD_MENSAJES.DERIVACION_DEMASIADOS_EXPEDIENTES),
 });
 
 /** Declaracion de SIG: todos los vinculos de la solicitud estan revisados y completos. */

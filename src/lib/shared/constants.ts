@@ -1907,6 +1907,9 @@ export const DD_FILTRO_SIN_INICIAR = "sin_iniciar";
 /** Maximo de empresas por pagina en la matriz/exportacion del panel. */
 export const DD_MATRIZ_PER_PAGE_MAX = 500;
 
+/** Maximo de expedientes que SIG deriva a Comunicaciones en una sola accion (un solo aviso). */
+export const DD_DERIVACION_COMUNICACIONES_MAX_EXPEDIENTES = 200;
+
 /** Mensajes de validacion reutilizados por frontend y backend. */
 export const DD_MENSAJES = {
   /** Regla «Exigir evidencia por campo aplicable» (Configuración DD); se completa con los criterios. */
@@ -1937,6 +1940,10 @@ export const DD_MENSAJES = {
     "Legal aún no cierra su revisión de esta DD (en revisión legal, pendiente de Gerencia o esperando la respuesta del cliente a Requiere DD reforzada). El APTO se registra cuando Legal devuelva el expediente a Logística.",
   /** APTO de la DD en un estado del expediente que no admite aprobacion. */
   APTO_ESTADO_NO_PERMITIDO: "El expediente no admite APTO en su estado actual.",
+  /** Derivacion a Comunicaciones sin vinculos elegidos. */
+  DERIVACION_SIN_VINCULOS: "Selecciona al menos un vínculo",
+  /** Derivacion a Comunicaciones con mas expedientes de los permitidos en una sola accion. */
+  DERIVACION_DEMASIADOS_EXPEDIENTES: `Selecciona como máximo ${DD_DERIVACION_COMUNICACIONES_MAX_EXPEDIENTES} expedientes por derivación a Comunicaciones.`,
   /** El cliente responde a "Requiere DD reforzada": su comentario es obligatorio. */
   LEGAL_RESPUESTA_OBLIGATORIA: "Escribe tu respuesta a Legal antes de enviar.",
   /** Decision de Legal no disponible en la etapa actual del expediente. */
@@ -2620,6 +2627,21 @@ export const DD_MATRIZ_TIPO_VINCULO_LABELS: Record<DdMatrizTipoVinculo, string> 
   [DD_MATRIZ_TIPOS_VINCULO.BENEFICIARIO]: "Beneficiario final",
   [DD_MATRIZ_TIPOS_VINCULO.VINCULADO]: "Persona / empresa vinculada",
 };
+
+/** Etiquetas en ingles del tipo de vinculo (correos en ingles). */
+export const DD_MATRIZ_TIPO_VINCULO_LABELS_EN: Record<DdMatrizTipoVinculo, string> = {
+  [DD_MATRIZ_TIPOS_VINCULO.EMPRESA]: "Company",
+  [DD_MATRIZ_TIPOS_VINCULO.REPRESENTANTE]: "Legal representative",
+  [DD_MATRIZ_TIPOS_VINCULO.BENEFICIARIO]: "Ultimate beneficial owner",
+  [DD_MATRIZ_TIPOS_VINCULO.VINCULADO]: "Related person / company",
+};
+
+/** Aviso a Comunicaciones cuando SIG deriva vinculos (campana). */
+export const DD_NOTIFICACION_COMUNICACIONES = {
+  TITULO: "Vínculos derivados a Comunicaciones",
+  /** Codigos de expediente que se listan en la campana antes de resumir con "y N más". */
+  MAX_CODIGOS_ALERTA: 10,
+} as const;
 
 /** Etiquetas del vinculo "vinculado" segun el documento declarado (RUC = empresa, DNI/CE/pasaporte = persona). */
 export const DD_MATRIZ_TIPO_VINCULO_EMPRESA_VINCULADA_LABEL = "Empresa vinculada";

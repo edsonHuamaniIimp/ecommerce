@@ -13,6 +13,7 @@ import type { IDebidaDiligenciaDocumentoValidator } from "@/domain/ports/debida-
 import {
   DD_ESTADOS,
   DD_MENSAJES,
+  DD_DERIVACION_COMUNICACIONES_MAX_EXPEDIENTES,
   DD_ORIGENES,
   DD_RESULTADOS,
   PERMISSIONS,
@@ -53,11 +54,14 @@ const EXPEDIENTE = {
 function servicioCon(
   repo: IDebidaDiligenciaRepository,
   configuracion: Pick<IDdConfiguracionRepository, "obtener"> | null = null,
+  notificaciones: Partial<IDebidaDiligenciaNotificacionPort> = {
+    notificarComunicaciones: vi.fn().mockResolvedValue(undefined),
+  },
 ) {
   return new DebidaDiligenciaApplicationService(
     repo,
     { findEmpresaIdDeUsuario: vi.fn().mockResolvedValue(EMPRESA.id) } as unknown as IAuthRepository,
-    {} as IDebidaDiligenciaNotificacionPort,
+    notificaciones as IDebidaDiligenciaNotificacionPort,
     {} as IDebidaDiligenciaDocumentoValidator,
     configuracion as IDdConfiguracionRepository | undefined,
   );
@@ -349,5 +353,171 @@ describe("derivación incremental a Comunicaciones", () => {
   });
 });
 
+const EXPEDIENTE_2 = {
+  ...EXPEDIENTE,
+  id: "exp-2",
+  codigo: "DD-2026-0002",
+  empresa: { ...EMPRESA, id: "emp-2", razonSocial: "ANDES S.A.C." },
+} as unknown as DdExpedienteEntity;
 
+/** Repo con dos expedientes completos: exp-1 (YURA, Ana Pérez) y exp-2 (ANDES, Luis Soto). */
+function repoLote(): IDebidaDiligenciaRepository {
+  const repo = crearRepo();
+  const porId = <T>(uno: T, dos: T) => async (id: string) => (id === EXPEDIENTE_2.id ? dos : uno);
+  (repo.findExpedientePorId as ReturnType<typeof vi.fn>).mockImplementation(porId(EXPEDIENTE, EXPEDIENTE_2));
+  (repo.listarNombresMatriz as ReturnType<typeof vi.fn>).mockImplementation(
+    porId(["YURA S.A.", "Ana Pérez"], ["ANDES S.A.C.", "Ana Pérez"]),
+  );
+  (repo.listarVinculosReputacion as ReturnType<typeof vi.fn>).mockImplementation(
+    porId(
+      [
+        { id: "v-empresa", nombre: "YURA S.A.", tipo: "empresa", tipoDocumento: "RUC", documento: "20312372895" },
+        { id: "v-rep", nombre: "Ana Pérez", tipo: "representante", tipoDocumento: "DNI", documento: "12345678" },
+      ],
+      [
+        { id: "w-empresa", nombre: "ANDES S.A.C.", tipo: "empresa", tipoDocumento: "RUC", documento: "20100000001" },
+        { id: "w-ben", nombre: "Luis Soto", tipo: "beneficiario", tipoDocumento: "DNI", documento: "87654321" },
+      ],
+    ),
+  );
+  return repo;
+}
 
+describe("derivación a Comunicaciones: un solo aviso por acción", () => {
+  it("lote de dos expedientes: crea los casos de cada uno y avisa una sola vez agrupado por expediente", async () => {
+    const repo = repoLote();
+    const notificarComunicaciones = vi.fn().mockResolvedValue(undefined);
+    const servicio = servicioCon(repo, null, { notificarComunicaciones });
+
+    const resultado = await servicio.derivarComunicacionesLote(
+      {
+        grupos: [
+          { expedienteId: EXPEDIENTE.id, vinculoIds: ["v-rep"] },
+          { expedienteId: EXPEDIENTE_2.id, vinculoIds: ["w-empresa", "w-ben"] },
+        ],
+      },
+      SESION,
+    );
+
+    expect(repo.crearCasosReputacion).toHaveBeenCalledTimes(2);
+    expect(notificarComunicaciones).toHaveBeenCalledTimes(1);
+    expect(notificarComunicaciones).toHaveBeenCalledWith({
+      derivadoPor: SESION.email,
+      expedientes: [
+        { codigo: "DD-2026-0001", razonSocial: "YURA S.A.", vinculos: [{ nombre: "Ana Pérez", tipo: "representante" }] },
+        {
+          codigo: "DD-2026-0002",
+          razonSocial: "ANDES S.A.C.",
+          vinculos: [
+            { nombre: "ANDES S.A.C.", tipo: "empresa" },
+            { nombre: "Luis Soto", tipo: "beneficiario" },
+          ],
+        },
+      ],
+    });
+    expect(resultado).toEqual({
+      derivados: 3,
+      existentes: 0,
+      total: 3,
+      expedientes: [
+        { expedienteId: "exp-1", codigo: "DD-2026-0001", derivados: 1, existentes: 0, total: 1 },
+        { expedienteId: "exp-2", codigo: "DD-2026-0002", derivados: 2, existentes: 0, total: 2 },
+      ],
+    });
+  });
+
+  it("si un expediente del lote no pasa la validación no crea nada ni avisa (el error lleva su código)", async () => {
+    const repo = repoLote();
+    (repo.findExpedientePorId as ReturnType<typeof vi.fn>).mockImplementation(async (id: string) =>
+      id === EXPEDIENTE_2.id ? { ...EXPEDIENTE_2, vinculosCompletos: false } : EXPEDIENTE,
+    );
+    const notificarComunicaciones = vi.fn().mockResolvedValue(undefined);
+    const servicio = servicioCon(repo, null, { notificarComunicaciones });
+
+    await expect(
+      servicio.derivarComunicacionesLote(
+        { grupos: [{ expedienteId: EXPEDIENTE.id }, { expedienteId: EXPEDIENTE_2.id }] },
+        SESION,
+      ),
+    ).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/^DD-2026-0002: /) });
+    expect(repo.crearCasosReputacion).not.toHaveBeenCalled();
+    expect(notificarComunicaciones).not.toHaveBeenCalled();
+  });
+
+  it("une los grupos repetidos del mismo expediente en un solo bloque del aviso", async () => {
+    const repo = repoLote();
+    const notificarComunicaciones = vi.fn().mockResolvedValue(undefined);
+    const servicio = servicioCon(repo, null, { notificarComunicaciones });
+
+    await servicio.derivarComunicacionesLote(
+      {
+        grupos: [
+          { expedienteId: EXPEDIENTE.id, vinculoIds: ["v-rep"] },
+          { expedienteId: EXPEDIENTE.id, vinculoIds: ["v-empresa"] },
+        ],
+      },
+      SESION,
+    );
+
+    expect(repo.crearCasosReputacion).toHaveBeenCalledTimes(1);
+    expect(notificarComunicaciones).toHaveBeenCalledTimes(1);
+    const aviso = notificarComunicaciones.mock.calls[0]?.[0] as { expedientes: { vinculos: unknown[] }[] };
+    expect(aviso.expedientes).toHaveLength(1);
+    expect(aviso.expedientes[0]?.vinculos).toHaveLength(2);
+  });
+
+  it("la derivación de un expediente (vista del vínculo / revisión) también avisa una sola vez", async () => {
+    const repo = repoLote();
+    const notificarComunicaciones = vi.fn().mockResolvedValue(undefined);
+    const servicio = servicioCon(repo, null, { notificarComunicaciones });
+
+    const resultado = await servicio.derivarComunicaciones({ expedienteId: EXPEDIENTE.id }, SESION);
+
+    expect(resultado).toEqual({ derivados: 2, existentes: 0, total: 2 });
+    expect(notificarComunicaciones).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin vínculos nuevos (ya estaban en Comunicaciones) no avisa", async () => {
+    const repo = repoLote();
+    (repo.listarVinculosConCasoReputacion as ReturnType<typeof vi.fn>).mockResolvedValue(["v-empresa", "v-rep"]);
+    const notificarComunicaciones = vi.fn().mockResolvedValue(undefined);
+    const servicio = servicioCon(repo, null, { notificarComunicaciones });
+
+    const resultado = await servicio.derivarComunicacionesLote({ grupos: [{ expedienteId: EXPEDIENTE.id }] }, SESION);
+
+    expect(resultado.derivados).toBe(0);
+    expect(repo.crearCasosReputacion).not.toHaveBeenCalled();
+    expect(notificarComunicaciones).not.toHaveBeenCalled();
+  });
+
+  it("si el aviso falla, la derivación queda registrada", async () => {
+    const repo = repoLote();
+    const notificarComunicaciones = vi.fn().mockRejectedValue(new Error("Resend caído"));
+    const servicio = servicioCon(repo, null, { notificarComunicaciones });
+
+    const resultado = await servicio.derivarComunicacionesLote(
+      { grupos: [{ expedienteId: EXPEDIENTE.id, vinculoIds: ["v-rep"] }] },
+      SESION,
+    );
+
+    expect(resultado.derivados).toBe(1);
+    expect(repo.crearCasosReputacion).toHaveBeenCalledTimes(1);
+    expect(notificarComunicaciones).toHaveBeenCalledTimes(1);
+  });
+
+  it("rechaza un lote vacío o con más expedientes que el máximo", async () => {
+    const servicio = servicioCon(repoLote());
+
+    await expect(servicio.derivarComunicacionesLote({ grupos: [] }, SESION)).rejects.toMatchObject({
+      status: 400,
+      message: DD_MENSAJES.DERIVACION_SIN_VINCULOS,
+    });
+    const grupos = Array.from({ length: DD_DERIVACION_COMUNICACIONES_MAX_EXPEDIENTES + 1 }, (_, i) => ({
+      expedienteId: `exp-${i}`,
+    }));
+    await expect(servicio.derivarComunicacionesLote({ grupos }, SESION)).rejects.toMatchObject({
+      status: 400,
+      message: DD_MENSAJES.DERIVACION_DEMASIADOS_EXPEDIENTES,
+    });
+  });
+});

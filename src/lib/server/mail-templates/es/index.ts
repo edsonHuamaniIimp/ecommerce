@@ -1,4 +1,4 @@
-import { DD_ETAPAS_ENVIO, DD_RUTAS, INVITACION_CUENTA_MINUTOS_VIGENCIA, REGISTRO_CODIGO, RESULTADOS_APROBACION, TIPOS_COMPROBANTE } from "@/lib/shared/constants";
+import { DD_ETAPAS_ENVIO, DD_MATRIZ_TIPO_VINCULO_LABELS, DD_RUTAS, INVITACION_CUENTA_MINUTOS_VIGENCIA, REGISTRO_CODIGO, RESULTADOS_APROBACION, TIPOS_COMPROBANTE } from "@/lib/shared/constants";
 import { getAppUrl } from "@/lib/server/app-url";
 import { PIE_ES, envoltura, esc, fila, listaHtml } from "../i18n";
 import type { PlantillasEmail } from "../tipos";
@@ -648,6 +648,45 @@ export const plantillasEs: PlantillasEmail = {
       PIE_ES,
     ),
   }),
+
+  "dd-comunicaciones-derivacion": ({ derivadoPor, expedientes }) => {
+    const totalVinculos = expedientes.reduce((suma, expediente) => suma + expediente.vinculos.length, 0);
+    const unico = expedientes.length === 1 ? expedientes[0] : null;
+    const tipoDe = (tipo: string | null) =>
+      tipo ? ((DD_MATRIZ_TIPO_VINCULO_LABELS as Record<string, string>)[tipo] ?? tipo) : "";
+    const bloques = expedientes
+      .map(
+        (expediente) => `
+          <table style="width:100%;border-collapse:collapse;margin:16px 0 4px;font-size:14px">
+            ${fila("Expediente", esc(expediente.codigo))}
+            ${fila("Empresa", esc(expediente.razonSocial))}
+          </table>
+          ${listaHtml(
+            expediente.vinculos.map((vinculo) => {
+              const tipo = tipoDe(vinculo.tipo);
+              return `<strong>${esc(vinculo.nombre)}</strong>${tipo ? ` <span style="color:#64748b">(${esc(tipo)})</span>` : ""}`;
+            }),
+          )}`,
+      )
+      .join("");
+    return {
+      subject: unico
+        ? `Vínculos derivados a Comunicaciones (${unico.codigo}) - IIMP`
+        : `${totalVinculos} vínculos de ${expedientes.length} debidas diligencias derivados a Comunicaciones - IIMP`,
+      html: envoltura(
+        "Vínculos derivados a Comunicaciones",
+        `
+          <p>SIG derivó <strong>${totalVinculos} vínculo(s)</strong> de ${expedientes.length} debida(s) diligencia(s) para la revisión reputacional.</p>
+          ${bloques}
+          <p style="font-size:13px;color:#475569">Derivado por: ${esc(derivadoPor)}</p>
+          <div style="text-align:center;margin:20px 0">
+            <a href="${getAppUrl()}${DD_RUTAS.REPUTACION}" style="display:inline-block;background:#1b365d;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Revisar en Comunicaciones</a>
+          </div>
+        `,
+        PIE_ES,
+      ),
+    };
+  },
 
   "dd-subsanada": ({ codigo, razonSocial, observacionesRespondidas }) => ({
     subject: `Debida diligencia subsanada (${codigo}) - IIMP`,

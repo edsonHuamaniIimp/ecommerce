@@ -3,9 +3,11 @@ import "server-only";
 import { prisma } from "@/lib/server/db";
 import { enviarEmailPlantilla } from "@/lib/server/email";
 import { dateUtils } from "@/lib/shared/utils/date";
-import { ALERTA_TIPOS, DD_RUTAS, PERMISSIONS, ROLES } from "@/lib/shared/constants";
+import { ALERTA_TIPOS, DD_NOTIFICACION_COMUNICACIONES, DD_RUTAS, PERMISSIONS, ROLES } from "@/lib/shared/constants";
+import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import type {
   DdNotificacionAprobada,
+  DdNotificacionComunicaciones,
   DdNotificacionObservada,
   DdNotificacionRecibida,
   DdNotificacionRechazada,
@@ -138,6 +140,47 @@ export class DebidaDiligenciaNotificacion implements IDebidaDiligenciaNotificaci
       });
     } catch {
       /* La notificacion no debe bloquear la resolucion del caso. */
+    }
+  }
+
+  async notificarComunicaciones(datos: DdNotificacionComunicaciones): Promise<void> {
+    try {
+      if (datos.expedientes.length === 0) return;
+      /*
+       * Solo roles con `dd:reputacion` asignado explicitamente (Comunicaciones), igual que el aviso
+       * de reenvio: los admin (`admin:full`) ven la vista pero no atienden la revision reputacional.
+       */
+      const usuarios = await prisma.userRole.findMany({
+        where: {
+          flgActivo: true,
+          role: { permisos: { has: PERMISSIONS.DD_REPUTACION } },
+        },
+        select: { userId: true, email: true },
+      });
+      const destinatarios = [...new Map(usuarios.map((usuario) => [usuario.userId, usuario])).values()];
+      if (destinatarios.length === 0) return;
+
+      await prisma.alerta.createMany({
+        data: destinatarios.map((usuario) => ({
+          userId: usuario.userId,
+          tipo: ALERTA_TIPOS.DD_REPUTACION,
+          titulo: DD_NOTIFICACION_COMUNICACIONES.TITULO,
+          mensaje: ddUtils.mensajeDerivacionComunicaciones(datos.expedientes),
+          url: DD_RUTAS.REPUTACION,
+        })),
+      });
+      await Promise.all(
+        destinatarios.map((usuario) =>
+          enviarEmailPlantilla({
+            plantilla: "dd-comunicaciones-derivacion",
+            to: usuario.email,
+            idioma: null,
+            datos: { derivadoPor: datos.derivadoPor, expedientes: datos.expedientes },
+          }).catch(() => undefined),
+        ),
+      );
+    } catch {
+      /* La notificacion no debe bloquear la derivacion. */
     }
   }
 

@@ -7,6 +7,9 @@ import type {
   DdBandejaResult,
   DdClientesParams,
   DdClientesResult,
+  DdDerivacionComunicacionesGrupo,
+  DdDerivacionComunicacionesLoteResultado,
+  DdDerivacionComunicacionesResultado,
   DdEmpresaEstadoEntity,
   DdEmpresaResumen,
   DdEvaluacionEmpresa,
@@ -70,6 +73,7 @@ import {
   DD_DOCUMENTOS_REQUERIDOS,
   DD_EVENTO_TODOS,
   DD_MENSAJES,
+  DD_DERIVACION_COMUNICACIONES_MAX_EXPEDIENTES,
   DD_TIPOS_DOCUMENTO_VINCULO,
   DD_IMPORT_EVENTO_TIPOS,
   DD_PER_PAGE_MAX,
@@ -90,6 +94,14 @@ import { dateUtils } from "@/lib/shared/utils/date";
 import { ddCierreAutomaticoUtils } from "@/lib/shared/utils/dd-cierre-automatico";
 import { CONFIG_DEFAULT } from "@/application/debida-diligencia/dd-configuracion-service";
 import { normalizarTexto } from "@/lib/shared/utils/normalizar-texto";
+
+/** Plan de un grupo de la derivacion a Comunicaciones: casos nuevos calculados antes de escribir. */
+interface DdPlanDerivacionComunicaciones {
+  expediente: DdExpedienteEntity;
+  nuevos: { vinculoId: string | null; nombreARevisar: string; tipo: string | null }[];
+  existentes: number;
+  total: number;
+}
 
 export interface DdSession {
   email: string;
@@ -2214,18 +2226,135 @@ export class DebidaDiligenciaApplicationService {
 
   /**
    * Deriva manualmente los nombres del expediente (empresa, representante y
-   * beneficiarios) a la revision reputacional de Comunicaciones.
+   * beneficiarios) a la revision reputacional de Comunicaciones. Es un lote de un solo grupo:
+   * crea los casos nuevos y avisa una sola vez a Comunicaciones.
    */
   async derivarComunicaciones(
-    dto: { expedienteId: string; vinculoIds?: string[] },
+    dto: DdDerivacionComunicacionesGrupo,
     session: DdSession,
-  ): Promise<{ derivados: number; existentes: number; total: number }> {
+  ): Promise<DdDerivacionComunicacionesResultado> {
+    const { derivados, existentes, total } = await this.derivarComunicacionesLote({ grupos: [dto] }, session);
+    return { derivados, existentes, total };
+  }
+
+  /**
+   * Deriva a Comunicaciones, en una sola accion, los vinculos elegidos de uno o varios expedientes
+   * (los checks de la matriz). 1) Valida todos los grupos: si uno falla no se crea nada.
+   * 2) Crea los casos nuevos de cada expediente (auditoria e historial por expediente).
+   * 3) Avisa una sola vez a Comunicaciones (correo + campana) con los vinculos agrupados por
+   * expediente; si no hubo vinculos nuevos no avisa.
+   */
+  async derivarComunicacionesLote(
+    dto: { grupos: DdDerivacionComunicacionesGrupo[] },
+    session: DdSession,
+  ): Promise<DdDerivacionComunicacionesLoteResultado> {
     this.exigirPermiso(session, PERMISSIONS.DD_REVISION);
-    const expediente = await this.repo.findExpedientePorId(dto.expedienteId);
+    const grupos = this.unirGruposDerivacion(dto.grupos);
+    if (grupos.length === 0) {
+      throw new DomainError(DD_MENSAJES.DERIVACION_SIN_VINCULOS, API_ERROR_CODES.VALIDATION, 400);
+    }
+    if (grupos.length > DD_DERIVACION_COMUNICACIONES_MAX_EXPEDIENTES) {
+      throw new DomainError(DD_MENSAJES.DERIVACION_DEMASIADOS_EXPEDIENTES, API_ERROR_CODES.VALIDATION, 400);
+    }
+
+    const conCodigo = grupos.length > 1;
+    const planes: DdPlanDerivacionComunicaciones[] = [];
+    for (const grupo of grupos) {
+      planes.push(await this.planDerivacionComunicaciones(grupo, conCodigo));
+    }
+
+    for (const plan of planes) {
+      if (plan.nuevos.length === 0) continue;
+      const { expediente, nuevos } = plan;
+      await this.repo.crearCasosReputacion(
+        expediente.id,
+        nuevos.map((caso) => ({
+          vinculoId: caso.vinculoId,
+          nombreARevisar: caso.nombreARevisar,
+          sitioWeb: expediente.sitioWeb,
+          derivadoPor: session.email,
+        })),
+      );
+      await this.repo.registrarAuditoria(
+        "derivar-comunicaciones",
+        `debida_diligencia:${expediente.codigo}`,
+        session.email,
+        `Logística derivó ${nuevos.length} vínculo(s) a Comunicaciones`,
+      );
+      await this.registrarHistorial(expediente.id, {
+        tipo: DD_HISTORIAL_TIPOS.DERIVACION_COMUNICACIONES,
+        area: DD_OBSERVACION_AREAS.COMUNICACION,
+        estado: expediente.estado,
+        titulo: "Revisión reputacional derivada",
+        detalle: `Logística derivó ${nuevos.length} vínculo(s) a Comunicaciones.`,
+        actor: session.email,
+        metadata: { vinculos: nuevos.length, existentes: plan.existentes },
+      });
+      await this.repo.iniciarRevisionSiRecibida(expediente.id, session.email, `Derivó ${nuevos.length} vínculo(s) a Comunicaciones.`);
+    }
+
+    const derivadas = planes.filter((plan) => plan.nuevos.length > 0);
+    if (derivadas.length > 0) {
+      try {
+        await this.notificaciones.notificarComunicaciones({
+          derivadoPor: session.email,
+          expedientes: derivadas.map((plan) => ({
+            codigo: plan.expediente.codigo,
+            razonSocial: plan.expediente.empresa.razonSocial,
+            vinculos: plan.nuevos.map((caso) => ({ nombre: caso.nombreARevisar, tipo: caso.tipo })),
+          })),
+        });
+      } catch {
+        /* El aviso no debe bloquear ni deshacer la derivacion ya registrada. */
+      }
+    }
+
+    const expedientes = planes.map((plan) => ({
+      expedienteId: plan.expediente.id,
+      codigo: plan.expediente.codigo,
+      derivados: plan.nuevos.length,
+      existentes: plan.existentes,
+      total: plan.total,
+    }));
+    return {
+      derivados: expedientes.reduce((suma, item) => suma + item.derivados, 0),
+      existentes: expedientes.reduce((suma, item) => suma + item.existentes, 0),
+      total: expedientes.reduce((suma, item) => suma + item.total, 0),
+      expedientes,
+    };
+  }
+
+  /** Une los grupos del mismo expediente; un grupo sin vinculoIds deriva el expediente completo. */
+  private unirGruposDerivacion(grupos: DdDerivacionComunicacionesGrupo[]): DdDerivacionComunicacionesGrupo[] {
+    const porExpediente = new Map<string, string[] | undefined>();
+    for (const grupo of grupos) {
+      if (!porExpediente.has(grupo.expedienteId)) {
+        porExpediente.set(grupo.expedienteId, grupo.vinculoIds ? [...grupo.vinculoIds] : undefined);
+        continue;
+      }
+      const actuales = porExpediente.get(grupo.expedienteId);
+      porExpediente.set(
+        grupo.expedienteId,
+        actuales && grupo.vinculoIds ? [...actuales, ...grupo.vinculoIds] : undefined,
+      );
+    }
+    return [...porExpediente].map(([expedienteId, vinculoIds]) => ({ expedienteId, vinculoIds }));
+  }
+
+  /**
+   * Valida un grupo y calcula sus casos nuevos sin escribir nada. Con `conCodigo` (lote de varios
+   * expedientes) los errores llevan el codigo del expediente.
+   */
+  private async planDerivacionComunicaciones(
+    grupo: DdDerivacionComunicacionesGrupo,
+    conCodigo: boolean,
+  ): Promise<DdPlanDerivacionComunicaciones> {
+    const expediente = await this.repo.findExpedientePorId(grupo.expedienteId);
     if (!expediente) throw new DomainError("Expediente no encontrado", API_ERROR_CODES.NOT_FOUND, 404);
+    const conPrefijo = (mensaje: string) => (conCodigo ? `${expediente.codigo}: ${mensaje}` : mensaje);
     if (!expediente.vinculosCompletos) {
       throw new DomainError(
-        "Aún no se ha declarado que todos los vínculos de la solicitud están registrados y completos.",
+        conPrefijo("Aún no se ha declarado que todos los vínculos de la solicitud están registrados y completos."),
         API_ERROR_CODES.CONFLICT,
         409,
       );
@@ -2235,21 +2364,17 @@ export class DebidaDiligenciaApplicationService {
       await this.vinculosFaltantesEnMatriz(expediente);
     if (faltantes.length > 0) {
       throw new DomainError(
-        `La matriz no tiene todos los vínculos de la solicitud. Sincroniza o crea estos vínculos antes de derivar: ${faltantes.join(", ")}`,
+        conPrefijo(`La matriz no tiene todos los vínculos de la solicitud. Sincroniza o crea estos vínculos antes de derivar: ${faltantes.join(", ")}`),
         API_ERROR_CODES.CONFLICT,
         409,
       );
     }
 
     const vinculos = await this.repo.listarVinculosReputacion(expediente.id);
-    const idsSolicitados = dto.vinculoIds ? [...new Set(dto.vinculoIds)] : null;
+    const idsSolicitados = grupo.vinculoIds ? [...new Set(grupo.vinculoIds)] : null;
     if (idsSolicitados && idsSolicitados.length === 0) {
-      throw new DomainError("Selecciona al menos un vínculo", API_ERROR_CODES.VALIDATION, 400);
+      throw new DomainError(conPrefijo(DD_MENSAJES.DERIVACION_SIN_VINCULOS), API_ERROR_CODES.VALIDATION, 400);
     }
-
-    let nuevos: { vinculoId: string | null; nombreARevisar: string }[] = [];
-    let total = 0;
-    let existentesCount = 0;
 
     if (vinculos.length > 0) {
       const seleccionados = idsSolicitados
@@ -2257,66 +2382,33 @@ export class DebidaDiligenciaApplicationService {
         : vinculos;
       if (idsSolicitados && seleccionados.length !== idsSolicitados.length) {
         throw new DomainError(
-          "Uno o más vínculos seleccionados no pertenecen a la solicitud",
+          conPrefijo("Uno o más vínculos seleccionados no pertenecen a la solicitud"),
           API_ERROR_CODES.VALIDATION,
           400,
         );
       }
 
       const conCaso = new Set(await this.repo.listarVinculosConCasoReputacion(expediente.id));
-      nuevos = seleccionados
+      const nuevos = seleccionados
         .filter((vinculo) => !conCaso.has(vinculo.id))
-        .map((vinculo) => ({ vinculoId: vinculo.id, nombreARevisar: vinculo.nombre }));
-      total = seleccionados.length;
-      existentesCount = total - nuevos.length;
-    } else {
-      /* Compatibilidad con expedientes sin filas de matriz. */
-      const nombres = [...new Set([...nombresExpediente, ...nombresMatriz])];
-      if (nombres.length === 0) {
-        throw new DomainError("El expediente no tiene nombres para derivar", API_ERROR_CODES.VALIDATION, 400);
-      }
-      const existentes = new Set(
-        (await this.repo.listarNombresReputacion(expediente.id)).map((nombre) =>
-          nombre.toLocaleLowerCase(),
-        ),
-      );
-      nuevos = nombres
-        .filter((nombre) => !existentes.has(nombre.toLocaleLowerCase()))
-        .map((nombre) => ({ vinculoId: null, nombreARevisar: nombre }));
-      total = nombres.length;
-      existentesCount = existentes.size;
+        .map((vinculo) => ({ vinculoId: vinculo.id, nombreARevisar: vinculo.nombre, tipo: vinculo.tipo }));
+      return { expediente, nuevos, existentes: seleccionados.length - nuevos.length, total: seleccionados.length };
     }
 
-    if (nuevos.length === 0) {
-      return { derivados: 0, existentes: existentesCount, total };
+    /* Compatibilidad con expedientes sin filas de matriz. */
+    const nombres = [...new Set([...nombresExpediente, ...nombresMatriz])];
+    if (nombres.length === 0) {
+      throw new DomainError(conPrefijo("El expediente no tiene nombres para derivar"), API_ERROR_CODES.VALIDATION, 400);
     }
-
-    await this.repo.crearCasosReputacion(
-      expediente.id,
-      nuevos.map((caso) => ({
-        vinculoId: caso.vinculoId,
-        nombreARevisar: caso.nombreARevisar,
-        sitioWeb: expediente.sitioWeb,
-        derivadoPor: session.email,
-      })),
+    const existentes = new Set(
+      (await this.repo.listarNombresReputacion(expediente.id)).map((nombre) =>
+        nombre.toLocaleLowerCase(),
+      ),
     );
-    await this.repo.registrarAuditoria(
-      "derivar-comunicaciones",
-      `debida_diligencia:${expediente.codigo}`,
-      session.email,
-      `Logística derivó ${nuevos.length} vínculo(s) a Comunicaciones`,
-    );
-    await this.registrarHistorial(expediente.id, {
-      tipo: DD_HISTORIAL_TIPOS.DERIVACION_COMUNICACIONES,
-      area: DD_OBSERVACION_AREAS.COMUNICACION,
-      estado: expediente.estado,
-      titulo: "Revisión reputacional derivada",
-      detalle: `Logística derivó ${nuevos.length} vínculo(s) a Comunicaciones.`,
-      actor: session.email,
-      metadata: { vinculos: nuevos.length, existentes: existentesCount },
-    });
-    await this.repo.iniciarRevisionSiRecibida(expediente.id, session.email, `Derivó ${nuevos.length} vínculo(s) a Comunicaciones.`);
-    return { derivados: nuevos.length, existentes: existentesCount, total };
+    const nuevos = nombres
+      .filter((nombre) => !existentes.has(nombre.toLocaleLowerCase()))
+      .map((nombre) => ({ vinculoId: null, nombreARevisar: nombre, tipo: null }));
+    return { expediente, nuevos, existentes: existentes.size, total: nombres.length };
   }
 
   /** Panel del modulo: KPIs y agregados de vigencia/vinculo. */

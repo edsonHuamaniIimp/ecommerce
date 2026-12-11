@@ -9,6 +9,9 @@ import type {
   DdEmpresasResponseDTO,
   DdEnviarRequestDTO,
   DdDeclararVinculosCompletosRequestDTO,
+  DdDerivarComunicacionesConteoDTO,
+  DdDerivarComunicacionesLoteRequestDTO,
+  DdDerivarComunicacionesLoteResponseDTO,
   DdExpedienteDTO,
   DdGuardarRequestDTO,
   DdHistorialResponseDTO,
@@ -144,9 +147,17 @@ export const debidaDiligenciaService = {
 
   /** Deriva manualmente empresa, representante y beneficiarios a Comunicaciones. */
   derivarComunicaciones(expedienteId: string, vinculoIds?: string[]) {
-    return internalApi.post<{ derivados: number; existentes: number; total: number }>(
+    return internalApi.post<DdDerivarComunicacionesConteoDTO>(
       "/api/debida-diligencia/derivar-comunicaciones",
       { expedienteId, vinculoIds },
+    );
+  },
+
+  /** Deriva en una sola accion los vinculos marcados de varios expedientes (un solo aviso a Comunicaciones). */
+  derivarComunicacionesLote(body: DdDerivarComunicacionesLoteRequestDTO) {
+    return internalApi.post<DdDerivarComunicacionesLoteResponseDTO>(
+      "/api/debida-diligencia/derivar-comunicaciones/lote",
+      body,
     );
   },
 

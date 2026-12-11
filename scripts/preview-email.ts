@@ -93,6 +93,20 @@ const DATOS: { [K in PlantillaEmailKind]: DatosPlantilla[K] } = {
   "dd-aprobada": { codigo: "DD-2026-0142", razonSocial: "Minera Cordillera S.A.C.", fechaVencimiento: "2026-11-12" },
   "dd-rechazada": { codigo: "DD-2026-0142", razonSocial: "Minera Cordillera S.A.C.", motivo: "Documentacion inconsistente." },
   "dd-legal-revision": { codigo: "DD-2026-0142", razonSocial: "Minera Cordillera S.A.C.", motivo: "Documentacion inconsistente." },
+  "dd-comunicaciones-derivacion": {
+    derivadoPor: "sig@iimp.org.pe",
+    expedientes: [
+      {
+        codigo: "DD-2026-0142",
+        razonSocial: "Minera Cordillera S.A.C.",
+        vinculos: [
+          { nombre: "Minera Cordillera S.A.C.", tipo: "empresa" },
+          { nombre: "Jorge Quispe Ramos", tipo: "representante" },
+        ],
+      },
+      { codigo: "DD-2026-0143", razonSocial: "Andes Drilling S.A.", vinculos: [{ nombre: "Ana Pérez", tipo: "beneficiario" }] },
+    ],
+  },
   "dd-subsanada": { codigo: "DD-2026-0142", razonSocial: "Minera Cordillera S.A.C.", observacionesRespondidas: 4 },
 };
 

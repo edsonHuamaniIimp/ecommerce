@@ -113,6 +113,11 @@ export interface DatosPlantilla {
   "dd-rechazada": { codigo: string; razonSocial: string; motivo: string };
   /** Debida Diligencia: derivado a revision legal o, con `respuestaCliente`, el cliente respondio a Legal (`motivo` = respuesta). */
   "dd-legal-revision": { codigo: string; razonSocial: string; motivo: string; respuestaCliente?: boolean };
+  /** Debida Diligencia: SIG derivo vinculos a Comunicaciones (un correo por accion, agrupado por expediente). */
+  "dd-comunicaciones-derivacion": {
+    derivadoPor: string;
+    expedientes: { codigo: string; razonSocial: string; vinculos: { nombre: string; tipo: string | null }[] }[];
+  };
   /** Debida Diligencia: cliente reenvio documentos observados (aviso interno). */
   "dd-subsanada": { codigo: string; razonSocial: string; observacionesRespondidas: number };
   /** Solicitud de reserva observada: el cliente debe reemplazar documentos y reenviar. */

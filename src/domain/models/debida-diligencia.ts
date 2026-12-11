@@ -670,6 +670,30 @@ export interface DdVinculoReputacionInput {
   documento: string | null;
 }
 
+/** Grupo de una derivacion a Comunicaciones: un expediente y sus vinculos elegidos (sin ids = todos). */
+export interface DdDerivacionComunicacionesGrupo {
+  expedienteId: string;
+  vinculoIds?: string[];
+}
+
+/** Conteo de una derivacion a Comunicaciones: casos nuevos, ya derivados y total elegido. */
+export interface DdDerivacionComunicacionesResultado {
+  derivados: number;
+  existentes: number;
+  total: number;
+}
+
+/** Resultado de un expediente dentro de una derivacion en lote. */
+export interface DdDerivacionComunicacionesExpediente extends DdDerivacionComunicacionesResultado {
+  expedienteId: string;
+  codigo: string;
+}
+
+/** Resultado de una derivacion en lote: totales y detalle por expediente. */
+export interface DdDerivacionComunicacionesLoteResultado extends DdDerivacionComunicacionesResultado {
+  expedientes: DdDerivacionComunicacionesExpediente[];
+}
+
 /** Datos para crear un caso reputacional derivado por Logistica. */
 export interface DdReputacionCreacion {
   vinculoId: string | null;

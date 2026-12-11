@@ -19,6 +19,7 @@ import {
 import {
   ddClientesQuerySchema,
   ddDeclararVinculosCompletosSchema,
+  ddDerivarComunicacionesLoteSchema,
   ddDerivarComunicacionesSchema,
   ddEmpresasQuerySchema,
   ddEnviarSchema,
@@ -306,6 +307,20 @@ export const debidaDiligenciaController = {
       return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
     }
     return success(await services.debidaDiligencia.derivarComunicaciones(parsed.data, session));
+  },
+
+  /**
+   * Deriva a Comunicaciones los vinculos marcados de uno o varios expedientes en una sola accion
+   * (un solo aviso a Comunicaciones).
+   * @request DdDerivarComunicacionesLoteRequestDTO
+   */
+  async derivarComunicacionesLote(request: Request): Promise<NextResponse> {
+    const session = await sesionRequerida();
+    const parsed = ddDerivarComunicacionesLoteSchema.safeParse(await request.json());
+    if (!parsed.success) {
+      return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
+    }
+    return success(await services.debidaDiligencia.derivarComunicacionesLote(parsed.data, session));
   },
 
   /** SIG declara revisados y completos todos los vinculos antes de derivar. */

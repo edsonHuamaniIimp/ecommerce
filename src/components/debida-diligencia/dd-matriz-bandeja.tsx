@@ -702,14 +702,10 @@ export function DdMatrizBandeja() {
     if (!ok) return;
     setProcesando("comunicaciones");
     try {
-      let derivados = 0;
-      for (const [expedienteId, vinculoIds] of vinculosPorExpediente) {
-        const respuesta = await debidaDiligenciaService.derivarComunicaciones(
-          expedienteId,
-          vinculoIds,
-        );
-        derivados += respuesta.derivados;
-      }
+      /* Una sola llamada: el backend valida todo antes de crear y avisa una sola vez a Comunicaciones. */
+      const { derivados } = await debidaDiligenciaService.derivarComunicacionesLote({
+        grupos: [...vinculosPorExpediente].map(([expedienteId, vinculoIds]) => ({ expedienteId, vinculoIds })),
+      });
       if (derivados === 0) {
         toast.info("No hay vínculos nuevos para Comunicaciones");
       } else {

@@ -10,6 +10,7 @@
   DD_LEGAL_NO_APTO_LABEL,
   DD_ESTADOS,
   DD_ESTADOS_APTO_EMPRESA,
+  DD_NOTIFICACION_COMUNICACIONES,
   DD_ESTADOS_EVALUACION,
   DD_MATRIZ_COMPLIANCE_CONFORME_LABEL,
   DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS,
@@ -127,6 +128,19 @@ export const ddUtils = {
     if (estado === DD_ESTADOS.DOCUMENTACION_RECIBIDA) return DD_MENSAJES.REVISION_NO_INICIADA;
     if (!estado || !DD_ESTADOS_APTO_EMPRESA.includes(estado)) return DD_MENSAJES.APTO_ESTADO_NO_PERMITIDO;
     return null;
+  },
+
+  /** Texto de la campana de Comunicaciones para una derivacion (uno o varios expedientes). */
+  mensajeDerivacionComunicaciones(
+    expedientes: readonly { codigo: string; razonSocial: string; vinculos: readonly unknown[] }[],
+  ): string {
+    const total = expedientes.reduce((suma, expediente) => suma + expediente.vinculos.length, 0);
+    const unico = expedientes.length === 1 ? expedientes[0] : undefined;
+    if (unico) return `${unico.razonSocial} (${unico.codigo}): ${total} vínculo(s) por revisar.`;
+    const maximo = DD_NOTIFICACION_COMUNICACIONES.MAX_CODIGOS_ALERTA;
+    const codigos = expedientes.slice(0, maximo).map((expediente) => expediente.codigo).join(", ");
+    const resto = expedientes.length - maximo;
+    return `${total} vínculo(s) de ${expedientes.length} debidas diligencias por revisar: ${codigos}${resto > 0 ? ` y ${resto} más` : ""}.`;
   },
 
   /** true si Legal marco el expediente "Observado" y espera la decision de Gerencia. */
