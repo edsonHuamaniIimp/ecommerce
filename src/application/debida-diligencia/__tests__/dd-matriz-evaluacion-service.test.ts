@@ -5,6 +5,7 @@ import type { IDdMatrizEvaluacionRepository } from "@/domain/ports/dd-matriz-eva
 import type { DdConfiguracionEntity } from "@/domain/models/dd-configuracion";
 import { CONFIG_DEFAULT } from "../dd-configuracion-service";
 import {
+  DD_ACCIONES_LEGAL,
   DD_MATRIZ_ADJUNTO_CATEGORIAS,
   DD_MATRIZ_CRITERIO_PREFIJO,
   DD_ESTADOS,
@@ -719,22 +720,50 @@ describe("DdMatrizEvaluacionApplicationService", () => {
       expect(borrador.repo.actualizarVinculo).toHaveBeenCalledTimes(1);
     });
 
-    it("resultado SIG OBSERVADO: se sustenta con un criterio en SI con observacion, sin el texto del vinculo", async () => {
-      const sinCriterio = crear(vinculo(), [], { exigirEvidencia: false });
+    it("resultado SIG OBSERVADO: exige la observacion de SIG aunque un criterio tenga hallazgo con observacion", async () => {
+      const sinTexto = crear(vinculo(), [], { exigirEvidencia: false });
       await expect(
-        sinCriterio.servicio.guardar(s, { id: "v-1", sig: { resultado: "OBSERVADO", conclusion: "SIN OBSERVACIONES" } }),
-      ).rejects.toMatchObject({ status: 400, message: expect.stringContaining(DD_MENSAJES.MATRIZ_OBSERVADO_SIN_CRITERIO) });
+        sinTexto.servicio.guardar(s, {
+          id: "v-1",
+          listas: { peps_prp_persona: "si" },
+          listasObservaciones: { peps_prp_persona: "Figura como PEP" },
+          sig: { resultado: "OBSERVADO", conclusion: "REQUIERE DEBIDA DILIGENCIA REFORZADA" },
+        }),
+      ).rejects.toMatchObject({ status: 400, message: expect.stringContaining(DD_MENSAJES.MATRIZ_OBSERVACION_SIG_REQUERIDA) });
+      expect(sinTexto.repo.actualizarVinculo).not.toHaveBeenCalled();
 
-      const conCriterio = crear(vinculo(), [], { exigirEvidencia: false });
-      await conCriterio.servicio.guardar(s, {
+      const conTexto = crear(vinculo(), [], { exigirEvidencia: false });
+      await conTexto.servicio.guardar(s, {
         id: "v-1",
-        listas: { peps_prp_persona: "si" },
-        listasObservaciones: { peps_prp_persona: "Figura como PEP" },
-        sig: { resultado: "OBSERVADO", conclusion: "REQUIERE DEBIDA DILIGENCIA REFORZADA" },
+        sig: { resultado: "OBSERVADO", observaciones: "  Informe interno de SIG  ", conclusion: "INFORME INTERNO SIG" },
       });
-      const cambios = conCriterio.repo.actualizarVinculo.mock.calls[0]?.[1] as { sig: { resultado: string; observaciones: string | null } };
+      const cambios = conTexto.repo.actualizarVinculo.mock.calls[0]?.[1] as {
+        sig: { resultado: string; observaciones: string | null; conclusion: string };
+      };
       expect(cambios.sig.resultado).toBe("observado");
-      expect(cambios.sig.observaciones).toBeNull();
+      expect(cambios.sig.observaciones).toBe("Informe interno de SIG");
+      expect(cambios.sig.conclusion).toBe(DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG);
+    });
+
+    it("INFORME INTERNO SIG con ACEPTADO no se guarda", async () => {
+      const aceptado = crear(vinculo(), [], { exigirEvidencia: false });
+      await expect(
+        aceptado.servicio.guardar(s, { id: "v-1", sig: { resultado: "ACEPTADO", conclusion: "INFORME INTERNO SIG" } }),
+      ).rejects.toMatchObject({ status: 400, message: expect.stringContaining(DD_MENSAJES.MATRIZ_CONCLUSION_SIG_NO_CORRESPONDE) });
+      expect(aceptado.repo.actualizarVinculo).not.toHaveBeenCalled();
+    });
+
+    it("borrador: un SIG guardado como OBSERVADO no puede quedarse sin observacion", async () => {
+      const observado = () =>
+        vinculo({ sig: { ...BLOQUE_VACIO, resultado: DD_MATRIZ_RESULTADOS.OBSERVADO, observaciones: "Texto", conclusion: DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG } });
+      const vacia = crear(observado(), [], { exigirEvidencia: false });
+      await expect(
+        vacia.servicio.guardar(s, { id: "v-1", borrador: true, sig: { observaciones: "  " } }),
+      ).rejects.toMatchObject({ status: 400, message: expect.stringContaining(DD_MENSAJES.MATRIZ_OBSERVACION_SIG_REQUERIDA) });
+
+      const conTexto = crear(observado(), [], { exigirEvidencia: false });
+      await conTexto.servicio.guardar(s, { id: "v-1", borrador: true, sig: { observaciones: "Nuevo texto" } });
+      expect(conTexto.repo.actualizarVinculo).toHaveBeenCalledTimes(1);
     });
 
     it("pregunta en positivo: central de riesgo en SI no exige observacion ni evidencia; en NO si", async () => {
@@ -763,23 +792,14 @@ describe("DdMatrizEvaluacionApplicationService", () => {
       expect(apagada.repo.actualizarVinculo).toHaveBeenCalledTimes(1);
     });
 
-    it("regla apagada: SIG OBSERVADO exige al menos un hallazgo, sin texto", async () => {
+    it("regla apagada: SIG OBSERVADO se guarda sin hallazgo en los criterios si trae la observacion de SIG", async () => {
       const sinHallazgo = crear(vinculo(), [], { exigirEvidencia: false, exigirObservacionCriterio: false });
-      await expect(
-        sinHallazgo.servicio.guardar(s, {
-          id: "v-1",
-          listas: { peps_prp_persona: "no", central_riesgo_persona: "si" },
-          sig: { resultado: "OBSERVADO", conclusion: "REQUIERE DEBIDA DILIGENCIA REFORZADA" },
-        }),
-      ).rejects.toMatchObject({ status: 400, message: expect.stringContaining(DD_MENSAJES.MATRIZ_OBSERVADO_SIN_HALLAZGO) });
-
-      const conHallazgo = crear(vinculo(), [], { exigirEvidencia: false, exigirObservacionCriterio: false });
-      await conHallazgo.servicio.guardar(s, {
+      await sinHallazgo.servicio.guardar(s, {
         id: "v-1",
-        listas: { central_riesgo_persona: "no" },
-        sig: { resultado: "OBSERVADO", conclusion: "REQUIERE DEBIDA DILIGENCIA REFORZADA" },
+        listas: { peps_prp_persona: "no", central_riesgo_persona: "si" },
+        sig: { resultado: "OBSERVADO", observaciones: "Motivo de SIG", conclusion: "REQUIERE DEBIDA DILIGENCIA REFORZADA" },
       });
-      expect(conHallazgo.repo.actualizarVinculo).toHaveBeenCalledTimes(1);
+      expect(sinHallazgo.repo.actualizarVinculo).toHaveBeenCalledTimes(1);
     });
 
     it("el detalle informa si rige la observacion obligatoria", async () => {
@@ -1022,6 +1042,115 @@ describe("DdMatrizEvaluacionApplicationService", () => {
     });
 
     expect(repo.actualizarVinculo.mock.calls.some(([id]) => id === "v-empresa")).toBe(false);
+  });
+
+  describe("APTO con Legal sin cerrar", () => {
+    const esperaCliente = { estado: DD_ESTADOS.OBSERVADA, decisionLegal: DD_ACCIONES_LEGAL.OBSERVAR };
+    const pendienteGerencia = { estado: DD_ESTADOS.EN_LEGAL, decisionLegal: DD_ACCIONES_LEGAL.RECHAZAR };
+    const conExpediente = (v: DdMatrizVinculoEntity, expediente: Partial<DdMatrizVinculoEntity["expediente"]>) => ({
+      ...v,
+      expediente: { ...v.expediente, ...expediente },
+    });
+    const conPuente = (v: DdMatrizVinculoEntity) => {
+      const { repo } = crear(v);
+      const aprobar = vi.fn().mockResolvedValue(undefined);
+      return { repo, aprobar, servicio: new DdMatrizEvaluacionApplicationService(repo, aprobar) };
+    };
+
+    it.each([
+      ["esperando la respuesta del cliente a Requiere DD reforzada", esperaCliente],
+      ["en Legal con Observado pendiente de Gerencia", pendienteGerencia],
+      ["en Legal sin decision", { estado: DD_ESTADOS.EN_LEGAL, decisionLegal: null }],
+    ])("rechaza el APTO de la empresa %s sin guardar nada", async (_caso, expediente) => {
+      const empresa = conExpediente(
+        vinculo({ id: "v-empresa", tipo: DD_MATRIZ_TIPOS_VINCULO.EMPRESA, reputacional: REPUTACIONAL_APROBADO }),
+        expediente,
+      );
+      const { servicio, repo, aprobar } = conPuente(empresa);
+
+      await expect(
+        servicio.guardar(sesion([PERMISSIONS.DD_REVISION]), {
+          id: "v-empresa",
+          resultadoFinal: "APTO",
+          finalComentario: "Cierre",
+          omitirValidacionComunicaciones: true,
+        }),
+      ).rejects.toThrow(DD_MENSAJES.APTO_LEGAL_PENDIENTE);
+      expect(repo.actualizarVinculo).not.toHaveBeenCalled();
+      expect(aprobar).not.toHaveBeenCalled();
+    });
+
+    it("rechaza el APTO de la empresa en un estado sin aprobacion (rechazada) sin guardar nada", async () => {
+      const empresa = conExpediente(
+        vinculo({
+          id: "v-empresa",
+          tipo: DD_MATRIZ_TIPOS_VINCULO.EMPRESA,
+          resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.EN_REVISION,
+          reputacional: REPUTACIONAL_APROBADO,
+        }),
+        { estado: DD_ESTADOS.RECHAZADA, decisionLegal: DD_ACCIONES_LEGAL.CONFORME },
+      );
+      const { servicio, repo, aprobar } = conPuente(empresa);
+
+      await expect(
+        servicio.guardar(sesion([PERMISSIONS.DD_REVISION]), { id: "v-empresa", resultadoFinal: "APTO", finalComentario: "Cierre" }),
+      ).rejects.toThrow(DD_MENSAJES.APTO_ESTADO_NO_PERMITIDO);
+      expect(repo.actualizarVinculo).not.toHaveBeenCalled();
+      expect(aprobar).not.toHaveBeenCalled();
+    });
+
+    it("el vinculo queda APTO pero la empresa no se cierra sola ni aprueba la DD", async () => {
+      const empresa = conExpediente(
+        vinculo({
+          id: "v-empresa",
+          tipo: DD_MATRIZ_TIPOS_VINCULO.EMPRESA,
+          sig: { ...BLOQUE_VACIO, resultado: DD_MATRIZ_RESULTADOS.ACEPTADO, conclusion: DD_MATRIZ_CONCLUSIONES.SIN_OBSERVACIONES },
+          reputacional: REPUTACIONAL_APROBADO,
+        }),
+        esperaCliente,
+      );
+      const beneficiario = conExpediente(
+        vinculo({ id: "v-ben", tipo: DD_MATRIZ_TIPOS_VINCULO.BENEFICIARIO, reputacional: REPUTACIONAL_APROBADO }),
+        esperaCliente,
+      );
+      const { servicio, repo, aprobar } = conPuente(beneficiario);
+      repo.findVinculoEmpresa.mockResolvedValue(empresa);
+      repo.listarVinculosExpediente.mockResolvedValue([
+        empresa,
+        { ...beneficiario, resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.APTO },
+      ]);
+
+      await servicio.guardar(sesion([PERMISSIONS.DD_REVISION]), { id: "v-ben", resultadoFinal: "APTO", finalComentario: "Sin hallazgos" });
+
+      expect(repo.actualizarVinculo.mock.calls.map(([id]) => id)).toEqual(["v-ben"]);
+      expect(aprobar).not.toHaveBeenCalled();
+    });
+
+    it("un APTO previo de la empresa no aprueba la DD ni falla al guardar otro vinculo mientras esta en Legal", async () => {
+      const empresa = conExpediente(
+        vinculo({ id: "v-empresa", tipo: DD_MATRIZ_TIPOS_VINCULO.EMPRESA, resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.APTO }),
+        pendienteGerencia,
+      );
+      const representante = conExpediente(vinculo({ id: "v-rep", tipo: DD_MATRIZ_TIPOS_VINCULO.REPRESENTANTE }), pendienteGerencia);
+      const { servicio, repo, aprobar } = conPuente(representante);
+      repo.findVinculoEmpresa.mockResolvedValue(empresa);
+
+      await servicio.guardar(sesion([PERMISSIONS.DD_REVISION]), { id: "v-rep", sig: { resultado: "ACEPTADO" } });
+
+      expect(aprobar).not.toHaveBeenCalled();
+    });
+
+    it("control: en revision el APTO de la empresa aprueba la DD", async () => {
+      const empresa = vinculo({ id: "v-empresa", tipo: DD_MATRIZ_TIPOS_VINCULO.EMPRESA, reputacional: REPUTACIONAL_APROBADO });
+      const { servicio, repo, aprobar } = conPuente(empresa);
+      repo.findVinculo
+        .mockResolvedValueOnce(empresa)
+        .mockResolvedValue({ ...empresa, resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.APTO });
+
+      await servicio.guardar(sesion([PERMISSIONS.DD_REVISION]), { id: "v-empresa", resultadoFinal: "APTO", finalComentario: "Cierre" });
+
+      expect(aprobar).toHaveBeenCalledWith("exp-1", expect.anything());
+    });
   });
 
   it("administrador accede a todo sin permisos explicitos", async () => {

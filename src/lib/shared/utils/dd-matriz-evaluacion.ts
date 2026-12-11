@@ -307,13 +307,6 @@ export interface BloqueAreaEntrada {
   resultado?: unknown;
   observaciones?: string | null;
   conclusion?: unknown;
-  /**
-   * Solo SIG: los criterios sustentan un resultado OBSERVADO sin el texto del vinculo (oculto en el
-   * editor). Ver `sustentoSigCriterios`.
-   */
-  sustentoCriterios?: boolean;
-  /** Solo SIG: regla «Exigir observación en criterios con hallazgo» (define el mensaje del error). */
-  observacionCriterioObligatoria?: boolean;
 }
 
 export interface BloqueAreaValor {
@@ -331,7 +324,8 @@ export interface BloqueAreaEvaluado {
  * Reglas del proceso para el bloque de un area (SIG, Reputacional o Compliance):
  * - ACEPTADO completa por defecto la conclusion (SIN OBSERVACIONES / ACEPTADO).
  * - OBSERVADO obliga a escribir observacion y a elegir una conclusion definitiva
- *   (en SIG/Reputacional: SIN OBSERVACIONES o REQUIERE DEBIDA DILIGENCIA REFORZADA).
+ *   (en SIG: SIN OBSERVACIONES, REQUIERE DEBIDA DILIGENCIA REFORZADA o INFORME INTERNO SIG).
+ * - INFORME INTERNO SIG solo vale en SIG con resultado OBSERVADO.
  * - EN REVISION es solo informativo y no exige resultado.
  * Normaliza los valores con el mapper (negocio o desarrollo).
  */
@@ -379,23 +373,26 @@ export function evaluarBloqueArea(area: DdMatrizArea, entrada: BloqueAreaEntrada
       : DD_MATRIZ_CONCLUSIONES.SIN_OBSERVACIONES;
   }
 
+  /* INFORME INTERNO SIG es exclusiva de SIG y solo acompana a un resultado OBSERVADO. */
+  if (
+    conclusionFinal === DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG &&
+    (area !== DD_MATRIZ_AREAS.SIG || resultado !== DD_MATRIZ_RESULTADOS.OBSERVADO)
+  ) {
+    errores.push(DD_MENSAJES.MATRIZ_CONCLUSION_SIG_NO_CORRESPONDE);
+  }
+
   if (resultado === DD_MATRIZ_RESULTADOS.OBSERVADO) {
-    if (area === DD_MATRIZ_AREAS.SIG) {
-      /* SIG sustenta con los criterios con hallazgo; el texto anterior del vinculo tambien vale. */
-      if (!observaciones && !entrada.sustentoCriterios) {
-        errores.push(
-          entrada.observacionCriterioObligatoria === false
-            ? DD_MENSAJES.MATRIZ_OBSERVADO_SIN_HALLAZGO
-            : DD_MENSAJES.MATRIZ_OBSERVADO_SIN_CRITERIO,
-        );
-      }
-    } else if (!observaciones) {
-      errores.push("Una evaluación OBSERVADA exige registrar la observación");
+    if (!observaciones) {
+      errores.push(
+        area === DD_MATRIZ_AREAS.SIG
+          ? DD_MENSAJES.MATRIZ_OBSERVACION_SIG_REQUERIDA
+          : "Una evaluación OBSERVADA exige registrar la observación",
+      );
     }
     if (!conclusionFinal) {
       errores.push("Una evaluación OBSERVADA exige elegir la conclusión");
     } else if (!esCompliance && conclusionFinal === DD_MATRIZ_CONCLUSIONES.EN_REVISION) {
-      errores.push("Una evaluación OBSERVADA debe concluir en SIN OBSERVACIONES o REQUIERE DEBIDA DILIGENCIA REFORZADA");
+      errores.push("Una evaluación OBSERVADA debe concluir en SIN OBSERVACIONES, REQUIERE DEBIDA DILIGENCIA REFORZADA o INFORME INTERNO SIG");
     }
   }
 
@@ -421,31 +418,6 @@ export function esHallazgo(codigo: string, valor: string | null | undefined): bo
 /** La respuesta del criterio es la esperada (sin riesgo): SI o NO opuesto a su hallazgo. */
 export function esRespuestaFavorable(codigo: string, valor: string | null | undefined): boolean {
   return (valor === DD_MATRIZ_SI_NO_NA.SI || valor === DD_MATRIZ_SI_NO_NA.NO) && !esHallazgo(codigo, valor);
-}
-
-/** Hay al menos un criterio con hallazgo. */
-export function tieneHallazgo(listas: Record<string, string | null>): boolean {
-  return Object.entries(listas).some(([codigo, valor]) => esHallazgo(codigo, valor));
-}
-
-/** Hay al menos un criterio con hallazgo y su observacion. */
-export function tieneSustentoCriterios(
-  listas: Record<string, string | null>,
-  observaciones: Record<string, string | null>,
-): boolean {
-  return Object.entries(listas).some(([codigo, valor]) => esHallazgo(codigo, valor) && conTexto(observaciones[codigo]));
-}
-
-/**
- * Los criterios sustentan un SIG OBSERVADO: con la regla «Exigir observación en criterios con
- * hallazgo» hace falta un hallazgo con su observacion; sin la regla, basta un hallazgo.
- */
-export function sustentoSigCriterios(
-  listas: Record<string, string | null>,
-  observaciones: Record<string, string | null>,
-  observacionObligatoria: boolean,
-): boolean {
-  return observacionObligatoria ? tieneSustentoCriterios(listas, observaciones) : tieneHallazgo(listas);
 }
 
 /** De `codigos`, los que tienen hallazgo sin observacion (cada hallazgo se sustenta en su criterio). */

@@ -184,6 +184,56 @@ describe("aprobarDesdeMatriz", () => {
       expect.objectContaining({ tipo: DD_HISTORIAL_TIPOS.APROBACION }),
     );
   });
+
+  it.each([
+    ["espera la respuesta del cliente a Requiere DD reforzada", DD_ESTADOS.OBSERVADA, DD_ACCIONES_LEGAL.OBSERVAR],
+    ["tiene el Observado pendiente de Gerencia", DD_ESTADOS.EN_LEGAL, DD_ACCIONES_LEGAL.RECHAZAR],
+    ["revisa el expediente", DD_ESTADOS.EN_LEGAL, null],
+  ])("no aprueba la DD mientras Legal %s", async (_caso, estado, decisionLegal) => {
+    const { servicio, repo } = crearServicio();
+    (repo.findExpedientePorId as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...EXPEDIENTE,
+      estado,
+      decisionLegal,
+      reputacion: [],
+    });
+
+    await expect(
+      servicio.aprobarDesdeMatriz("exp-1", {
+        email: "logistica@iimp.org.pe",
+        roles: [],
+        permissions: [PERMISSIONS.DD_REVISION],
+      }),
+    ).rejects.toMatchObject({ status: 409, message: DD_MENSAJES.APTO_LEGAL_PENDIENTE });
+    expect(repo.actualizarEstado).not.toHaveBeenCalled();
+    expect(repo.resolverDocumentos).not.toHaveBeenCalled();
+  });
+
+  it("con un SIG observado (sin Legal) sigue aprobando desde la matriz", async () => {
+    const { servicio, repo } = crearServicio();
+    (repo.findExpedientePorId as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...EXPEDIENTE,
+      estado: DD_ESTADOS.OBSERVADA,
+      decisionLegal: DD_ACCIONES_LEGAL.CONFORME,
+      reputacion: [],
+    });
+    (repo.actualizarEstado as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...EXPEDIENTE,
+      estado: DD_ESTADOS.APROBADA,
+      fechaVencimiento: new Date("2027-04-18"),
+    });
+
+    await servicio.aprobarDesdeMatriz("exp-1", {
+      email: "logistica@iimp.org.pe",
+      roles: [],
+      permissions: [PERMISSIONS.DD_REVISION],
+    });
+
+    expect(repo.actualizarEstado).toHaveBeenCalledWith(
+      "exp-1",
+      expect.objectContaining({ estado: DD_ESTADOS.APROBADA }),
+    );
+  });
 });
 
 describe("resolverLegal", () => {

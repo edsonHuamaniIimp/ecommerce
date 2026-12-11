@@ -9,6 +9,7 @@ import {
   DD_ESTADOS,
   DD_ESTADOS_EVALUACION,
   DD_LEGAL_NO_APTO_LABEL,
+  DD_MENSAJES,
   DD_MATRIZ_COMPLIANCE_CONFORME_LABEL,
   DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS,
   DD_MATRIZ_CONCLUSIONES_COMPLIANCE,
@@ -767,6 +768,29 @@ describe("decision de Legal: titulos, Gerencia y Conforme", () => {
     expect(ddUtils.legalSinObjecion(DD_ACCIONES_LEGAL.OBSERVAR)).toBe(false);
     expect(ddUtils.legalSinObjecion(DD_ACCIONES_LEGAL.RECHAZAR)).toBe(false);
     expect(ddUtils.legalSinObjecion(null)).toBe(false);
+  });
+
+  it("legalPendiente: en Legal o esperando la respuesta del cliente a Requiere DD reforzada", () => {
+    expect(ddUtils.legalPendiente(DD_ESTADOS.EN_LEGAL, null)).toBe(true);
+    expect(ddUtils.legalPendiente(DD_ESTADOS.EN_LEGAL, DD_ACCIONES_LEGAL.RECHAZAR)).toBe(true);
+    expect(ddUtils.legalPendiente(DD_ESTADOS.OBSERVADA, DD_ACCIONES_LEGAL.OBSERVAR)).toBe(true);
+    /* Observacion de SIG o Legal ya devolvio a Logistica: no hay nada pendiente en Legal. */
+    expect(ddUtils.legalPendiente(DD_ESTADOS.OBSERVADA, null)).toBe(false);
+    expect(ddUtils.legalPendiente(DD_ESTADOS.OBSERVADA, DD_ACCIONES_LEGAL.CONFORME)).toBe(false);
+    expect(ddUtils.legalPendiente(DD_ESTADOS.EN_REVISION, DD_ACCIONES_LEGAL.CONFORME)).toBe(false);
+    expect(ddUtils.legalPendiente(DD_ESTADOS.EN_REVISION, DD_ACCIONES_LEGAL.OBSERVAR)).toBe(false);
+  });
+
+  it("motivoAptoBloqueado: Legal sin cerrar y estados sin aprobacion", () => {
+    expect(ddUtils.motivoAptoBloqueado(DD_ESTADOS.EN_LEGAL, DD_ACCIONES_LEGAL.RECHAZAR)).toBe(DD_MENSAJES.APTO_LEGAL_PENDIENTE);
+    expect(ddUtils.motivoAptoBloqueado(DD_ESTADOS.OBSERVADA, DD_ACCIONES_LEGAL.OBSERVAR)).toBe(DD_MENSAJES.APTO_LEGAL_PENDIENTE);
+    expect(ddUtils.motivoAptoBloqueado(DD_ESTADOS.DOCUMENTACION_RECIBIDA, null)).toBe(DD_MENSAJES.REVISION_NO_INICIADA);
+    expect(ddUtils.motivoAptoBloqueado(DD_ESTADOS.RECHAZADA, DD_ACCIONES_LEGAL.CONFORME)).toBe(DD_MENSAJES.APTO_ESTADO_NO_PERMITIDO);
+    expect(ddUtils.motivoAptoBloqueado(null, null)).toBe(DD_MENSAJES.APTO_ESTADO_NO_PERMITIDO);
+    expect(ddUtils.motivoAptoBloqueado(DD_ESTADOS.EN_REVISION, DD_ACCIONES_LEGAL.CONFORME)).toBeNull();
+    expect(ddUtils.motivoAptoBloqueado(DD_ESTADOS.EN_REVISION, null)).toBeNull();
+    expect(ddUtils.motivoAptoBloqueado(DD_ESTADOS.OBSERVADA, null)).toBeNull();
+    expect(ddUtils.motivoAptoBloqueado(DD_ESTADOS.APROBADA, DD_ACCIONES_LEGAL.APROBAR)).toBeNull();
   });
 
   it("pendienteGerencia: solo Observado mientras sigue en Legal", () => {

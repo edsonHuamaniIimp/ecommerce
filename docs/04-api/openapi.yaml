@@ -2810,6 +2810,9 @@ paths:
     post:
       tags: [DebidaDiligencia]
       summary: Resolucion de Logistica (aprobar, observar o rechazar)
+      description: >
+        `aprobar` responde 409 mientras Legal no cierre: expediente en Legal (incluye Observado pendiente de
+        Gerencia) o esperando la respuesta del cliente a Requiere DD reforzada.
       requestBody:
         required: true
         content:
@@ -2823,6 +2826,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DdExpedienteResponse"
+        "409":
+          description: Legal aun no cierra su revision o el estado del expediente no admite la decision
   /debida-diligencia/legal/bandeja:
     get:
       tags: [DebidaDiligencia]
@@ -3357,10 +3362,14 @@ paths:
       summary: Guarda secciones de un vinculo (cada una exige el permiso de su area)
       description: >
         Con `omitirValidacionComunicaciones: true` (bypass confirmado en pantalla) se puede declarar APTO sin el veredicto de Comunicaciones; queda en auditoria como `matriz_bypass_comunicaciones` con los vinculos pendientes. Con `borrador: true` solo se guardan criterios, sus observaciones y las observaciones de SIG (sin resultado ni conclusion ni sello de fecha). Solo se procesan las secciones presentes. SIG (`dd:revision`): identidad (solo ambito en filas
-        automaticas), generales, listas (con su observacion por criterio: 2000 caracteres, 20000 en OEFA, OSCE, INDECOPI, corrupcion/lavado y Otros), sig y conclusion reputacional. Reputacional (`dd:reputacion`):
+        automaticas), generales, listas (con su observacion por criterio: 2000 caracteres, 20000 en OEFA, OSCE, INDECOPI, corrupcion/lavado y Otros), sig y conclusion reputacional. SIG OBSERVADO exige `sig.observaciones` (2000 caracteres) y una conclusion entre SIN OBSERVACIONES, REQUIERE DEBIDA DILIGENCIA REFORZADA o INFORME INTERNO SIG (esta ultima solo con OBSERVADO y no habilita Compliance). Reputacional (`dd:reputacion`):
         reputacional completo. Compliance (`dd:legal`): compliance, solo si SIG concluyo REQUIERE DEBIDA
-        DILIGENCIA REFORZADA y adjunto informe. Resultado final: SIG o Compliance. Los valores de catalogo
-        aceptan la etiqueta de negocio ("EN REVISIÓN") o el codigo ("en_revision").
+        DILIGENCIA REFORZADA y adjunto informe. Resultado final: SIG o Compliance. El APTO de la fila de la
+        empresa aprueba la DD: responde 409 sin guardar nada mientras Legal no cierre (expediente en Legal,
+        Observado pendiente de Gerencia o esperando la respuesta del cliente a Requiere DD reforzada) o si el
+        expediente no admite aprobacion; en ese tiempo los demas vinculos pueden quedar APTO, pero la empresa
+        no se cierra sola. Los valores de catalogo aceptan la etiqueta de negocio ("EN REVISIÓN") o el codigo
+        ("en_revision").
       requestBody:
         required: true
         content:
@@ -4846,7 +4855,7 @@ components:
         ambito: { type: string, enum: [nacional, extranjero] }
         pais: { type: string, nullable: true, description: ISO 3166-1 alpha-2; null muestra "?" }
         sigResultado: { type: string, nullable: true, enum: [aceptado, observado, no_aplica] }
-        sigConclusion: { type: string, nullable: true, enum: [sin_observaciones, requiere_dd_reforzada, en_revision] }
+        sigConclusion: { type: string, nullable: true, enum: [sin_observaciones, requiere_dd_reforzada, informe_interno_sig, en_revision], description: "informe_interno_sig solo con sigResultado observado; no habilita Compliance" }
         sigFecha: { type: string, format: date-time, nullable: true }
         repResultado: { type: string, nullable: true }
         repConclusion: { type: string, nullable: true }

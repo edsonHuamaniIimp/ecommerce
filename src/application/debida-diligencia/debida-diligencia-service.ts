@@ -1752,6 +1752,13 @@ export class DebidaDiligenciaApplicationService {
     if (iniciaRevision && dto.accion !== DD_ACCIONES_REVISION.OBSERVAR) {
       throw new DomainError(DD_MENSAJES.REVISION_NO_INICIADA_DECISION, API_ERROR_CODES.CONFLICT, 409);
     }
+    /* Legal sin cerrar (en revision legal o esperando la respuesta del cliente): aprobar lo saltaria. */
+    if (
+      dto.accion === DD_ACCIONES_REVISION.APROBAR &&
+      ddUtils.legalPendiente(expediente.estado, expediente.decisionLegal)
+    ) {
+      throw new DomainError(DD_MENSAJES.APTO_LEGAL_PENDIENTE, API_ERROR_CODES.CONFLICT, 409);
+    }
     const enRevision =
       iniciaRevision ||
       expediente.estado === DD_ESTADOS.EN_REVISION ||

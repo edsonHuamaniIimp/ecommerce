@@ -59,7 +59,6 @@ import {
   esRespuestaFavorable,
   fuenteAutomatizable,
   limiteObservacionLista,
-  sustentoSigCriterios,
   urlFuenteLista,
   valorHallazgo,
 } from "@/lib/shared/utils/dd-matriz-evaluacion";
@@ -68,16 +67,17 @@ import {
   DD_MATRIZ_AMBITO_LABELS,
   DD_MATRIZ_CONCLUSION_LABELS,
   DD_MATRIZ_CONCLUSIONES,
+  DD_MATRIZ_CONCLUSIONES_SIG_POR_RESULTADO,
   DD_MATRIZ_CRITERIO_PREFIJO,
   DD_MATRIZ_LISTA_DESCRIPCIONES,
   DD_MATRIZ_LISTA_OTROS,
+  DD_MATRIZ_OBSERVACION_MAX,
   DD_MATRIZ_ORIGENES,
   DD_MATRIZ_PREGUNTA_POSITIVA_AYUDA,
   DD_MATRIZ_RESULTADOS,
   DD_MATRIZ_RESULTADO_LABELS,
   DD_MATRIZ_SI_NO_NA,
   DD_MATRIZ_SI_NO_NA_LABELS,
-  DD_MATRIZ_SUSTENTO_VINCULO_VISIBLE,
   DD_MENSAJES,
   DD_REPUTACION_RESULTADO_LABELS,
   DD_RUTAS,
@@ -85,7 +85,7 @@ import {
 import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 
 type DecisionCriterio = "si" | "no" | "na";
-type ResultadoSig = "aceptado" | "observado";
+type ResultadoSig = keyof typeof DD_MATRIZ_CONCLUSIONES_SIG_POR_RESULTADO;
 
 interface Props {
   id: string;
@@ -113,15 +113,15 @@ const RESULTADOS_SIG: {
   clase: string;
 }[] = [
   {
-    valor: "aceptado",
-    titulo: "ACEPTADO",
+    valor: DD_MATRIZ_RESULTADOS.ACEPTADO,
+    titulo: DD_MATRIZ_RESULTADO_LABELS[DD_MATRIZ_RESULTADOS.ACEPTADO],
     detalle: "El vínculo no presenta observaciones para SIG.",
     icono: <CheckCircle2 className="h-4 w-4" />,
     clase: "border-emerald-200 bg-emerald-50",
   },
   {
-    valor: "observado",
-    titulo: "OBSERVADO",
+    valor: DD_MATRIZ_RESULTADOS.OBSERVADO,
+    titulo: DD_MATRIZ_RESULTADO_LABELS[DD_MATRIZ_RESULTADOS.OBSERVADO],
     detalle: "El vínculo requiere observación y conclusión.",
     icono: <AlertTriangle className="h-4 w-4" />,
     clase: "border-amber-200 bg-amber-50",
@@ -183,14 +183,12 @@ export function DdMatrizDecisionVinculo({ id, onVolverRevision }: Props) {
           : null),
     );
     const resultadoInicial: ResultadoSig | null =
-      data.sig.resultado === DD_MATRIZ_RESULTADOS.OBSERVADO
-        ? "observado"
-        : data.sig.resultado === DD_MATRIZ_RESULTADOS.ACEPTADO
-          ? "aceptado"
-          : null;
+      data.sig.resultado === DD_MATRIZ_RESULTADOS.OBSERVADO || data.sig.resultado === DD_MATRIZ_RESULTADOS.ACEPTADO
+        ? data.sig.resultado
+        : null;
     setResultadoSig(resultadoInicial);
     setConclusionSig(
-      resultadoInicial === "aceptado"
+      resultadoInicial === DD_MATRIZ_RESULTADOS.ACEPTADO
         ? DD_MATRIZ_CONCLUSIONES.SIN_OBSERVACIONES
         : data.sig.conclusion ?? null,
     );
@@ -283,8 +281,16 @@ export function DdMatrizDecisionVinculo({ id, onVolverRevision }: Props) {
     }
     setResultadoSig(nuevo);
     setConclusionSig(
-      nuevo === "aceptado" ? DD_MATRIZ_CONCLUSIONES.SIN_OBSERVACIONES : null,
+      nuevo === DD_MATRIZ_RESULTADOS.ACEPTADO ? DD_MATRIZ_CONCLUSIONES.SIN_OBSERVACIONES : null,
     );
+  };
+  /**
+   * Observacion de SIG a enviar: obligatoria con OBSERVADO. Con ACEPTADO se borra solo si el vinculo
+   * estaba guardado como OBSERVADO (los textos anteriores importados no se tocan).
+   */
+  const observacionSigAEnviar = (): { observaciones?: string | null } => {
+    if (resultadoSig === DD_MATRIZ_RESULTADOS.OBSERVADO) return { observaciones: observaciones.trim() || null };
+    return detalle?.sig.resultado === DD_MATRIZ_RESULTADOS.OBSERVADO ? { observaciones: null } : {};
   };
   const guardarDecision = async () => {
     if (!detalle) return;
@@ -296,12 +302,13 @@ export function DdMatrizDecisionVinculo({ id, onVolverRevision }: Props) {
       toast.error("Selecciona la conclusión SIG del vínculo antes de guardar.");
       return;
     }
-    const conclusionesValidas =
-      resultadoSig === "observado"
-        ? [DD_MATRIZ_CONCLUSIONES.SIN_OBSERVACIONES, DD_MATRIZ_CONCLUSIONES.REQUIERE_DD_REFORZADA]
-        : [DD_MATRIZ_CONCLUSIONES.SIN_OBSERVACIONES];
-    if (!conclusionesValidas.includes(conclusionSig as (typeof conclusionesValidas)[number])) {
-      toast.error("La conclusión SIG no corresponde al resultado seleccionado.");
+    const conclusionesValidas: readonly string[] = DD_MATRIZ_CONCLUSIONES_SIG_POR_RESULTADO[resultadoSig];
+    if (!conclusionesValidas.includes(conclusionSig)) {
+      toast.error(DD_MENSAJES.MATRIZ_CONCLUSION_SIG_NO_CORRESPONDE);
+      return;
+    }
+    if (resultadoSig === DD_MATRIZ_RESULTADOS.OBSERVADO && !observaciones.trim()) {
+      toast.error(DD_MENSAJES.MATRIZ_OBSERVACION_SIG_REQUERIDA);
       return;
     }
     /* Regla «Exigir observación en criterios con hallazgo» (el backend aplica la misma regla). */
@@ -319,16 +326,6 @@ export function DdMatrizDecisionVinculo({ id, onVolverRevision }: Props) {
     if (sinObservacion.length > 0) {
       const labels = detalle.listas.filter((lista) => sinObservacion.includes(lista.codigo)).map((lista) => lista.label);
       toast.error(`${DD_MENSAJES.MATRIZ_OBSERVACION_CRITERIO_REQUERIDA} ${labels.join(", ")}.`);
-      return;
-    }
-    if (
-      resultadoSig === "observado" &&
-      !observaciones.trim() &&
-      !sustentoSigCriterios(listasActuales, observacionesLista, observacionObligatoria)
-    ) {
-      toast.error(
-        observacionObligatoria ? DD_MENSAJES.MATRIZ_OBSERVADO_SIN_CRITERIO : DD_MENSAJES.MATRIZ_OBSERVADO_SIN_HALLAZGO,
-      );
       return;
     }
 
@@ -351,9 +348,8 @@ export function DdMatrizDecisionVinculo({ id, onVolverRevision }: Props) {
         listas,
         listasObservaciones,
         sig: {
-          resultado: resultadoSig === "aceptado" ? DD_MATRIZ_RESULTADOS.ACEPTADO : DD_MATRIZ_RESULTADOS.OBSERVADO,
-          /* Con el campo oculto no se envia: se conserva el texto anterior del vinculo. */
-          ...(DD_MATRIZ_SUSTENTO_VINCULO_VISIBLE ? { observaciones: observaciones.trim() || null } : {}),
+          resultado: resultadoSig,
+          ...observacionSigAEnviar(),
           conclusion: conclusionSig,
         },
         ...(detalle.reputacional.resultado && conclusionReputacional
@@ -389,7 +385,10 @@ export function DdMatrizDecisionVinculo({ id, onVolverRevision }: Props) {
         borrador: true,
         listas,
         listasObservaciones,
-        ...(DD_MATRIZ_SUSTENTO_VINCULO_VISIBLE ? { sig: { observaciones: observaciones.trim() || null } } : {}),
+        /* La observacion de SIG (resultado OBSERVADO) se guarda en el borrador si ya tiene texto. */
+        ...(resultadoSig === DD_MATRIZ_RESULTADOS.OBSERVADO && observaciones.trim()
+          ? { sig: { observaciones: observaciones.trim() } }
+          : {}),
       });
       /* Conserva lo que el usuario ya eligio en resultado/conclusion SIG (no forma parte del borrador). */
       setDetalle(actualizado);
@@ -452,7 +451,6 @@ export function DdMatrizDecisionVinculo({ id, onVolverRevision }: Props) {
   if (loading || !detalle || detalle.id !== id) return <DdVinculoSkeleton modo="edicion" />;
 
   const tipo = etiquetaTipoVinculo(detalle);
-  const hayObservados = Object.entries(decisiones).some(([codigo, decision]) => esHallazgo(codigo, decision));
   const criteriosEvaluables = detalle.listas.filter((lista) => lista.codigo !== DD_MATRIZ_LISTA_OTROS);
   const totalCriterios = criteriosEvaluables.length;
   const criteriosDecididos = criteriosEvaluables.filter((lista) => Boolean(decisiones[lista.codigo])).length;
@@ -814,40 +812,19 @@ export function DdMatrizDecisionVinculo({ id, onVolverRevision }: Props) {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 pt-4">
-              {DD_MATRIZ_SUSTENTO_VINCULO_VISIBLE ? (
-                <>
-                  <Label htmlFor="decision-observacion" className="text-[10px] font-semibold uppercase text-muted-foreground">
-                    Sustento y observaciones
-                  </Label>
-                  <Textarea
-                    id="decision-observacion"
-                    value={observaciones}
-                    onChange={(evento) => setObservaciones(evento.target.value)}
-                    placeholder="Registra el hallazgo o la justificación de la decisión..."
-                    className="min-h-32 text-xs"
-                    disabled={!puedeEditar}
-                  />
-                  {hayObservados && !observaciones.trim() ? (
-                    <p className="text-[11px] font-medium text-amber-700">
-                      Hay criterios observados: registra el sustento antes de guardar.
-                    </p>
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <p className="text-[11px] text-muted-foreground">
-                    El sustento se registra en la observación de cada criterio con hallazgo.
+              <p className="text-[11px] text-muted-foreground">
+                El sustento se registra en la observación de cada criterio con hallazgo. Con resultado
+                OBSERVADO, la observación de SIG se registra en la evaluación SIG del vínculo.
+              </p>
+              {/* Con OBSERVADO el texto se edita en la evaluacion SIG: aqui solo se muestra el anterior. */}
+              {resultadoSig !== DD_MATRIZ_RESULTADOS.OBSERVADO && observaciones.trim() ? (
+                <div className="space-y-1">
+                  <p className="text-[10px] font-semibold uppercase text-muted-foreground">Observación anterior del vínculo</p>
+                  <p className="whitespace-pre-wrap rounded-md border border-border bg-secondary/30 p-2.5 text-xs text-foreground [overflow-wrap:anywhere]">
+                    {observaciones}
                   </p>
-                  {observaciones.trim() ? (
-                    <div className="space-y-1">
-                      <p className="text-[10px] font-semibold uppercase text-muted-foreground">Observación anterior del vínculo</p>
-                      <p className="whitespace-pre-wrap rounded-md border border-border bg-secondary/30 p-2.5 text-xs text-foreground [overflow-wrap:anywhere]">
-                        {observaciones}
-                      </p>
-                    </div>
-                  ) : null}
-                </>
-              )}
+                </div>
+              ) : null}
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" disabled={guardando} onClick={() => { void enviarComunicaciones(); }}>
                   <Send className="h-3.5 w-3.5" />
@@ -954,6 +931,30 @@ export function DdMatrizDecisionVinculo({ id, onVolverRevision }: Props) {
                     </span>
                   </button>
                 ))}
+                {resultadoSig === DD_MATRIZ_RESULTADOS.OBSERVADO ? (
+                  <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50/40 p-3">
+                    <Label htmlFor="sig-observacion" className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      Observación de SIG <span className="text-destructive">*</span>
+                    </Label>
+                    <Textarea
+                      id="sig-observacion"
+                      value={observaciones}
+                      onChange={(evento) => setObservaciones(evento.target.value.slice(0, DD_MATRIZ_OBSERVACION_MAX))}
+                      maxLength={DD_MATRIZ_OBSERVACION_MAX}
+                      disabled={!puedeEditar}
+                      required
+                      aria-invalid={!observaciones.trim()}
+                      placeholder="Describe por qué el vínculo queda OBSERVADO..."
+                      className="min-h-28 bg-card text-xs"
+                    />
+                    <p className="flex items-center justify-between gap-2 text-[10px]">
+                      <span className={observaciones.trim() ? "text-muted-foreground" : "font-medium text-amber-700"}>
+                        {observaciones.trim() ? "Obligatoria con resultado OBSERVADO." : DD_MENSAJES.MATRIZ_OBSERVACION_SIG_REQUERIDA}
+                      </span>
+                      <span className="shrink-0 text-muted-foreground">{observaciones.length}/{DD_MATRIZ_OBSERVACION_MAX}</span>
+                    </p>
+                  </div>
+                ) : null}
                 <p className="text-[10px] text-muted-foreground">
                   Seleccionar no guarda el cambio; se confirma con Guardar evaluación.
                 </p>
@@ -969,10 +970,7 @@ export function DdMatrizDecisionVinculo({ id, onVolverRevision }: Props) {
                   </p>
                 ) : (
                   <div className="grid gap-1.5">
-                    {(resultadoSig === "observado"
-                      ? [DD_MATRIZ_CONCLUSIONES.SIN_OBSERVACIONES, DD_MATRIZ_CONCLUSIONES.REQUIERE_DD_REFORZADA]
-                      : [DD_MATRIZ_CONCLUSIONES.SIN_OBSERVACIONES]
-                    ).map((opcion) => (
+                    {DD_MATRIZ_CONCLUSIONES_SIG_POR_RESULTADO[resultadoSig].map((opcion) => (
                       <button
                         key={opcion}
                         type="button"

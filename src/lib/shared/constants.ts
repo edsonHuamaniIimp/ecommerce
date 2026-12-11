@@ -1913,10 +1913,10 @@ export const DD_MENSAJES = {
   MATRIZ_EVIDENCIA_REQUERIDA: "Sube al menos una evidencia en estos criterios (regla «Exigir evidencia por campo aplicable»):",
   /** Regla «Exigir observación en criterios con hallazgo»: se completa con los criterios. */
   MATRIZ_OBSERVACION_CRITERIO_REQUERIDA: "Registra la observación en estos criterios con hallazgo:",
-  /** Resultado SIG OBSERVADO con la regla de observacion activa: el sustento esta en los criterios con hallazgo. */
-  MATRIZ_OBSERVADO_SIN_CRITERIO: "Una evaluación OBSERVADA exige al menos un criterio con hallazgo y su observación",
-  /** Resultado SIG OBSERVADO con la regla de observacion apagada: basta un criterio con hallazgo. */
-  MATRIZ_OBSERVADO_SIN_HALLAZGO: "Una evaluación OBSERVADA exige al menos un criterio con hallazgo",
+  /** Resultado SIG OBSERVADO: la observacion de SIG del vinculo es obligatoria. */
+  MATRIZ_OBSERVACION_SIG_REQUERIDA: "Con resultado OBSERVADO, registra la observación de SIG del vínculo.",
+  /** Conclusion SIG que no corresponde al resultado elegido. */
+  MATRIZ_CONCLUSION_SIG_NO_CORRESPONDE: "La conclusión SIG no corresponde al resultado seleccionado.",
   /** Aviso en el editor del vinculo bajo la observacion de un criterio con hallazgo. */
   MATRIZ_HALLAZGO_SIN_OBSERVACION: "Criterio con hallazgo: registra su observación antes de «Guardar evaluación».",
   EDICION_DOCUMENTACION_RECIBIDA:
@@ -1932,6 +1932,11 @@ export const DD_MENSAJES = {
     "Documentación recibida: SIG aún no inició la revisión. Puedes registrar DOCUMENTACIÓN OBSERVADA; para APTO o derivar a Legal primero inicia la revisión en la matriz.",
   LEGAL_OBSERVADA_ESPERA_CLIENTE:
     "Legal indicó que requiere DD reforzada y espera la respuesta del cliente; no puede derivarse a Legal hasta que el cliente responda.",
+  /** APTO de la DD (fila de la empresa) mientras Legal no devuelve el expediente a Logistica. */
+  APTO_LEGAL_PENDIENTE:
+    "Legal aún no cierra su revisión de esta DD (en revisión legal, pendiente de Gerencia o esperando la respuesta del cliente a Requiere DD reforzada). El APTO se registra cuando Legal devuelva el expediente a Logística.",
+  /** APTO de la DD en un estado del expediente que no admite aprobacion. */
+  APTO_ESTADO_NO_PERMITIDO: "El expediente no admite APTO en su estado actual.",
   /** El cliente responde a "Requiere DD reforzada": su comentario es obligatorio. */
   LEGAL_RESPUESTA_OBLIGATORIA: "Escribe tu respuesta a Legal antes de enviar.",
   /** Decision de Legal no disponible en la etapa actual del expediente. */
@@ -2703,6 +2708,8 @@ export const DD_MATRIZ_CONCLUSIONES = {
   EN_REVISION: "en_revision",
   OBSERVADO: "observado",
   REQUIERE_DEBIDA_DILIGENCIA: "requiere_debida_diligencia",
+  /** Solo SIG con resultado OBSERVADO: SIG lo resuelve con un informe interno; no habilita Compliance. */
+  INFORME_INTERNO_SIG: "informe_interno_sig",
 } as const;
 export type DdMatrizConclusion = (typeof DD_MATRIZ_CONCLUSIONES)[keyof typeof DD_MATRIZ_CONCLUSIONES];
 
@@ -2712,6 +2719,7 @@ export const DD_MATRIZ_CONCLUSION_LABELS: Record<DdMatrizConclusion, string> = {
   [DD_MATRIZ_CONCLUSIONES.EN_REVISION]: "EN REVISIÓN",
   [DD_MATRIZ_CONCLUSIONES.OBSERVADO]: "OBSERVADO",
   [DD_MATRIZ_CONCLUSIONES.REQUIERE_DEBIDA_DILIGENCIA]: "REQUIERE DEBIDA DILIGENCIA",
+  [DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG]: "INFORME INTERNO SIG",
 };
 
 export const DD_MATRIZ_CONCLUSION_ALIAS: Record<string, DdMatrizConclusion> = {
@@ -2720,6 +2728,20 @@ export const DD_MATRIZ_CONCLUSION_ALIAS: Record<string, DdMatrizConclusion> = {
   "REQUIERE DEBIDA DILIGENCIA": DD_MATRIZ_CONCLUSIONES.REQUIERE_DEBIDA_DILIGENCIA,
   "SIN OBSERVACION": DD_MATRIZ_CONCLUSIONES.SIN_OBSERVACIONES,
   NINGUNA: DD_MATRIZ_CONCLUSIONES.SIN_OBSERVACIONES,
+  "INFORME INTERNO": DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG,
+};
+
+/** Conclusiones SIG que ofrece el editor del vinculo segun el resultado SIG elegido. */
+export const DD_MATRIZ_CONCLUSIONES_SIG_POR_RESULTADO: Record<
+  typeof DD_MATRIZ_RESULTADOS.ACEPTADO | typeof DD_MATRIZ_RESULTADOS.OBSERVADO,
+  readonly DdMatrizConclusion[]
+> = {
+  [DD_MATRIZ_RESULTADOS.ACEPTADO]: [DD_MATRIZ_CONCLUSIONES.SIN_OBSERVACIONES],
+  [DD_MATRIZ_RESULTADOS.OBSERVADO]: [
+    DD_MATRIZ_CONCLUSIONES.SIN_OBSERVACIONES,
+    DD_MATRIZ_CONCLUSIONES.REQUIERE_DD_REFORZADA,
+    DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG,
+  ],
 };
 
 /** Conclusion de Compliance (Legal). */
@@ -2776,6 +2798,16 @@ export const DD_MATRIZ_RESULTADO_FINAL_LABELS: Record<DdMatrizResultadoFinal, st
   [DD_MATRIZ_RESULTADOS_FINALES.NO_APTO]: "NO APTO",
   [DD_MATRIZ_RESULTADOS_FINALES.SIN_RESPUESTA]: "SIN RESPUESTA",
 };
+
+/**
+ * Estados del expediente en los que el APTO de la empresa puede aprobar la DD (desde la matriz
+ * o la bandeja). Fuera de ellos se rechaza antes de guardar para no dejar la fila a medias.
+ */
+export const DD_ESTADOS_APTO_EMPRESA: readonly string[] = [
+  DD_ESTADOS.EN_REVISION,
+  DD_ESTADOS.OBSERVADA,
+  DD_ESTADOS.APROBADA,
+];
 
 /**
  * Conclusiones que SIG puede registrar con la DD en Documentacion recibida (primer envio del
@@ -3256,13 +3288,6 @@ export const DD_MATRIZ_EVIDENCIAS_VISIBLES = 3;
 
 /** Prefijo de las categorias de evidencia por criterio (`criterio_<codigo>`). */
 export const DD_MATRIZ_CRITERIO_PREFIJO = "criterio_";
-
-/**
- * «Sustento y observaciones» del vinculo (observacion de SIG): oculto desde que el sustento se
- * registra en la observacion de cada criterio con hallazgo. El campo se conserva (Excel, informe y
- * datos anteriores); con true vuelve a mostrarse en el editor del vinculo.
- */
-export const DD_MATRIZ_SUSTENTO_VINCULO_VISIBLE = false;
 
 /** Estados de la automatizacion general de evidencias de un vinculo. */
 export const DD_AUTOMATIZACION_ESTADOS = {

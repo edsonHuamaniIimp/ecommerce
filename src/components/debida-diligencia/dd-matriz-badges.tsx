@@ -111,7 +111,8 @@ export function DdMatrizConclusionBadge({ valor }: { valor: string | null }) {
     codigo === DD_MATRIZ_CONCLUSIONES.REQUIERE_DD_REFORZADA
       ? BADGE_STYLES.DESTRUCTIVE
       : codigo === DD_MATRIZ_CONCLUSIONES.OBSERVADO ||
-          codigo === DD_MATRIZ_CONCLUSIONES.REQUIERE_DEBIDA_DILIGENCIA
+          codigo === DD_MATRIZ_CONCLUSIONES.REQUIERE_DEBIDA_DILIGENCIA ||
+          codigo === DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG
         ? BADGE_STYLES.WARNING
         : codigo === DD_MATRIZ_CONCLUSIONES.EN_REVISION
           ? BADGE_STYLES.INFO

@@ -23,9 +23,6 @@ import {
   esHallazgo,
   esRespuestaFavorable,
   observacionesSigExportables,
-  sustentoSigCriterios,
-  tieneHallazgo,
-  tieneSustentoCriterios,
   valorHallazgo,
 } from "../dd-matriz-evaluacion";
 import {
@@ -87,6 +84,9 @@ describe("mapper de valores (negocio y desarrollo)", () => {
     expect(normalizarConclusion("REQUIERE DEBIDA DILIGENCIA")).toBe(
       DD_MATRIZ_CONCLUSIONES.REQUIERE_DEBIDA_DILIGENCIA,
     );
+    expect(normalizarConclusion("INFORME INTERNO SIG")).toBe(DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG);
+    expect(normalizarConclusion("informe_interno_sig")).toBe(DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG);
+    expect(normalizarConclusion("Informe interno")).toBe(DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG);
     expect(normalizarConclusion("REQUIERE DEBIDA DILIGENCIA REFORZADA")).toBe(
       DD_MATRIZ_CONCLUSIONES.REQUIERE_DD_REFORZADA,
     );
@@ -376,22 +376,6 @@ describe("sustento en los criterios con hallazgo", () => {
     expect(criteriosHallazgoSinObservacion(["oefa", "central_riesgo_empresa"], listas, observaciones)).toEqual([]);
   });
 
-  it("tieneSustentoCriterios: al menos un hallazgo con observacion", () => {
-    expect(tieneSustentoCriterios(listas, { oefa: "Multa" })).toBe(true);
-    expect(tieneSustentoCriterios(listas, { bancarizado_empresa: "Sin cuentas bancarias" })).toBe(true);
-    expect(tieneSustentoCriterios(listas, { peps_prp_empresa: "Texto en un NO" })).toBe(false);
-    expect(tieneSustentoCriterios(listas, { central_riesgo_empresa: "Calificacion normal" })).toBe(false);
-    expect(tieneSustentoCriterios(listas, {})).toBe(false);
-  });
-
-  it("sustentoSigCriterios: con la regla exige hallazgo con observacion; sin la regla basta el hallazgo", () => {
-    expect(sustentoSigCriterios(listas, {}, true)).toBe(false);
-    expect(sustentoSigCriterios(listas, {}, false)).toBe(true);
-    const sinHallazgo = { oefa: DD_MATRIZ_SI_NO_NA.NO, central_riesgo_empresa: DD_MATRIZ_SI_NO_NA.SI };
-    expect(tieneHallazgo(sinHallazgo)).toBe(false);
-    expect(sustentoSigCriterios(sinHallazgo, { oefa: "Texto" }, false)).toBe(false);
-  });
-
   it("observacionesSigExportables: texto anterior y criterios con hallazgo en el orden de la matriz", () => {
     const texto = observacionesSigExportables("Anterior", listas, {
       indecopi: "Reclamo fundado",
@@ -443,20 +427,52 @@ describe("evaluarBloqueArea (reglas del proceso)", () => {
     expect(ok.valor.conclusion).toBe(DD_MATRIZ_CONCLUSIONES.REQUIERE_DD_REFORZADA);
   });
 
-  it("SIG OBSERVADO se sustenta con criterios en SI con observacion (sin el texto del vinculo)", () => {
+  it("SIG OBSERVADO exige la observacion de SIG del vinculo", () => {
     const base = { resultado: "OBSERVADO", conclusion: "SIN OBSERVACIONES" };
-    const sinSustento = evaluarBloqueArea(DD_MATRIZ_AREAS.SIG, base);
-    expect(sinSustento.errores).toContain(DD_MENSAJES.MATRIZ_OBSERVADO_SIN_CRITERIO);
+    expect(evaluarBloqueArea(DD_MATRIZ_AREAS.SIG, base).errores).toContain(DD_MENSAJES.MATRIZ_OBSERVACION_SIG_REQUERIDA);
+    expect(evaluarBloqueArea(DD_MATRIZ_AREAS.SIG, { ...base, observaciones: "   " }).errores).toContain(
+      DD_MENSAJES.MATRIZ_OBSERVACION_SIG_REQUERIDA,
+    );
+    expect(evaluarBloqueArea(DD_MATRIZ_AREAS.SIG, { ...base, observaciones: "Figura como PEP" }).errores).toEqual([]);
+    /* ACEPTADO no la exige. */
+    expect(evaluarBloqueArea(DD_MATRIZ_AREAS.SIG, { resultado: "ACEPTADO" }).errores).toEqual([]);
+    /* Compliance no cambia: sigue exigiendo su observacion con su mensaje. */
     expect(
-      evaluarBloqueArea(DD_MATRIZ_AREAS.SIG, { ...base, observacionCriterioObligatoria: false }).errores,
-    ).toContain(DD_MENSAJES.MATRIZ_OBSERVADO_SIN_HALLAZGO);
-    expect(evaluarBloqueArea(DD_MATRIZ_AREAS.SIG, { ...base, sustentoCriterios: true }).errores).toEqual([]);
-    /* El texto anterior del vinculo sigue valiendo como sustento. */
-    expect(evaluarBloqueArea(DD_MATRIZ_AREAS.SIG, { ...base, observaciones: "Texto anterior" }).errores).toEqual([]);
-    /* Compliance no cambia: sigue exigiendo su observacion. */
-    expect(
-      evaluarBloqueArea(DD_MATRIZ_AREAS.COMPLIANCE, { resultado: "OBSERVADO", conclusion: "OBSERVADO", sustentoCriterios: true }).errores,
+      evaluarBloqueArea(DD_MATRIZ_AREAS.COMPLIANCE, { resultado: "OBSERVADO", conclusion: "OBSERVADO" }).errores,
     ).toContain("Una evaluación OBSERVADA exige registrar la observación");
+  });
+
+  it("INFORME INTERNO SIG: solo en SIG y con resultado OBSERVADO", () => {
+    const ok = evaluarBloqueArea(DD_MATRIZ_AREAS.SIG, {
+      resultado: "OBSERVADO",
+      observaciones: "Se resuelve con informe interno",
+      conclusion: "INFORME INTERNO SIG",
+    });
+    expect(ok.errores).toEqual([]);
+    expect(ok.valor.conclusion).toBe(DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG);
+
+    const conAceptado = evaluarBloqueArea(DD_MATRIZ_AREAS.SIG, {
+      resultado: "ACEPTADO",
+      conclusion: DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG,
+    });
+    expect(conAceptado.errores).toContain(DD_MENSAJES.MATRIZ_CONCLUSION_SIG_NO_CORRESPONDE);
+
+    const sinResultado = evaluarBloqueArea(DD_MATRIZ_AREAS.SIG, { conclusion: DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG });
+    expect(sinResultado.errores).toContain(DD_MENSAJES.MATRIZ_CONCLUSION_SIG_NO_CORRESPONDE);
+
+    /* No es una conclusion de Comunicaciones ni de Compliance. */
+    expect(
+      evaluarBloqueArea(DD_MATRIZ_AREAS.REPUTACIONAL, { resultado: "OBSERVADO", observaciones: "x", conclusion: "INFORME INTERNO SIG" })
+        .errores.length,
+    ).toBeGreaterThan(0);
+    expect(
+      evaluarBloqueArea(DD_MATRIZ_AREAS.COMPLIANCE, { resultado: "OBSERVADO", observaciones: "x", conclusion: "INFORME INTERNO SIG" })
+        .errores.length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("INFORME INTERNO SIG no habilita Compliance", () => {
+    expect(complianceDesbloqueado(DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG, 2)).toBe(false);
   });
 
   it("EN REVISION sin resultado es valido (solo conocimiento interno)", () => {

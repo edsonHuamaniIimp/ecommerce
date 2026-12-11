@@ -189,6 +189,19 @@ describe("filaMatrizExcel", () => {
     expect(v[col("RESULTADO FINAL")]).toBe("APTO CON OBSERVACIONES");
   });
 
+  it("INFORME INTERNO SIG: etiqueta en la conclusion y la observacion de SIG en su columna", () => {
+    const v = filaMatrizExcel(
+      fila({
+        vinculo: {
+          sig: { ...BLOQUE, resultado: "observado", observaciones: "SIG emite informe interno", conclusion: "informe_interno_sig" },
+        },
+      }),
+    );
+    expect(v[col("RESULTADO DE LA EVALUACION POR SIG")]).toBe("OBSERVADO");
+    expect(v[col("CONCLUSION DE SIG")]).toBe("INFORME INTERNO SIG");
+    expect(v[col("OBSERVACIONES DE SIG")]).toBe("SIG emite informe interno");
+  });
+
   it("Compliance ACEPTADO se titula CONFORME cuando Legal dio Conforme", () => {
     const base = fila({
       vinculo: { compliance: { ...BLOQUE, resultado: "aceptado", conclusion: "aceptado" } },

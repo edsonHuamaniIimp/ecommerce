@@ -102,6 +102,7 @@ import {
   DD_ORIGENES,
   type DdMatrizFiltroFecha,
   DD_MATRIZ_EVAL_PER_PAGE_MAX,
+  DD_MATRIZ_TIPOS_VINCULO,
   DD_MATRIZ_TIPO_VINCULO_LABELS,
   DD_REPUTACION_RESULTADO_LABELS,
   DD_REPUTACION_RESULTADOS,
@@ -306,6 +307,7 @@ function EstadoArea({
   const conclusionDotColor = rechazado
     ? "bg-red-600"
     : conclusion === DD_MATRIZ_CONCLUSIONES.REQUIERE_DD_REFORZADA ||
+        conclusion === DD_MATRIZ_CONCLUSIONES.INFORME_INTERNO_SIG ||
         conclusion === DD_MATRIZ_CONCLUSIONES.OBSERVADO ||
         conclusion === DD_MATRIZ_CONCLUSIONES.REQUIERE_DEBIDA_DILIGENCIA ||
         conclusion === DD_MATRIZ_CONCLUSIONES_COMPLIANCE.ACEPTADO_CON_OBSERVACIONES
@@ -621,6 +623,16 @@ export function DdMatrizBandeja() {
 
   const marcarAceptado = () => {
     if (filasSeleccionadas.length === 0) return;
+    /* El APTO de la fila de la empresa aprueba la DD: con Legal sin cerrar se avisa antes de guardar nada. */
+    const bloqueadas = filasSeleccionadas.flatMap((fila) => {
+      if (fila.tipo !== DD_MATRIZ_TIPOS_VINCULO.EMPRESA) return [];
+      const motivo = ddUtils.motivoAptoBloqueado(fila.expedienteEstado, fila.expedienteDecisionLegal);
+      return motivo ? [`${fila.codigo}: ${motivo}`] : [];
+    });
+    if (bloqueadas.length > 0) {
+      toast.error(bloqueadas.join(" "));
+      return;
+    }
     setAceptarComentario("");
     setAceptarAbierto(true);
   };

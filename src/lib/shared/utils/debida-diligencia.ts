@@ -9,6 +9,7 @@
   DD_ACCION_LEGAL_LABELS,
   DD_LEGAL_NO_APTO_LABEL,
   DD_ESTADOS,
+  DD_ESTADOS_APTO_EMPRESA,
   DD_ESTADOS_EVALUACION,
   DD_MATRIZ_COMPLIANCE_CONFORME_LABEL,
   DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS,
@@ -98,6 +99,34 @@ export const ddUtils = {
   /** "No requiere DD reforzada" o "Conforme": Legal no tiene objecion (mismo efecto en Logistica). */
   legalSinObjecion(decisionLegal: string | null | undefined): boolean {
     return decisionLegal === DD_ACCIONES_LEGAL.APROBAR || decisionLegal === DD_ACCIONES_LEGAL.CONFORME;
+  },
+
+  /**
+   * true mientras Legal no devuelva el expediente a Logistica: lo revisa (incluye "Observado"
+   * pendiente de Gerencia) o espera la respuesta del cliente a "Requiere DD reforzada".
+   */
+  legalPendiente(
+    estado: string | null | undefined,
+    decisionLegal: string | null | undefined,
+  ): boolean {
+    return (
+      estado === DD_ESTADOS.EN_LEGAL ||
+      (estado === DD_ESTADOS.OBSERVADA && decisionLegal === DD_ACCIONES_LEGAL.OBSERVAR)
+    );
+  },
+
+  /**
+   * Motivo por el que la DD no puede quedar APTO (el APTO de la empresa aprueba el expediente)
+   * o null si se permite. Se valida antes de guardar para no dejar la matriz a medias.
+   */
+  motivoAptoBloqueado(
+    estado: string | null | undefined,
+    decisionLegal: string | null | undefined,
+  ): string | null {
+    if (ddUtils.legalPendiente(estado, decisionLegal)) return DD_MENSAJES.APTO_LEGAL_PENDIENTE;
+    if (estado === DD_ESTADOS.DOCUMENTACION_RECIBIDA) return DD_MENSAJES.REVISION_NO_INICIADA;
+    if (!estado || !DD_ESTADOS_APTO_EMPRESA.includes(estado)) return DD_MENSAJES.APTO_ESTADO_NO_PERMITIDO;
+    return null;
   },
 
   /** true si Legal marco el expediente "Observado" y espera la decision de Gerencia. */

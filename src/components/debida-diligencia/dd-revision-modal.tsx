@@ -186,7 +186,8 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
           setAccion(DD_ACCIONES_REVISION.RECHAZAR);
         }
         /* Documentacion recibida: la unica decision posible es observar (inicia la revision). */
-        if (r.estado === DD_ESTADOS.DOCUMENTACION_RECIBIDA) {
+        /* Documentacion recibida o Legal sin cerrar: APTO no esta disponible, se propone observar. */
+        if (r.estado === DD_ESTADOS.DOCUMENTACION_RECIBIDA || ddUtils.legalPendiente(r.estado, r.decisionLegal)) {
           setAccion(DD_ACCIONES_REVISION.OBSERVAR);
         }
         if (
@@ -333,11 +334,16 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
   /* Cerrado para Logistica: ni decision ni cambios de vinculos/derivacion. */
   const cerradoParaLogistica = enLegal || rechazadaCerrada;
   const sinDecision = cerradoParaLogistica;
+  /* Legal sin cerrar (revision legal, Gerencia o respuesta del cliente a Requiere DD reforzada). */
+  const legalPendiente = ddUtils.legalPendiente(detalle?.estado, detalle?.decisionLegal);
+  /* El APTO aprueba el expediente: bloqueado con Legal sin cerrar o en estados sin aprobacion. */
+  const aptoBloqueado = Boolean(detalle && ddUtils.motivoAptoBloqueado(detalle.estado, detalle.decisionLegal));
   /* En Documentacion recibida solo se puede observar: aprobar o derivar exigen iniciar la revision. */
   const accionHabilitada = (valor: string) =>
     !cerradoParaLogistica &&
     (!documentacionRecibida || valor === DD_ACCIONES_REVISION.OBSERVAR) &&
-    !(reputacionConHallazgos && valor === DD_ACCIONES_REVISION.APROBAR);
+    !(reputacionConHallazgos && valor === DD_ACCIONES_REVISION.APROBAR) &&
+    !(legalPendiente && valor === DD_ACCIONES_REVISION.APROBAR);
   const documentoObservadoFinal =
     resultadoFinalSeleccionado === DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA;
   /* DOCUMENTACION RECIBIDA es automatica; con ella vigente solo se registran las que inician la revision. */
@@ -1380,6 +1386,11 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                         {DD_MENSAJES.REVISION_NO_INICIADA}
                       </p>
                     ) : null}
+                    {legalPendiente && !finalBloqueado ? (
+                      <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-[10px] leading-snug text-amber-900">
+                        {DD_MENSAJES.APTO_LEGAL_PENDIENTE}
+                      </p>
+                    ) : null}
                     {finalBloqueado && !finalLegacy && !documentacionRecibida ? (
                       <p className="rounded-md border border-border bg-secondary/40 p-2 text-[10px] leading-snug text-foreground">
                         El resultado final ya está cerrado. Solo se puede modificar cuando el
@@ -1422,7 +1433,8 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                           disabled={
                             guardandoFinal !== null ||
                             finalBloqueado ||
-                            (documentacionRecibida && !resultadoFinalPermitidoSinRevision(opcion.value))
+                            (documentacionRecibida && !resultadoFinalPermitidoSinRevision(opcion.value)) ||
+                            (aptoBloqueado && opcion.value === DD_MATRIZ_RESULTADOS_FINALES.APTO)
                           }
                           onClick={() => {
                             setResultadoFinalSeleccionado(opcion.value);
@@ -1595,6 +1607,7 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                       disabled={
                         finalBloqueado ||
                         !seleccionRegistrable ||
+                        (aptoBloqueado && resultadoFinalSeleccionado === DD_MATRIZ_RESULTADOS_FINALES.APTO) ||
                         (comentarioInternoObligatorio && !comentarioFinal.trim()) ||
                         (documentoObservadoFinal &&
                           !comentarioClienteFinal.trim() &&

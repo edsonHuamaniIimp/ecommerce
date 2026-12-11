@@ -123,13 +123,14 @@ function observacionLista(codigo: string, resultado: string | null): string {
   return "Pendiente de evaluación.";
 }
 
+/** Conclusion del area; sin conclusion ni observacion, el texto de reemplazo. */
 function etiquetaConclusion(
   bloque: DdMatrizBloqueDTO,
   catalogo: Record<string, string>,
   reemplazo: string,
-): string {
+): string | null {
   const conclusion = bloque.conclusion ? (catalogo[bloque.conclusion] ?? bloque.conclusion) : null;
-  return bloque.observaciones?.trim() || conclusion || reemplazo;
+  return conclusion || (bloque.observaciones?.trim() ? null : reemplazo);
 }
 
 function cajaConclusion(
@@ -150,9 +151,19 @@ function cajaConclusion(
           </Badge>
         ) : null}
       </div>
-      <p className="mt-1 line-clamp-3 text-[11px] leading-relaxed text-muted-foreground">
-        {etiquetaConclusion(bloque, catalogo, "Pendiente de evaluación.")}
-      </p>
+      {(() => {
+        const conclusion = etiquetaConclusion(bloque, catalogo, "Pendiente de evaluación.");
+        return conclusion ? (
+          <p className={`mt-1 text-[11px] leading-relaxed ${bloque.conclusion ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
+            {conclusion}
+          </p>
+        ) : null;
+      })()}
+      {bloque.observaciones?.trim() ? (
+        <p className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+          {bloque.observaciones}
+        </p>
+      ) : null}
       {bloque.responsable ? (
         <p className="mt-1 text-[9px] text-muted-foreground">Responsable: {bloque.responsable}</p>
       ) : null}

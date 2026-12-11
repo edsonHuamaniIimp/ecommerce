@@ -62,7 +62,6 @@ import {
   resultadoFinalEditable,
   resultadoFinalPermitidoSinRevision,
   resultadoFinalRequiereComentarioInterno,
-  sustentoSigCriterios,
 } from "@/lib/shared/utils/dd-matriz-evaluacion";
 import { paisDeTexto } from "@/lib/shared/utils/pais";
 import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
@@ -504,10 +503,7 @@ export class DdMatrizEvaluacionApplicationService {
 
     if (dto.sig) {
       if (!permisos.editarSig) this.prohibido("Sin permiso para registrar la evaluación de SIG");
-      const evaluado = this.evaluar(DD_MATRIZ_AREAS.SIG, vinculo.sig, dto.sig, {
-        sustentoCriterios: sustentoSigCriterios(listasEfectivas, observacionesEfectivas, reglas.exigirObservacionCriterio),
-        observacionCriterioObligatoria: reglas.exigirObservacionCriterio,
-      });
+      const evaluado = this.evaluar(DD_MATRIZ_AREAS.SIG, vinculo.sig, dto.sig);
       cambios.sig = { ...evaluado, ...this.sello(dto.sig, ahora, session.email) };
     }
 
@@ -614,6 +610,12 @@ export class DdMatrizEvaluacionApplicationService {
         dto.resultadoFinal !== undefined &&
         finalEfectivo === DD_MATRIZ_RESULTADOS_FINALES.APTO
       ) {
+        /* El APTO de la empresa aprueba el expediente: se valida antes de guardar (Legal sin
+         * cerrar o estado que no admite aprobacion) para no dejar la fila APTO a medias. */
+        if (vinculo.tipo === DD_MATRIZ_TIPOS_VINCULO.EMPRESA) {
+          const motivo = ddUtils.motivoAptoBloqueado(vinculo.expediente.estado, vinculo.expediente.decisionLegal);
+          if (motivo) throw new DomainError(motivo, API_ERROR_CODES.CONFLICT, 409);
+        }
         await this.validarComunicacionesParaApto(
           {
             ...vinculo,
@@ -652,7 +654,12 @@ export class DdMatrizEvaluacionApplicationService {
       actualizado.tipo === DD_MATRIZ_TIPOS_VINCULO.EMPRESA
         ? ((await this.repo.findVinculo(actualizado.id)) ?? actualizado)
         : await this.repo.findVinculoEmpresa(actualizado.expediente.expedienteId);
-    if (empresa?.resultadoFinal === DD_MATRIZ_RESULTADOS_FINALES.APTO) {
+    /* Un APTO previo de la empresa no aprueba mientras Legal no cierre (ni en estados sin aprobacion):
+     * guardar otro vinculo no debe fallar ni saltarse a Legal. */
+    if (
+      empresa?.resultadoFinal === DD_MATRIZ_RESULTADOS_FINALES.APTO &&
+      !ddUtils.motivoAptoBloqueado(empresa.expediente.estado, empresa.expediente.decisionLegal)
+    ) {
       await this.aprobarExpediente?.(actualizado.expediente.expedienteId, session);
       /* El puente cambia el estado del expediente: refrescar para no devolver
        * una respuesta con el estado anterior al APTO. */
@@ -721,7 +728,7 @@ export class DdMatrizEvaluacionApplicationService {
   /**
    * Si el ultimo vínculo evaluado completa el expediente y todos quedaron APTO,
    * registra automaticamente la conclusión final APTO en la fila de la empresa.
-   * Un final manual distinto se conserva.
+   * Un final manual distinto se conserva. No aplica mientras Legal no cierre.
    */
   private async cerrarEmpresaSiTodosAptos(
     actualizado: DdMatrizVinculoEntity,
@@ -735,6 +742,9 @@ export class DdMatrizEvaluacionApplicationService {
     const empresa = vinculos.find((item) => item.tipo === DD_MATRIZ_TIPOS_VINCULO.EMPRESA);
     if (!empresa) return;
     if (empresa.resultadoFinal === DD_MATRIZ_RESULTADOS_FINALES.APTO) return;
+    /* Con Legal sin cerrar (o un estado sin aprobacion) los vinculos quedan APTO, pero la empresa
+     * no se cierra sola: Logistica registra el final cuando Legal devuelva el expediente. */
+    if (ddUtils.motivoAptoBloqueado(empresa.expediente.estado, empresa.expediente.decisionLegal)) return;
     if (empresa.resultadoFinal && empresa.resultadoFinal !== DD_MATRIZ_RESULTADOS_FINALES.APTO) return;
 
     const esApto = (item: DdMatrizVinculoEntity): boolean =>
@@ -894,24 +904,16 @@ export class DdMatrizEvaluacionApplicationService {
     if (!delCentroDocumental && !permitidoPorArea) this.prohibido("Sin permiso para gestionar este adjunto");
   }
 
-  /**
-   * Combina el bloque existente con lo enviado y aplica las reglas del proceso. `criterios` (solo
-   * SIG): si los criterios sustentan un OBSERVADO y si rige la observacion obligatoria.
-   */
+  /** Combina el bloque existente con lo enviado y aplica las reglas del proceso. */
   private evaluar(
     area: (typeof DD_MATRIZ_AREAS)[keyof typeof DD_MATRIZ_AREAS],
     actual: DdMatrizBloque,
     entrada: { resultado?: string | null; observaciones?: string | null; conclusion?: string | null },
-    criterios: { sustentoCriterios: boolean; observacionCriterioObligatoria: boolean } = {
-      sustentoCriterios: false,
-      observacionCriterioObligatoria: true,
-    },
   ): Pick<DdMatrizBloque, "resultado" | "observaciones" | "conclusion"> {
     const evaluado = evaluarBloqueArea(area, {
       resultado: entrada.resultado !== undefined ? entrada.resultado : actual.resultado,
       observaciones: entrada.observaciones !== undefined ? entrada.observaciones : actual.observaciones,
       conclusion: entrada.conclusion !== undefined ? entrada.conclusion : actual.conclusion,
-      ...criterios,
     });
     if (evaluado.errores.length > 0) {
       throw new DomainError(evaluado.errores.join(". "), API_ERROR_CODES.VALIDATION, 400);
@@ -990,18 +992,9 @@ export class DdMatrizEvaluacionApplicationService {
     if (dto.sig?.observaciones !== undefined) {
       if (!permisos.editarSig) this.prohibido("Sin permiso para registrar la evaluación de SIG");
       const texto = dto.sig.observaciones?.trim() || null;
-      const { exigirObservacionCriterio } = await this.reglas();
-      const sustentoCriterios = sustentoSigCriterios(
-        cambios.listas ?? vinculo.listas,
-        cambios.listasObservaciones ?? vinculo.listasObservaciones,
-        exigirObservacionCriterio,
-      );
-      if (!texto && !sustentoCriterios && vinculo.sig.resultado === DD_MATRIZ_RESULTADOS.OBSERVADO) {
-        throw new DomainError(
-          exigirObservacionCriterio ? DD_MENSAJES.MATRIZ_OBSERVADO_SIN_CRITERIO : DD_MENSAJES.MATRIZ_OBSERVADO_SIN_HALLAZGO,
-          API_ERROR_CODES.VALIDATION,
-          400,
-        );
+      /* Un SIG ya guardado como OBSERVADO no puede quedarse sin su observacion. */
+      if (!texto && vinculo.sig.resultado === DD_MATRIZ_RESULTADOS.OBSERVADO) {
+        throw new DomainError(DD_MENSAJES.MATRIZ_OBSERVACION_SIG_REQUERIDA, API_ERROR_CODES.VALIDATION, 400);
       }
       cambios.sig = { observaciones: texto };
     }
