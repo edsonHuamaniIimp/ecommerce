@@ -78,11 +78,16 @@ locals {
 
   # Rutas de carga: los managed rules no inspeccionan su cuerpo (multipart/binarios
   # disparan XSS/LFI falsos positivos). El rate limit y las demas reglas siguen activos.
+  # Toda ruta nueva que reciba archivos (request.formData()) debe agregarse aqui.
   waf_upload_paths = [
     "/api/upload",
     "/api/debida-diligencia/documento",
     "/api/debida-diligencia/empresas/importar",
     "/api/debida-diligencia/legal/informe",
+    "/api/debida-diligencia/matriz-evaluacion/adjunto",
+    "/api/debida-diligencia/matriz-evaluacion/importar/simular",
+    "/api/debida-diligencia/matriz-evaluacion/importar/aplicar",
+    "/api/empresas/carga-masiva/previsualizar",
   ]
 }
 
