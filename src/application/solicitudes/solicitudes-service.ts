@@ -145,7 +145,7 @@ export class SolicitudesApplicationService {
   async pasarAFacturacionAnticipada(params: {
     solicitudId: string;
     actor: string;
-    /** Aptitud DD de la empresa (el admin puede omitirla, como en la revision). */
+    /** Aptitud DD de la empresa: APTA obligatoria (sin bypass de administradores). */
     ddApto: (detalle: SolicitudRow) => Promise<boolean>;
   }): Promise<void> {
     const detalle = await this.detalle(params.solicitudId);

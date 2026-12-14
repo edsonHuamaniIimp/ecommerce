@@ -661,13 +661,11 @@ export const solicitudesController = {
       if (sinAcceso) return sinAcceso;
     }
 
-    /* Misma regla que la revision: sin DD APTA no avanza, salvo el bypass de administradores. */
-    const esAdmin = session.permissions.includes(PERMISSIONS.ADMIN_FULL);
+    /* DD APTA obligatoria para todos (sin bypass de administradores): entra a cobranza antes del SGC. */
     const resultados = await services.solicitudes.pasarAFacturacionAnticipadaLote({
       solicitudIds: dto.solicitudIds,
       actor: session.email,
       ddApto: async (detalle) =>
-        esAdmin ||
         (await services.debidaDiligencia.evaluacionDeUsuario(detalle.email, eventoId, detalle.empresa)).aptoParaContratar,
     });
     for (const resultado of resultados) {

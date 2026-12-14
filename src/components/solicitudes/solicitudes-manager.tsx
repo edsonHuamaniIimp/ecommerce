@@ -62,9 +62,9 @@ function puedeEditarPlan(row: SolicitudRow) {
     !row.docsAdjuntos?.some((doc) => doc.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO);
 }
 function tieneReevaluacionPendiente(row: SolicitudRow) { return row.reevaluaciones?.some((r) => r.estado === ESTADOS_REEVALUACION.PENDIENTE) ?? false; }
-/** Facturacion anticipada posible ahora mismo (alquiler regular, SGC sin aprobar, DD APTA de la bandeja). */
-function elegibleFacturacionAnticipada(row: SolicitudRow, esAdmin: boolean): boolean {
-  return motivoNoFacturacionAnticipada(row, { ddApto: esAdmin || ddUtils.aptitudSolicitud(row.ddEstado) === SOLICITUDES_DD_APTITUD.APTO }) === null;
+/** Facturacion anticipada posible ahora mismo (alquiler regular, SGC sin aprobar, DD APTA sin bypass de admin). */
+function elegibleFacturacionAnticipada(row: SolicitudRow): boolean {
+  return motivoNoFacturacionAnticipada(row, { ddApto: ddApta(row) }) === null;
 }
 /** La bandeja solo muestra APTO / NO APTO: misma regla que desbloquea la revision. */
 function ddApta(row: SolicitudRow) { return ddUtils.aptitudSolicitud(row.ddEstado) === SOLICITUDES_DD_APTITUD.APTO; }
@@ -579,12 +579,11 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
   const canNotify = userPermissions.includes(PERMISSIONS.SOLICITUDES_NOTIFY) || userPermissions.includes(PERMISSIONS.ADMIN_FULL);
 
   /* Facturacion anticipada (solo bandeja regular): por fila y por lote sobre la pagina visible. */
-  const esAdminBandeja = userPermissions.includes(PERMISSIONS.ADMIN_FULL);
   const puedeFacturacionAnticipada =
     tipo === SOLICITUDES_FILTRO_TIPO.REGULAR &&
     (userPermissions.includes(PERMISSIONS.FACTURACION_VIEW) || canNotify);
   const elegiblesFacturacion = puedeFacturacionAnticipada
-    ? rows.filter((row) => elegibleFacturacionAnticipada(row, esAdminBandeja)).slice(0, MAX_FACTURACION_ANTICIPADA_LOTE)
+    ? rows.filter((row) => elegibleFacturacionAnticipada(row)).slice(0, MAX_FACTURACION_ANTICIPADA_LOTE)
     : [];
   const pasarAFacturacion = async (seleccion: SolicitudRow[]) => {
     if (seleccion.length === 0) return;
@@ -834,7 +833,7 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
           <TooltipContent side="top"><span>Subsanar SGC</span></TooltipContent>
         </Tooltip>
       )}
-      {puedeFacturacionAnticipada && elegibleFacturacionAnticipada(row, esAdminBandeja) && (
+      {puedeFacturacionAnticipada && elegibleFacturacionAnticipada(row) && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="outline" size="sm" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"

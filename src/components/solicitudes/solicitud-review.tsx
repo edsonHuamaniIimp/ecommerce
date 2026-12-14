@@ -533,7 +533,7 @@ export function SolicitudReview({
     isAdmin;
   const mostrarFacturacionAnticipada =
     puedeFacturacionAnticipada && !esReservaEmpresa && requiereSgc && !sgcOk && !row.tieneFacturacion;
-  const motivoFacturacionAnticipada = motivoNoFacturacionAnticipada(row, { ddApto: !ddBloqueado || isAdmin });
+  const motivoFacturacionAnticipada = motivoNoFacturacionAnticipada(row, { ddApto: !ddBloqueado }); /* DD APTA obligatoria: sin bypass de admin. */
   const facturacionAnticipadaPendiente = pendienteAprobacionLegal(row);
   const sgcEnLegal = sgcEnRevisionLegal(row.sgcStage, row.sgcLifecycleStatus);
   // El SGC devolvio (observed) o rechazo (rejected): ahi si se puede reemplazar el contrato.
