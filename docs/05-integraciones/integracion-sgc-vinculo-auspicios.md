@@ -127,4 +127,6 @@ entregar el nuevo valor al SGC. En PROD el rol `iimp-ctrst-prod-ecs-task-role` y
 
 ## 10. Prueba rápida (QA)
 
-Ver [guía para el SGC §10](./guia-sgc-vinculo-auspicios.md#10-pruebas-rápidas-qa).
+Ver [guía para el SGC §10](./guia-sgc-vinculo-auspicios.md#10-pruebas-rápidas-qa) y las 4 solicitudes de prueba de
+[pruebas-qa-sgc-vinculo-auspicios.md](./pruebas-qa-sgc-vinculo-auspicios.md). Las siembra
+`scripts/e2e-sgc-qa/sembrar-vinculo.cjs` (`SEED_MODO=dry|crear|limpiar`; IDs fijos, marca `created_ip = PRUEBA-SGC-VIN-N`).

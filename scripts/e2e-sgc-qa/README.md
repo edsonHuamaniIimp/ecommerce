@@ -10,6 +10,7 @@ Resultados y hallazgos en `docs/01-funcional/30-sgc-observaciones-30-pruebas-qa.
 - `subir.mjs`: sube los dos archivos por SSM a la EC2 de QA y ejecuta la siembra. `node subir.mjs limpiar` borra todo lo sembrado (`E2E-OBS-*`).
 - `capturar.mjs`: Playwright + Chrome contra `https://qa-ecommerce.sistemasiimp.org.pe`. Por escenario: tarjeta de *Mis solicitudes*, modal de acción (subir anexos o firmar) y *Ver detalle*, más las alertas. `SOLO=S01,S05` limita; `MOVIL=S05` usa 390 px. Capturas en `E2E_OUT` (por defecto `./capturas`, ignorada por git).
 - `qa.mjs`: helper SSM (`sql`, `app`, `sh`).
+- `sembrar-vinculo.cjs`: 4 solicitudes de stands y auspicios (`PRUEBA-SGC-VIN-1..4`, IDs fijos) para las pruebas del vínculo SGC ([guía](../../docs/05-integraciones/pruebas-qa-sgc-vinculo-auspicios.md)). Corre dentro de `ctrst-qa-app`; el modo va en `SEED_MODO` (`dry` por defecto, `crear`, `limpiar`). `limpiar` devuelve los stands a `pre_reservado`. Ejemplo: anteponer `process.env.SEED_MODO="crear";` al código y pasarlo a `app()` de `qa.mjs`.
 
 ## Precauciones
 

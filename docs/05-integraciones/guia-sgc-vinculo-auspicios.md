@@ -270,6 +270,8 @@ Solo `counterpartyTaxIdentifier` es obligatorio para vincular; el resto se muest
 
 ## 10. Pruebas rápidas (QA)
 
+Solicitudes de prueba y casos paso a paso: [pruebas-qa-sgc-vinculo-auspicios.md](./pruebas-qa-sgc-vinculo-auspicios.md).
+
 ```bash
 # 1. Solicitudes de una empresa
 curl -s "https://qa-ecommerce.sistemasiimp.org.pe/api/integracion/sgc/solicitudes?ruc=20100100100" \
