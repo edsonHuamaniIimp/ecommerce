@@ -5,6 +5,7 @@ import {
   CUOTAS_PORCENTAJE_TOTAL,
   ESTADOS_CUOTA,
   ESTADOS_DOCUMENTO_CUOTA,
+  FACTURACION_ANTICIPADA_TEXTOS,
   FACTURACION_IIMP,
   IIMP_CARGO_REPRESENTANTE,
   MAX_ARCHIVOS_IIMP_POR_LLAMADA,
@@ -343,6 +344,10 @@ export class SolicitarFacturaApplicationService {
     if (!propio) throw new DomainError("Sin acceso a esta cuota", API_ERROR_CODES.FORBIDDEN, 403);
     const fact = await this.facturacion.facturacionDeCuota(cuotaId);
     if (!fact) throw new DomainError("Cuota no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
+    /* Facturacion anticipada: no se registra nada en el SIE hasta que el SGC apruebe el contrato. */
+    if (fact.pendienteAprobacionLegal) {
+      throw new DomainError(FACTURACION_ANTICIPADA_TEXTOS.BLOQUEO_SIE, API_ERROR_CODES.CONFLICT, 409);
+    }
 
     /* La solicitud se habilita 30 dias antes de la fecha configurada de la cuota. */
     const cuotaOrigen = fact.cuotas.find((c) => c.id === cuotaId);

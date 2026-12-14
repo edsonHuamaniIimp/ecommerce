@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { APP_URL, TIPOS_DOCUMENTO_PERSONA } from "@/lib/shared/constants";
+import { APP_URL, FACTURACION_ANTICIPADA_TEXTOS, TIPOS_DOCUMENTO_PERSONA } from "@/lib/shared/constants";
 import { SolicitarFacturaApplicationService } from "../solicitar-factura-service";
 import type { IFacturacionRepository, FacturacionRow } from "@/domain/ports/facturacion-repository";
 import type { ISolicitudesRepository } from "@/domain/ports/solicitudes-repository";
@@ -211,6 +211,16 @@ describe("SolicitarFacturaApplicationService", () => {
 
     await expect(servicio(m).solicitar("c2", ident, [], { ninguna: true })).rejects.toMatchObject({ status: 409 });
     expect(m.reserva.reservar).not.toHaveBeenCalled();
+  });
+
+  it("Facturacion anticipada sin aprobacion del SGC: rechaza (409) y no registra nada en el SIE", async () => {
+    const m = mocks();
+    vi.mocked(m.facturacion.facturacionDeCuota).mockResolvedValue({ ...factRow, pendienteAprobacionLegal: true } as never);
+
+    await expect(servicio(m).solicitar("c1", ident, [], { ninguna: true }))
+      .rejects.toMatchObject({ status: 409, message: FACTURACION_ANTICIPADA_TEXTOS.BLOQUEO_SIE });
+    expect(m.reserva.reservar).not.toHaveBeenCalled();
+    expect(m.solicitudes.guardarReservaIImp).not.toHaveBeenCalled();
   });
 
   it("permite solicitar la cuota 1 aunque su fecha este lejos", async () => {

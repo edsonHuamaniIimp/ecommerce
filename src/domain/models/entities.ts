@@ -329,6 +329,9 @@ export interface SolicitudRow {
   tieneFacturacion: boolean;
   tipoFacturacion: string | null;
   facturacionId: string | null;
+  /** Paso a Facturacion antes de la aprobacion del SGC (solo alquiler regular); null = flujo normal. */
+  facturacionAnticipadaAt?: Date | null;
+  facturacionAnticipadaPor?: string | null;
   /** Estado del expediente en el SGC (null = no aplica / aun sin expediente). */
   sgcEstadoEnvio: string | null;
   sgcLifecycleStatus: string | null;

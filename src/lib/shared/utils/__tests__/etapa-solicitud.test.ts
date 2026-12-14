@@ -89,6 +89,45 @@ describe("etapaSeguimientoSolicitud (columnas Etapa / Quien debe actuar del Expo
   });
 });
 
+describe("etapaSeguimientoSolicitud con Facturacion anticipada (dos lineas)", () => {
+  const anticipada = {
+    estadoSolicitud: ESTADOS_SOLICITUD.APROBADO,
+    revisiones: [ASOCIADO_OK],
+    sgcEstadoEnvio: SGC_ENVIO_CREADO,
+    tieneFacturacion: true,
+    estadoPago: ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO,
+    facturacionAnticipadaAt: "2026-12-14T10:00:00Z",
+  };
+
+  it("SGC sin aprobar: manda la etapa de revision legal, no En Facturacion", () => {
+    expect(etapaSeguimientoSolicitud(row({ ...anticipada, sgcLifecycleStatus: SGC_LEGAL_REVIEW })))
+      .toBe(ETAPAS_SEGUIMIENTO_SOLICITUD.EN_SGC);
+  });
+
+  it("observada por el SGC: sigue observada aunque ya tenga Facturacion", () => {
+    expect(etapaSeguimientoSolicitud(row({
+      ...anticipada,
+      estadoSolicitud: ESTADOS_SOLICITUD.OBSERVADO,
+      sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.OBSERVED,
+    }))).toBe(ETAPAS_SEGUIMIENTO_SOLICITUD.OBSERVADA_SGC);
+  });
+
+  it("SGC aprobado: pasa a En Facturacion", () => {
+    expect(etapaSeguimientoSolicitud(row({ ...anticipada, sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE })))
+      .toBe(ETAPAS_SEGUIMIENTO_SOLICITUD.EN_FACTURACION);
+  });
+
+  it("pagada: manda el pago", () => {
+    expect(etapaSeguimientoSolicitud(row({ ...anticipada, estadoPago: ESTADOS_PAGO_SOLICITUD.PAGADO, sgcLifecycleStatus: SGC_LEGAL_REVIEW })))
+      .toBe(ETAPAS_SEGUIMIENTO_SOLICITUD.PAGADA);
+  });
+
+  it("sin la marca (PI o flujo normal): con Facturacion sigue En Facturacion", () => {
+    expect(etapaSeguimientoSolicitud(row({ ...anticipada, facturacionAnticipadaAt: null, sgcLifecycleStatus: SGC_LEGAL_REVIEW })))
+      .toBe(ETAPAS_SEGUIMIENTO_SOLICITUD.EN_FACTURACION);
+  });
+});
+
 describe("contarPorEtapa (embudo de Estadisticas)", () => {
   it("cuenta por etapa en el orden del embudo e incluye las etapas en cero", () => {
     const conteo = contarPorEtapa([

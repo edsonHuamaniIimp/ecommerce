@@ -1616,6 +1616,70 @@ export const VISTAS_FACTURACION_LABELS: Record<VistaFacturacion, string> = {
   [VISTAS_FACTURACION.AUSPICIOS]: "Facturación Auspicios",
 };
 
+/**
+ * Facturacion anticipada de una solicitud de alquiler regular: pasa a Facturacion antes de que el SGC
+ * apruebe el contrato (dos lineas, como pabellones internacionales). La revision legal sigue en el SGC y,
+ * mientras no apruebe, la cuota no se factura en el SIE.
+ */
+export const MAX_FACTURACION_ANTICIPADA_LOTE = 50;
+
+/** Motivos por los que una solicitud no puede pasar a Facturacion de forma anticipada. */
+export const MOTIVOS_FACTURACION_ANTICIPADA = {
+  DADA_DE_BAJA: "dada_de_baja",
+  NO_REGULAR: "no_regular",
+  YA_EN_FACTURACION: "ya_en_facturacion",
+  RECHAZADA: "rechazada",
+  SIN_SGC: "sin_sgc",
+  ASOCIADO_PENDIENTE: "asociado_pendiente",
+  SGC_APROBADO: "sgc_aprobado",
+  CONTRATO_SIN_FIRMA: "contrato_sin_firma",
+  DD_NO_APTA: "dd_no_apta",
+} as const;
+
+export type MotivoFacturacionAnticipada =
+  (typeof MOTIVOS_FACTURACION_ANTICIPADA)[keyof typeof MOTIVOS_FACTURACION_ANTICIPADA];
+
+export const MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES: Record<MotivoFacturacionAnticipada, string> = {
+  [MOTIVOS_FACTURACION_ANTICIPADA.DADA_DE_BAJA]: "La solicitud está dada de baja.",
+  [MOTIVOS_FACTURACION_ANTICIPADA.NO_REGULAR]: "Solo las solicitudes de alquiler regular pasan a Facturación de forma anticipada.",
+  [MOTIVOS_FACTURACION_ANTICIPADA.YA_EN_FACTURACION]: "La solicitud ya está en Facturación.",
+  [MOTIVOS_FACTURACION_ANTICIPADA.RECHAZADA]: "La solicitud está rechazada.",
+  [MOTIVOS_FACTURACION_ANTICIPADA.SIN_SGC]: "La revisión legal no está delegada al SGC: usa \"Generar orden de pago\".",
+  [MOTIVOS_FACTURACION_ANTICIPADA.ASOCIADO_PENDIENTE]: "El Asociado debe aprobar la solicitud antes de pasarla a Facturación.",
+  [MOTIVOS_FACTURACION_ANTICIPADA.SGC_APROBADO]: "El SGC ya aprobó el contrato: la orden de pago se genera sola o con \"Generar orden de pago\".",
+  [MOTIVOS_FACTURACION_ANTICIPADA.CONTRATO_SIN_FIRMA]: "El cliente aún no tiene un contrato firmado vigente.",
+  [MOTIVOS_FACTURACION_ANTICIPADA.DD_NO_APTA]: SOLICITUDES_DD_MENSAJES.NO_APTA,
+};
+
+export const FACTURACION_ANTICIPADA_TEXTOS = {
+  /** Boton del modal de revision y accion de la bandeja. */
+  ACCION: "Pasar a Facturación",
+  /** Accion masiva de la bandeja. */
+  ACCION_LOTE: "Pasar seleccionadas a Facturación",
+  /** Confirmacion de la accion. */
+  CONFIRMAR_TITULO: "Pasar a Facturación (anticipada)",
+  CONFIRMAR_DESCRIPCION:
+    "La solicitud entra a Facturación con su plan de cuotas mientras el SGC sigue con la revisión legal. Las cuotas no se podrán facturar en el SIE hasta que el SGC apruebe el contrato. ¿Continuar?",
+  /** Marca de la bandeja y de Facturacion mientras el SGC no aprueba. */
+  PENDIENTE_LEGAL: "Pendiente aprobación legal (SGC)",
+  /** Marca de la bandeja cuando ya entro a Facturacion de forma anticipada. */
+  EN_FACTURACION: "En Facturación (anticipada)",
+  /** Error al solicitar factura de una cuota pendiente de aprobacion legal. */
+  BLOQUEO_SIE: "La cuota no se puede facturar hasta que el SGC apruebe el contrato (Facturación anticipada).",
+  /** Error no previsto al pasar una solicitud del lote. */
+  ERROR: "No se pudo pasar la solicitud a Facturación.",
+} as const;
+
+/** Estado del contrato firmado vigente de una solicitud (contrato del sistema vs firma del cliente). */
+export const ESTADOS_FIRMA_CONTRATO = {
+  SIN_CONTRATO: "sin_contrato",
+  SIN_FIRMA: "sin_firma",
+  FIRMA_DESACTUALIZADA: "firma_desactualizada",
+  VIGENTE: "vigente",
+} as const;
+
+export type EstadoFirmaContrato = (typeof ESTADOS_FIRMA_CONTRATO)[keyof typeof ESTADOS_FIRMA_CONTRATO];
+
 /** Maximo de auspicios por solicitud administrativa. */
 export const MAX_AUSPICIOS_SOLICITUD = 20;
 /** Importe neto maximo por auspicio (cabe en DECIMAL(12,2)). */

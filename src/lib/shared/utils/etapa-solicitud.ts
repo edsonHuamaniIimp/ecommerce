@@ -13,6 +13,7 @@ import {
 import { areasRevisionLocal } from "./revision-areas";
 import { contratoClientePendienteFirma, type SolicitudDocumentosGate } from "./solicitud-documentos";
 import { sgcAprobado } from "./sgc-estado";
+import { pendienteAprobacionLegal } from "./facturacion-anticipada";
 
 /** Datos minimos de una solicitud para calcular su etapa (sirve para la fila de dominio y el DTO). */
 export interface SolicitudEtapaLike extends SolicitudDocumentosGate {
@@ -20,6 +21,8 @@ export interface SolicitudEtapaLike extends SolicitudDocumentosGate {
   estadoPago?: string | null;
   sgcDevolucionRequiereCambio?: boolean | null;
   revisiones: Array<{ area: string; estado: string }>;
+  /** Facturacion anticipada (alquiler regular): entro a Facturacion antes de la aprobacion del SGC. */
+  facturacionAnticipadaAt?: Date | string | null;
 }
 
 /** true si la solicitud ya entro a Facturacion (orden de pago generada o pago cerrado). */
@@ -36,9 +39,10 @@ export function solicitudEnFacturacion(row: SolicitudEtapaLike): boolean {
 /**
  * Etapa de aprobacion de una solicitud que aun no llega a Facturacion; null si ya tiene orden de pago.
  * Usa las mismas reglas que la bandeja: estado calculado, revisiones locales, firma del contrato y SGC.
+ * Facturacion anticipada: mientras el SGC no apruebe, manda la etapa de revision (la de pago va aparte).
  */
 export function etapaAprobacionSolicitud(row: SolicitudEtapaLike): EtapaAprobacionSolicitud | null {
-  if (solicitudEnFacturacion(row)) return null;
+  if (solicitudEnFacturacion(row) && !pendienteAprobacionLegal(row)) return null;
   const sgcDevuelto =
     row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.OBSERVED || row.sgcLifecycleStatus === SGC_LIFECYCLE_STATUSES.REJECTED;
 

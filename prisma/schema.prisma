@@ -600,6 +600,11 @@ model Solicitud {
   sgcVinculoPor       String?   @map("sgc_vinculo_por") @db.VarChar(200)
   /// true si la revision completa la hizo el vinculo con el SGC; al desvincular se revierte.
   sgcVinculoAprobo    Boolean   @default(false) @map("sgc_vinculo_aprobo")
+  /// Facturacion anticipada (solo alquiler regular): fecha en que paso a Facturacion antes de que el SGC
+  /// apruebe el contrato. Mientras el SGC no apruebe, sus cuotas no se facturan en el SIE. NULL = flujo normal.
+  facturacionAnticipadaAt  DateTime? @map("facturacion_anticipada_at")
+  /// Usuario que paso la solicitud a Facturacion de forma anticipada.
+  facturacionAnticipadaPor String?   @map("facturacion_anticipada_por") @db.VarChar(200)
   /// Auditoria de la ultima creacion/actualizacion de la solicitud.
   createdBy           String?   @map("created_by") @db.VarChar(200)
   updatedBy           String?   @map("updated_by") @db.VarChar(200)

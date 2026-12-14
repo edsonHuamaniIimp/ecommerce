@@ -473,6 +473,8 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
     tieneFacturacion: row.facturaciones.length > 0,
     tipoFacturacion: row.facturaciones[0]?.tipo ?? null,
     facturacionId: row.facturaciones[0]?.id ?? null,
+    facturacionAnticipadaAt: row.facturacionAnticipadaAt ?? null,
+    facturacionAnticipadaPor: row.facturacionAnticipadaPor ?? null,
     sgcEstadoEnvio: row.sgcExpediente?.estadoEnvio ?? null,
     sgcLifecycleStatus: row.sgcExpediente?.lifecycleStatus ?? null,
     sgcStage: row.sgcExpediente?.stage ?? null,
@@ -1255,7 +1257,16 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
       const monedaFacturacion = simboloMoneda(moneda);
       const existing = await tx.facturacion.findFirst({ where: { solicitudId, flgActivo: true } });
       if (existing?.estado === ESTADOS_FACTURACION.PAGADO) return;
-      await tx.solicitud.update({ where: { id: solicitudId }, data: { estadoPago: ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO } });
+      await tx.solicitud.update({
+        where: { id: solicitudId },
+        data: {
+          estadoPago: ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO,
+          /* Facturacion anticipada: la marca nace junto con la Facturacion (atomico). */
+          ...(opciones?.anticipadaPor
+            ? { facturacionAnticipadaAt: new Date(), facturacionAnticipadaPor: opciones.anticipadaPor }
+            : {}),
+        },
+      });
       const facturacion = existing
         ? await tx.facturacion.update({ where: { id: existing.id }, data: { montoTotal, moneda: monedaFacturacion } })
         : await tx.facturacion.create({

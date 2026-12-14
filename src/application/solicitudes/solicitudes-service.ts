@@ -3,13 +3,15 @@ import { esSolicitudAdministrativa, rutaBandejaSolicitud } from "@/lib/shared/ut
 import type { SolicitudRow, RevisionEntity } from "@/domain/models/entities";
 import { createHash } from "node:crypto";
 import type { StorageAdapter } from "@/lib/server/storage";
-import { ESTADOS_REVISION, REVISION_AREAS, RESULTADOS_APROBACION, ROLES,ROLES_REVISION_ASOCIADO, PERMISSIONS, API_ERROR_CODES, REVISION_AREA_NEXT_ROLE, SGC_TRIGGER_REVISION_AREA, TIPOS_DOCUMENTO_SOLICITUD, ALERTA_TIPOS, ANEXOS_REQUERIDOS, ESTADOS_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD, MODOS_CUOTAS, MONEDAS, SGC_INTENTO_ORIGENES, SGC_LIFECYCLE_STATUSES, SGC_SYNC_ON_READ_TTL_MS, CONTRATO_FIRMADO_EXTENSIONES, ORIGENES_DOCUMENTO, extensionesPermitidasAnexo, type TipoDocumentoSolicitud } from "@/lib/shared/constants";
+import { ESTADOS_REVISION, REVISION_AREAS, RESULTADOS_APROBACION, ROLES,ROLES_REVISION_ASOCIADO, PERMISSIONS, API_ERROR_CODES, REVISION_AREA_NEXT_ROLE, SGC_TRIGGER_REVISION_AREA, TIPOS_DOCUMENTO_SOLICITUD, ALERTA_TIPOS, ANEXOS_REQUERIDOS, ESTADOS_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD, MODOS_CUOTAS, MONEDAS, SGC_INTENTO_ORIGENES, SGC_LIFECYCLE_STATUSES, SGC_SYNC_ON_READ_TTL_MS, CONTRATO_FIRMADO_EXTENSIONES, ORIGENES_DOCUMENTO, ESTADOS_FIRMA_CONTRATO, FACTURACION_ANTICIPADA_TEXTOS, MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES, extensionesPermitidasAnexo, type TipoDocumentoSolicitud } from "@/lib/shared/constants";
 import { getAppUrl } from "@/lib/server/app-url";
 import { DomainError } from "@/lib/server/router";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
 import { nombreArchivoSgc, sha256Hex, tituloSgcDocumento } from "@/lib/shared/utils/sgc";
 import { dateUtils } from "@/lib/shared/utils/date";
-import { puedeClienteSubirDocumentos, puedeClienteSubirAnexosSgc, enVentanaAnexosReserva, enVentanaDocumentosSgc, esperandoContratoCorregidoSgc, hayContratoAdminNuevoParaFirmar, hayFirmadoPosteriorAlContratoCorregido, estadoCorreccionSgc, contratoFirmadoSubidoPorAsociado, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo } from "@/lib/shared/utils/solicitud-documentos";
+import { puedeClienteSubirDocumentos, puedeClienteSubirAnexosSgc, enVentanaAnexosReserva, enVentanaDocumentosSgc, esperandoContratoCorregidoSgc, hayContratoAdminNuevoParaFirmar, hayFirmadoPosteriorAlContratoCorregido, estadoCorreccionSgc, contratoFirmadoSubidoPorAsociado, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, estadoFirmaContrato } from "@/lib/shared/utils/solicitud-documentos";
+import { motivoNoFacturacionAnticipada } from "@/lib/shared/utils/facturacion-anticipada";
+import type { FacturacionAnticipadaResultadoDTO } from "@/types/dto/solicitudes/facturacion-anticipada-result.dto";
 import { permiteCorreosSolicitud } from "@/lib/shared/utils/correos-solicitud";
 import { SgcApiError } from "@/domain/models/sgc";
 import { sgcEnRevisionLegal } from "@/lib/shared/utils/sgc-estado";
@@ -132,6 +134,53 @@ export class SolicitudesApplicationService {
     } catch {
       return actual;
     }
+  }
+
+  /**
+   * Facturacion anticipada (alquiler regular): la solicitud entra a Facturacion con su plan de cuotas
+   * antes de que el SGC apruebe el contrato, como pabellones internacionales (dos lineas: revision y
+   * pago). El expediente sigue en el SGC; cuando apruebe, la orden automatica solo actualiza esta
+   * Facturacion. Mientras no apruebe, las cuotas no se facturan en el SIE.
+   */
+  async pasarAFacturacionAnticipada(params: {
+    solicitudId: string;
+    actor: string;
+    /** Aptitud DD de la empresa (el admin puede omitirla, como en la revision). */
+    ddApto: (detalle: SolicitudRow) => Promise<boolean>;
+  }): Promise<void> {
+    const detalle = await this.detalle(params.solicitudId);
+    if (!detalle) throw new DomainError("Solicitud no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
+    const motivoSinDd = motivoNoFacturacionAnticipada(detalle);
+    const motivo = motivoSinDd ?? motivoNoFacturacionAnticipada(detalle, { ddApto: await params.ddApto(detalle) });
+    if (motivo) {
+      throw new DomainError(MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES[motivo], API_ERROR_CODES.CONFLICT, 409);
+    }
+    await this.repo.marcarOrdenPago(detalle.id, { anticipadaPor: params.actor });
+  }
+
+  /** Version por lote de `pasarAFacturacionAnticipada`: cada solicitud se resuelve sola (una falla no corta el lote). */
+  async pasarAFacturacionAnticipadaLote(params: {
+    solicitudIds: string[];
+    actor: string;
+    ddApto: (detalle: SolicitudRow) => Promise<boolean>;
+  }): Promise<FacturacionAnticipadaResultadoDTO[]> {
+    const resultados: FacturacionAnticipadaResultadoDTO[] = [];
+    for (const solicitudId of [...new Set(params.solicitudIds)]) {
+      try {
+        await this.pasarAFacturacionAnticipada({ solicitudId, actor: params.actor, ddApto: params.ddApto });
+        resultados.push({ solicitudId, ok: true, mensaje: null });
+      } catch (err) {
+        /* Solo mensajes de negocio (DomainError o Error plano del plan de cuotas); los tecnicos (BD) no se muestran. */
+        const deNegocio = err instanceof DomainError || (err instanceof Error && err.constructor === Error);
+        if (!deNegocio) console.error("[facturacion-anticipada]", solicitudId, err);
+        resultados.push({
+          solicitudId,
+          ok: false,
+          mensaje: deNegocio ? (err as Error).message : FACTURACION_ANTICIPADA_TEXTOS.ERROR,
+        });
+      }
+    }
+    return resultados;
   }
 
   /**
@@ -568,34 +617,22 @@ export class SolicitudesApplicationService {
 
   /** Antes de generar la orden de pago, exige el contrato firmado vigente de esta solicitud. */
   private validarContratoFirmadoReservaEmpresa(detalle: SolicitudRow): void {
-    const documentos = detalle.docsAdjuntos ?? [];
-    const vigente = (documento: (typeof documentos)[number]) =>
-      !documento.estado || documento.estado === ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO;
-    const porFechaDesc = (a: (typeof documentos)[number], b: (typeof documentos)[number]) =>
-      (dateUtils.toMs(b.createdAt) ?? 0) - (dateUtils.toMs(a.createdAt) ?? 0);
-
-    const contrato = documentos
-      .filter((documento) => documento.userId === null && documento.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO && vigente(documento))
-      .sort(porFechaDesc)[0];
-    const firmado = documentos
-      .filter((documento) => documento.userId !== null && documento.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO && vigente(documento))
-      .sort(porFechaDesc)[0];
-
-    if (!contrato) {
+    const firma = estadoFirmaContrato(detalle.docsAdjuntos);
+    if (firma === ESTADOS_FIRMA_CONTRATO.SIN_CONTRATO) {
       throw new DomainError(
         "No hay un contrato vigente para esta reserva. Regenera el contrato antes de aprobar.",
         API_ERROR_CODES.CONFLICT,
         409,
       );
     }
-    if (!firmado) {
+    if (firma === ESTADOS_FIRMA_CONTRATO.SIN_FIRMA) {
       throw new DomainError(
         "El cliente aun no tiene un contrato firmado vigente para esta reserva.",
         API_ERROR_CODES.CONFLICT,
         409,
       );
     }
-    if ((dateUtils.toMs(firmado.createdAt) ?? 0) < (dateUtils.toMs(contrato.createdAt) ?? 0)) {
+    if (firma === ESTADOS_FIRMA_CONTRATO.FIRMA_DESACTUALIZADA) {
       throw new DomainError(
         "El contrato firmado no corresponde a la version vigente. Solicita una nueva firma.",
         API_ERROR_CODES.CONFLICT,

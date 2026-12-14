@@ -26,8 +26,11 @@ import {
   ORIGENES_DOCUMENTO,
   SOLICITUDES_DD_APTITUD,
   SOLICITUDES_DD_MENSAJES,
+  FACTURACION_ANTICIPADA_TEXTOS,
+  MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES,
   type ResultadoAprobacion,
 } from "@/lib/shared/constants";
+import { motivoNoFacturacionAnticipada, pendienteAprobacionLegal } from "@/lib/shared/utils/facturacion-anticipada";
 import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { useMaestraLabels } from "@/hooks/use-maestra-labels";
 import { areasRevisionLocal, legalDelegadaAlSgc } from "@/lib/shared/utils/revision-areas";
@@ -122,6 +125,7 @@ export function SolicitudReview({
   const [confirmObservar, setConfirmObservar] = useState(false);
   const [editing, setEditing] = useState(false);
   const [aprobandoBypass, setAprobandoBypass] = useState(false);
+  const [pasandoFacturacion, setPasandoFacturacion] = useState(false);
   /** Documento en vista previa (modal en la misma vista). */
   const [previewDoc, setPreviewDoc] = useState<{ url: string; nombre: string } | null>(null);
   /** Copia local para reflejar de inmediato los documentos recien subidos. */
@@ -265,6 +269,30 @@ export function SolicitudReview({
       toast.error(e instanceof Error ? e.message : "Error al aprobar el SGC");
     } finally {
       setAprobandoBypass(false);
+    }
+  };
+
+  /** Facturacion anticipada: entra a Facturacion sin esperar al SGC (el SIE queda bloqueado hasta que apruebe). */
+  const pasarAFacturacion = async () => {
+    const ok = await confirm({
+      title: FACTURACION_ANTICIPADA_TEXTOS.CONFIRMAR_TITULO,
+      description: FACTURACION_ANTICIPADA_TEXTOS.CONFIRMAR_DESCRIPCION,
+      confirmLabel: FACTURACION_ANTICIPADA_TEXTOS.ACCION,
+    });
+    if (!ok) return;
+    setPasandoFacturacion(true);
+    try {
+      const resultado = (await solicitudesService.facturacionAnticipada({ solicitudIds: [row.id] })).resultados[0];
+      if (resultado?.ok) {
+        toast.success("Solicitud pasada a Facturación");
+        onSaved(row);
+      } else {
+        toast.error(resultado?.mensaje ?? FACTURACION_ANTICIPADA_TEXTOS.ERROR);
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : FACTURACION_ANTICIPADA_TEXTOS.ERROR);
+    } finally {
+      setPasandoFacturacion(false);
     }
   };
 
@@ -498,6 +526,15 @@ export function SolicitudReview({
 
   const requiereSgc = mostrarSgc;
   const sgcOk = sgcAprobado(row.sgcLifecycleStatus);
+  /* Facturacion anticipada (alquiler regular): visible en el paso SGC mientras el SGC no apruebe. */
+  const puedeFacturacionAnticipada =
+    userPermissions.includes(PERMISSIONS.FACTURACION_VIEW) ||
+    userPermissions.includes(PERMISSIONS.SOLICITUDES_NOTIFY) ||
+    isAdmin;
+  const mostrarFacturacionAnticipada =
+    puedeFacturacionAnticipada && !esReservaEmpresa && requiereSgc && !sgcOk && !row.tieneFacturacion;
+  const motivoFacturacionAnticipada = motivoNoFacturacionAnticipada(row, { ddApto: !ddBloqueado || isAdmin });
+  const facturacionAnticipadaPendiente = pendienteAprobacionLegal(row);
   const sgcEnLegal = sgcEnRevisionLegal(row.sgcStage, row.sgcLifecycleStatus);
   // El SGC devolvio (observed) o rechazo (rejected): ahi si se puede reemplazar el contrato.
   const sgcSubsanable =
@@ -991,7 +1028,7 @@ export function SolicitudReview({
                 />
               </>
             )}
-            {todasAprobadas && requiereSgc && !sgcOk && (
+            {todasAprobadas && requiereSgc && !sgcOk && !facturacionAnticipadaPendiente && (
               <p className="mt-2 text-[11px] text-warning">
                 Pendiente de aprobacion del SGC. La orden de pago se habilita cuando el contrato pase a Vigencia.
               </p>
@@ -1008,6 +1045,31 @@ export function SolicitudReview({
               >
                 <span>{aprobandoBypass ? "Aprobando..." : "Bypass admin: aprobar Legal (SGC)"}</span>
               </Button>
+            )}
+            {mostrarFacturacionAnticipada && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full gap-1.5"
+                  disabled={pasandoFacturacion || ddCargando || motivoFacturacionAnticipada !== null}
+                  onClick={() => { void pasarAFacturacion(); }}
+                  title="Pasa la solicitud a Facturación sin esperar al SGC; el SIE queda bloqueado hasta que el SGC apruebe"
+                >
+                  <span>{pasandoFacturacion ? "Pasando..." : FACTURACION_ANTICIPADA_TEXTOS.ACCION}</span>
+                </Button>
+                {motivoFacturacionAnticipada && (
+                  <p className="text-[11px] text-muted-foreground">
+                    {MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES[motivoFacturacionAnticipada]}
+                  </p>
+                )}
+              </>
+            )}
+            {facturacionAnticipadaPendiente && (
+              <p className="text-[11px] text-info">
+                {FACTURACION_ANTICIPADA_TEXTOS.EN_FACTURACION}: las cuotas se facturan en el SIE cuando el SGC apruebe el contrato.
+              </p>
             )}
           </div>
         )}

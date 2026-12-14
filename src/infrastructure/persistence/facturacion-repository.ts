@@ -6,6 +6,7 @@ import { usuariosDeEmpresa } from "@/infrastructure/persistence/empresa-usuarios
 import { CUOTA_CON_MOVIMIENTO } from "@/infrastructure/persistence/facturacion-movimientos";
 import { ACCIONES_FACTURACION, API_ERROR_CODES, AUTORES_SISTEMA, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA, ESTADOS_CUOTA, ESTADOS_PAGO_EXTERNO, ESTADOS_PAGO_SOLICITUD, ESTADOS_REVISION, REQUERIMIENTOS_FACTURACION, VISTA_FACTURACION_TIPO } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
+import { pendienteAprobacionLegal } from "@/lib/shared/utils/facturacion-anticipada";
 import { DomainError } from "@/domain/errors/domain-error";
 import { mismaCuota, mismoCronograma, type CuotaCronograma, type DocumentoEdicionCuotas } from "@/lib/shared/utils/edicion-cuotas";
 import type { DivisionFacturaCuota } from "@/lib/shared/utils/division-factura-cuota";
@@ -63,6 +64,9 @@ interface FacturacionRaw {
     iimpCuentaCorriente: string | null;
     datosFacturacion: unknown | null;
     requisitosFacturacion: unknown | null;
+    /** Facturacion anticipada (alquiler regular): cobra antes de la aprobacion del SGC. */
+    facturacionAnticipadaAt: Date | null;
+    sgcExpediente: { lifecycleStatus: string | null } | null;
     gessStand: { standCode: string; empresa: string | null } | null;
     stands: Array<{ gessStand: { standCode: string; empresa: string | null } | null }>;
   };
@@ -84,6 +88,8 @@ const SOLICITUD_SELECT = {
   iimpCuentaCorriente: true,
   datosFacturacion: true,
   requisitosFacturacion: true,
+  facturacionAnticipadaAt: true,
+  sgcExpediente: { select: { lifecycleStatus: true } },
   gessStand: { select: { standCode: true, empresa: true } },
   stands: { include: { gessStand: { select: { standCode: true, empresa: true } } } },
 };
@@ -133,6 +139,10 @@ function toRow(r: FacturacionRaw, empresasPorUsuario: ReadonlyMap<string, string
     iimpContrato: r.solicitud.iimpContrato ?? null,
     iimpCuentaCorriente: r.solicitud.iimpCuentaCorriente ?? null,
     tipoSolicitud: r.solicitud.tipo ?? null,
+    pendienteAprobacionLegal: pendienteAprobacionLegal({
+      facturacionAnticipadaAt: r.solicitud.facturacionAnticipadaAt,
+      sgcLifecycleStatus: r.solicitud.sgcExpediente?.lifecycleStatus ?? null,
+    }),
     comprobanteSolicitado: (r.solicitud.datosFacturacion as { tipoComprobante?: string | null } | null)?.tipoComprobante ?? null,
     tipoDocumentoFacturacion: (r.solicitud.datosFacturacion as { tipoDocumento?: string | null } | null)?.tipoDocumento ?? null,
     rucFacturacion: (r.solicitud.datosFacturacion as { numeroDocumento?: string | null } | null)?.numeroDocumento?.trim() || null,
@@ -555,7 +565,8 @@ export class FacturacionPrismaRepository implements IFacturacionRepository {
       include: INCLUDE,
       orderBy: { createdAt: "desc" },
     });
-    const rawRows = rows as unknown as FacturacionRaw[];
+    /* Facturacion anticipada sin aprobacion del SGC: no se le recuerda facturar (el SIE esta bloqueado). */
+    const rawRows = (rows as unknown as FacturacionRaw[]).filter((r) => !toRow(r).pendienteAprobacionLegal);
     const empresas = await this.empresasPorUsuario(rawRows);
     return rawRows.map((r) => {
       const row = toRow(r, empresas);

@@ -20,7 +20,7 @@ import { EditarCuotasFacturacionDialog, type FilaEdicionCuotas } from "@/compone
 import { EnviarReservaIimp } from "@/components/pagos/enviar-reserva-iimp";
 import { requisitosVacios } from "@/lib/shared/utils/requisitos-facturacion";
 import { diasParaHabilitarSolicitudFactura, solicitudFacturaHabilitada } from "@/lib/shared/utils/facturacion";
-import { BADGE_STYLES, COMPROBANTE_FISCAL_ACCEPT, ESTADO_CUOTA_LABELS, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA, ESTADOS_CUOTA, ANEXOS_REQUERIDOS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD_LABELS, PERMISSIONS, REQUERIMIENTOS_FACTURACION, TIPOS_DOCUMENTO_EMPRESA_LABELS, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_DOCUMENTO_SOLICITUD_LABELS, TIPO_COMPROBANTE_LABELS, TIPOS_FACTURACION, TIPOS_COMPROBANTE, NIUBIZ_HABILITADO, type EstadoSolicitud, type VistaFacturacion } from "@/lib/shared/constants";
+import { BADGE_STYLES, COMPROBANTE_FISCAL_ACCEPT, ESTADO_CUOTA_LABELS, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA, ESTADOS_CUOTA, ANEXOS_REQUERIDOS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD_LABELS, PERMISSIONS, REQUERIMIENTOS_FACTURACION, TIPOS_DOCUMENTO_EMPRESA_LABELS, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_DOCUMENTO_SOLICITUD_LABELS, TIPO_COMPROBANTE_LABELS, TIPOS_FACTURACION, TIPOS_COMPROBANTE, NIUBIZ_HABILITADO, FACTURACION_ANTICIPADA_TEXTOS, type EstadoSolicitud, type VistaFacturacion } from "@/lib/shared/constants";
 import { TIPOS_ARCHIVO_LABELS } from "@/components/pagos/form-archivo-iimp";
 import { numberUtils } from "@/lib/shared/utils/number";
 import { ConfiguracionPabellonPanel } from "@/components/facturacion/configuracion-pabellon-panel";
@@ -114,6 +114,8 @@ interface FacturacionItem {
   iimpContrato: string | null;
   /** Tipo de solicitud: null = regular; reserva_empresa = administrativa. */
   tipoSolicitud: string | null;
+  /** Facturacion anticipada sin aprobacion del SGC: la cuota no se factura en el SIE. */
+  pendienteAprobacionLegal?: boolean;
   /** Solicitud de factura programada vigente (solo solicitudes internas). */
   programada: { fechaProgramada: string; estado: string; ultimoError: string | null; cuotaId: string } | null;
   solicitudEstado: string;
@@ -716,6 +718,11 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                                           <span>Solicitud interna</span>
                                         </Badge>
                                       )}
+                                      {row.pendienteAprobacionLegal && (
+                                        <Badge className={`pointer-events-none w-fit whitespace-normal text-left text-[9px] ${BADGE_STYLES.WARNING}`}>
+                                          <span>{FACTURACION_ANTICIPADA_TEXTOS.PENDIENTE_LEGAL}</span>
+                                        </Badge>
+                                      )}
                                     </div>
                                   </TableCell>
                                   <TableCell rowSpan={filas.length} className="align-top">
@@ -733,10 +740,12 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                                         <Button
                                           size="sm"
                                           className="h-7 gap-1 px-2 text-[10px]"
-                                          disabled={!puedeSolicitarFactura || !solicitudHabilitada}
+                                          disabled={!puedeSolicitarFactura || !solicitudHabilitada || row.pendienteAprobacionLegal === true}
                                           title={
                                             !puedeSolicitarFactura
                                               ? "Requiere el permiso \"Solicitar factura\""
+                                              : row.pendienteAprobacionLegal
+                                                ? FACTURACION_ANTICIPADA_TEXTOS.BLOQUEO_SIE
                                               : !solicitudHabilitada && diasSolicitud !== null
                                                 ? `Disponible en ${diasSolicitud} día${diasSolicitud === 1 ? "" : "s"} (30 días antes de la cuota)`
                                                 : undefined

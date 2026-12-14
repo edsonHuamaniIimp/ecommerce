@@ -11,7 +11,9 @@ import { Pagination } from "@/components/shared/pagination";
 import { StatsCard } from "@/components/dashboard/stats-card";
 import { authService } from "@/lib/client/api/services/auth-service";
 import { maestraService } from "@/lib/client/api/services/maestra-service";
-import { MAESTRA_TABLAS, ESTADOS_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_PAGO_SOLICITUD_LABELS, RESULTADOS_APROBACION, REVISION_AREAS, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD_MAESTRA_ID, ESTADOS_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, RESULTADOS_APROBACION_LABELS, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_SGC_LABELS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_CONTRATO_LABELS, BANDEJAS_SOLICITUD, SOLICITUDES_ORDEN, SOLICITUDES_ORDEN_LABELS, SOLICITUDES_EXPORT_MAX_FILAS, SOLICITUDES_FILTRO_DD, SOLICITUDES_DD_APTITUD, SOLICITUDES_DD_APTITUD_LABELS, SOLICITUDES_DD_MENSAJES, BADGE_STYLES, PERMISSIONS, SGC_LIFECYCLE_STATUSES, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS, RESPONSABLE_SEGUIMIENTO_LABELS, MONEDAS_SOLICITUD, MONEDAS_SOLICITUD_LABELS, ORDEN_EMBUDO_ETAPAS_SOLICITUD, type MonedaSolicitud } from "@/lib/shared/constants";
+import { MAESTRA_TABLAS, ESTADOS_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_PAGO_SOLICITUD_LABELS, RESULTADOS_APROBACION, REVISION_AREAS, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD_MAESTRA_ID, ESTADOS_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, RESULTADOS_APROBACION_LABELS, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_SGC_LABELS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_CONTRATO_LABELS, BANDEJAS_SOLICITUD, SOLICITUDES_ORDEN, SOLICITUDES_ORDEN_LABELS, SOLICITUDES_EXPORT_MAX_FILAS, SOLICITUDES_FILTRO_DD, SOLICITUDES_DD_APTITUD, SOLICITUDES_DD_APTITUD_LABELS, SOLICITUDES_DD_MENSAJES, BADGE_STYLES, PERMISSIONS, SGC_LIFECYCLE_STATUSES, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS, RESPONSABLE_SEGUIMIENTO_LABELS, MONEDAS_SOLICITUD, MONEDAS_SOLICITUD_LABELS, ORDEN_EMBUDO_ETAPAS_SOLICITUD, FACTURACION_ANTICIPADA_TEXTOS, MAX_FACTURACION_ANTICIPADA_LOTE, SOLICITUDES_FILTRO_TIPO, type MonedaSolicitud } from "@/lib/shared/constants";
+import { motivoNoFacturacionAnticipada, pendienteAprobacionLegal } from "@/lib/shared/utils/facturacion-anticipada";
+import { useConfirm } from "@/hooks/use-confirm";
 import { origenesObservacion } from "@/lib/shared/utils/revision-areas";
 import { etapaSeguimientoSolicitud } from "@/lib/shared/utils/etapa-solicitud";
 import { codigoSolicitud } from "@/lib/shared/utils/codigo-solicitud";
@@ -60,6 +62,10 @@ function puedeEditarPlan(row: SolicitudRow) {
     !row.docsAdjuntos?.some((doc) => doc.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO);
 }
 function tieneReevaluacionPendiente(row: SolicitudRow) { return row.reevaluaciones?.some((r) => r.estado === ESTADOS_REEVALUACION.PENDIENTE) ?? false; }
+/** Facturacion anticipada posible ahora mismo (alquiler regular, SGC sin aprobar, DD APTA de la bandeja). */
+function elegibleFacturacionAnticipada(row: SolicitudRow, esAdmin: boolean): boolean {
+  return motivoNoFacturacionAnticipada(row, { ddApto: esAdmin || ddUtils.aptitudSolicitud(row.ddEstado) === SOLICITUDES_DD_APTITUD.APTO }) === null;
+}
 /** La bandeja solo muestra APTO / NO APTO: misma regla que desbloquea la revision. */
 function ddApta(row: SolicitudRow) { return ddUtils.aptitudSolicitud(row.ddEstado) === SOLICITUDES_DD_APTITUD.APTO; }
 
@@ -96,6 +102,7 @@ const SOLICITUDES_EXPORT_COLUMNAS = [
   "Docs observados",
   "Creada",
   "Actualizada",
+  "Facturación anticipada",
 ] as const;
 
 /** Hoja "Info tecnica" del Excel: estados internos y del SGC, solo para soporte. */
@@ -136,6 +143,7 @@ function filaExportacion(row: SolicitudRow): Array<string | number> {
     (row.docsAdjuntos ?? []).filter((d) => d.estado === ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO).length,
     dateUtils.formatDateTime(row.createdAt),
     dateUtils.formatDateTime(row.updatedAt),
+    row.facturacionAnticipadaAt ? dateUtils.formatDateTime(row.facturacionAnticipadaAt) : "",
   ];
 }
 
@@ -188,6 +196,8 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
   const autoOpenId = searchParams.get("id");
   const [rows, setRows] = useState<SolicitudRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [pasandoFacturacion, setPasandoFacturacion] = useState(false);
+  const { confirm, confirmDialog } = useConfirm();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
@@ -568,6 +578,38 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
 
   const canNotify = userPermissions.includes(PERMISSIONS.SOLICITUDES_NOTIFY) || userPermissions.includes(PERMISSIONS.ADMIN_FULL);
 
+  /* Facturacion anticipada (solo bandeja regular): por fila y por lote sobre la pagina visible. */
+  const esAdminBandeja = userPermissions.includes(PERMISSIONS.ADMIN_FULL);
+  const puedeFacturacionAnticipada =
+    tipo === SOLICITUDES_FILTRO_TIPO.REGULAR &&
+    (userPermissions.includes(PERMISSIONS.FACTURACION_VIEW) || canNotify);
+  const elegiblesFacturacion = puedeFacturacionAnticipada
+    ? rows.filter((row) => elegibleFacturacionAnticipada(row, esAdminBandeja)).slice(0, MAX_FACTURACION_ANTICIPADA_LOTE)
+    : [];
+  const pasarAFacturacion = async (seleccion: SolicitudRow[]) => {
+    if (seleccion.length === 0) return;
+    const codigos = seleccion.map((row) => codigoSolicitud(row.id)).join(", ");
+    const ok = await confirm({
+      title: FACTURACION_ANTICIPADA_TEXTOS.CONFIRMAR_TITULO,
+      description: `${FACTURACION_ANTICIPADA_TEXTOS.CONFIRMAR_DESCRIPCION} Solicitudes (${seleccion.length}): ${codigos}.`,
+      confirmLabel: FACTURACION_ANTICIPADA_TEXTOS.ACCION,
+    });
+    if (!ok) return;
+    setPasandoFacturacion(true);
+    try {
+      const res = await solicitudesService.facturacionAnticipada({ solicitudIds: seleccion.map((row) => row.id) });
+      if (res.exitosas > 0) toast.success(`${res.exitosas} solicitud(es) pasadas a Facturación`);
+      for (const fallo of res.resultados.filter((r) => !r.ok)) {
+        toast.error(`${codigoSolicitud(fallo.solicitudId)}: ${fallo.mensaje ?? FACTURACION_ANTICIPADA_TEXTOS.ERROR}`);
+      }
+      load(page, search, perPage);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : FACTURACION_ANTICIPADA_TEXTOS.ERROR);
+    } finally {
+      setPasandoFacturacion(false);
+    }
+  };
+
   const confirmDarDeBaja = async () => {
     if (!bajaRow) return;
     try {
@@ -655,14 +697,16 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
 
   const renderRevision = (row: SolicitudRow) => {
     const esPabellonInternacional = esSolicitudAdministrativa(row.tipo);
+    /* Dos lineas (revision y Facturacion): reservas administrativas y facturacion anticipada del alquiler regular. */
+    const dosLineas = esPabellonInternacional || Boolean(row.facturacionAnticipadaAt);
     const estatusPendientePagoDuplicado =
       row.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE_PAGO &&
       row.estadoPago === ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO;
     return (
       <div className="space-y-1.5">
-        {(!esPabellonInternacional || !estatusPendientePagoDuplicado) && (
+        {(!dosLineas || !estatusPendientePagoDuplicado) && (
         <div className="space-y-0.5">
-          {esPabellonInternacional && (
+          {dosLineas && (
             <span className="block text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
               Revisión
             </span>
@@ -708,7 +752,7 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
           ) : null}
         </div>
         )}
-        {esPabellonInternacional && row.estadoPago && (
+        {dosLineas && row.estadoPago && (
           <div className="space-y-0.5">
             <span className="block text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
               Facturación
@@ -726,6 +770,12 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
               <Badge className={`text-[10px] pointer-events-none ${BADGE_STYLES.SUCCESS}`}>
                 <CheckCircle2 className="mr-0.5 h-2.5 w-2.5" />
                 {ESTADOS_PAGO_SOLICITUD_LABELS[ESTADOS_PAGO_SOLICITUD.PAGADO]}
+              </Badge>
+            )}
+            {pendienteAprobacionLegal(row) && (
+              <Badge className={`max-w-full whitespace-normal text-left text-[10px] leading-tight pointer-events-none ${BADGE_STYLES.WARNING}`}>
+                <AlertCircle className="mr-0.5 h-2.5 w-2.5 shrink-0" />
+                <span>{FACTURACION_ANTICIPADA_TEXTOS.PENDIENTE_LEGAL}</span>
               </Badge>
             )}
           </div>
@@ -782,6 +832,19 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top"><span>Subsanar SGC</span></TooltipContent>
+        </Tooltip>
+      )}
+      {puedeFacturacionAnticipada && elegibleFacturacionAnticipada(row, esAdminBandeja) && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="outline" size="sm" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+              aria-label={FACTURACION_ANTICIPADA_TEXTOS.ACCION}
+              disabled={pasandoFacturacion}
+              onClick={() => { void pasarAFacturacion([row]); }}>
+              <CreditCard className="h-3.5 w-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top"><span>{FACTURACION_ANTICIPADA_TEXTOS.ACCION} (sin esperar al SGC)</span></TooltipContent>
         </Tooltip>
       )}
       {estaRechazada(row) && (
@@ -864,6 +927,18 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
               )}
             </div>
             <div className="flex items-center gap-1.5">
+              {elegiblesFacturacion.length > 0 && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 text-xs" disabled={pasandoFacturacion || loading}
+                      onClick={() => { void pasarAFacturacion(elegiblesFacturacion); }}>
+                      <CreditCard className="h-3.5 w-3.5" />
+                      <span>{FACTURACION_ANTICIPADA_TEXTOS.ACCION_LOTE} ({elegiblesFacturacion.length})</span>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top"><span>Solicitudes de esta página con Asociado aprobado, contrato firmado y DD APTA, aún sin aprobación del SGC</span></TooltipContent>
+                </Tooltip>
+              )}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 text-xs" disabled={exporting !== null || loading}>
@@ -1413,6 +1488,7 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
           </DialogContent>
         </Dialog>
       )}
+      {confirmDialog}
     </>
   );
 }

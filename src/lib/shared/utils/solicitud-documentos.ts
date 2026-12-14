@@ -1,4 +1,4 @@
-import { ANEXOS_BLOQUEANTES, ANEXOS_REQUERIDOS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD, ORIGENES_DOCUMENTO, SGC_DOCUMENT_CATEGORIES, SGC_FALTANTE_TIPOS, SGC_LIFECYCLE_STATUSES, SGC_OBSERVACION_ESTADOS, SGC_OBSERVACION_IMPLICITA_PREFIX, SGC_SUBSANACION_MODOS, SGC_SUBSANACION_SUGERENCIAS, TIPOS_DOCUMENTO_SOLICITUD, type SgcFaltanteTipo } from "@/lib/shared/constants";
+import { ANEXOS_BLOQUEANTES, ANEXOS_REQUERIDOS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_FIRMA_CONTRATO, type EstadoFirmaContrato, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD, ORIGENES_DOCUMENTO, SGC_DOCUMENT_CATEGORIES, SGC_FALTANTE_TIPOS, SGC_LIFECYCLE_STATUSES, SGC_OBSERVACION_ESTADOS, SGC_OBSERVACION_IMPLICITA_PREFIX, SGC_SUBSANACION_MODOS, SGC_SUBSANACION_SUGERENCIAS, TIPOS_DOCUMENTO_SOLICITUD, type SgcFaltanteTipo } from "@/lib/shared/constants";
 import { legalDelegadaAlSgc } from "./revision-areas";
 import { dateUtils } from "./date";
 
@@ -695,6 +695,24 @@ export function contratoFirmadoSubidoPorAsociado(s: { docsAdjuntos?: DocumentoLi
     (!d.estado || d.estado === ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO) &&
     d.origen === ORIGENES_DOCUMENTO.SUBIDO_ASOCIADO,
   );
+}
+
+/**
+ * Estado del contrato firmado vigente: compara el ultimo contrato del sistema (`userId` null) con la
+ * ultima firma vigente (`contrato_firmado` con usuario). La firma debe ser posterior al contrato vigente.
+ */
+export function estadoFirmaContrato(docsAdjuntos: DocumentoLike[] | null | undefined): EstadoFirmaContrato {
+  const docs = docsAdjuntos ?? [];
+  const vigente = (d: DocumentoLike) => !d.estado || d.estado === ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO;
+  const contrato = docs
+    .filter((d) => vigente(d) && d.userId === null && d.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO)
+    .sort(porFechaDesc)[0];
+  const firmado = docs
+    .filter((d) => vigente(d) && d.userId !== null && d.userId !== undefined && d.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO)
+    .sort(porFechaDesc)[0];
+  if (!contrato) return ESTADOS_FIRMA_CONTRATO.SIN_CONTRATO;
+  if (!firmado) return ESTADOS_FIRMA_CONTRATO.SIN_FIRMA;
+  return fechaDoc(firmado) < fechaDoc(contrato) ? ESTADOS_FIRMA_CONTRATO.FIRMA_DESACTUALIZADA : ESTADOS_FIRMA_CONTRATO.VIGENTE;
 }
 
 /** El cliente solo puede firmar cuando el revisor habilito la firma. */

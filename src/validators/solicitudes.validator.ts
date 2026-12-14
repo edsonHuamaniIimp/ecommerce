@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ESTADOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD, MODOS_NOTIFICACION, MONEDAS, MONEDAS_SOLICITUD, REVISION_AREAS, RESULTADOS_APROBACION, REGEX_PAIS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_DD, SOLICITUDES_FILTRO_TIPO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_ORDEN } from "@/lib/shared/constants";
+import { ESTADOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD, MAX_FACTURACION_ANTICIPADA_LOTE, MODOS_NOTIFICACION, MONEDAS, MONEDAS_SOLICITUD, REVISION_AREAS, RESULTADOS_APROBACION, REGEX_PAIS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_DD, SOLICITUDES_FILTRO_TIPO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_ORDEN } from "@/lib/shared/constants";
 
 export const solicitudesListarSchema = z.object({
   eventoId: z.string().uuid(),
@@ -65,6 +65,14 @@ export const solicitudesReenviarObservacionSchema = z.object({
 /** Habilitador del revisor para mostrar la firma del contrato posterior. */
 export const solicitudesHabilitarContratoSchema = z.object({
   solicitudId: z.string().uuid(),
+});
+
+/** Facturacion anticipada: una o varias solicitudes regulares (accion individual o masiva de la bandeja). */
+export const solicitudesFacturacionAnticipadaSchema = z.object({
+  solicitudIds: z
+    .array(z.string().uuid())
+    .min(1, "Selecciona al menos una solicitud")
+    .max(MAX_FACTURACION_ANTICIPADA_LOTE, `Maximo ${MAX_FACTURACION_ANTICIPADA_LOTE} solicitudes por lote`),
 });
 
 /** Notificacion manual del resultado al cliente desde la bandeja. */

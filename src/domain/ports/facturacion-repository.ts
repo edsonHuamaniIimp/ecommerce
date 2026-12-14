@@ -53,6 +53,11 @@ export interface FacturacionRow {
   iimpCuentaCorriente: string | null;
   /** Tipo de solicitud: null = flujo regular; reserva_empresa = reserva administrativa. */
   tipoSolicitud: string | null;
+  /**
+   * Facturacion anticipada (alquiler regular) y el SGC aun no aprueba el contrato: la cobranza existe,
+   * pero sus cuotas no se facturan en el SIE.
+   */
+  pendienteAprobacionLegal?: boolean;
   /** Comprobante pedido en el snapshot de facturacion (factura | boleta); null si no hay snapshot. */
   comprobanteSolicitado?: string | null;
   /** Tipo de documento del cliente facturado en el snapshot (6 RUC, 0 empresa extranjera, ...). */

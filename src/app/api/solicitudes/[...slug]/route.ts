@@ -23,6 +23,7 @@ export const { GET, POST } = createRouter({
     "atender-reevaluacion": (req) => solicitudesController.atenderReevaluacion(req),
     baja: (req) => solicitudesController.darDeBaja(req),
     "orden-pago": (req) => solicitudesController.ordenPago(req),
+    "facturacion-anticipada": (req) => solicitudesController.facturacionAnticipada(req),
     "habilitar-contrato": (req) => solicitudesController.habilitarContrato(req),
     "upload-doc": (req) => solicitudesController.uploadDocumento(req),
     "recorte-plano": (req) => solicitudesController.guardarRecortePlano(req),

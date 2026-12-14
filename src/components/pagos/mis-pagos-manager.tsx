@@ -13,7 +13,7 @@ import { EnviarReservaIimp } from "@/components/pagos/enviar-reserva-iimp";
 import { TIPOS_ARCHIVO_LABELS } from "@/components/pagos/form-archivo-iimp";
 import { useSesion } from "@/hooks/use-sesion";
 import { useVistaBandeja } from "@/hooks/use-vista-bandeja";
-import { BADGE_STYLES, DIAS_ANTICIPACION_CUOTA, ESTADO_CUOTA_LABELS, ESTADOS_CUOTA, ESTADOS_FACTURACION, PERMISSIONS, VISTAS_BANDEJA, type TipoArchivoIImp } from "@/lib/shared/constants";
+import { BADGE_STYLES, DIAS_ANTICIPACION_CUOTA, FACTURACION_ANTICIPADA_TEXTOS, ESTADO_CUOTA_LABELS, ESTADOS_CUOTA, ESTADOS_FACTURACION, PERMISSIONS, VISTAS_BANDEJA, type TipoArchivoIImp } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { numberUtils } from "@/lib/shared/utils/number";
 import { tiposDocumentosPorRequisitos, tiposRequeridosPorRequisitos, requisitosVacios } from "@/lib/shared/utils/requisitos-facturacion";
@@ -186,7 +186,9 @@ export function MisPagosManager({ empresaVerComoId }: { empresaVerComoId?: strin
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
           <span className="text-foreground">
             <strong>Solicitud de factura pendiente:</strong> aún no enviaste tu solicitud de factura.
-            {cuotaSugerida && solicitudHabilitada
+            {row.pendienteAprobacionLegal
+              ? ` ${FACTURACION_ANTICIPADA_TEXTOS.BLOQUEO_SIE}`
+              : cuotaSugerida && solicitudHabilitada
               ? ` Usa el ícono de solicitud de la cuota ${cuotaSugerida.numero}.`
               : diasParaSolicitud !== null && diasParaSolicitud > 0
                 ? ` Se habilita en ${diasParaSolicitud} día${diasParaSolicitud === 1 ? "" : "s"} (30 días antes de la fecha de la cuota).`
@@ -268,7 +270,9 @@ export function MisPagosManager({ empresaVerComoId }: { empresaVerComoId?: strin
               </Badge>
               {!row.iimpContrato && (puedeGestionar || soloLectura) && cuotaSugerida?.id === cuota.id && (
                 <span className="text-[10px] font-semibold text-warning">
-                  {solicitudFacturaHabilitada(cuota.fechaVencimiento, cuota.numero)
+                  {row.pendienteAprobacionLegal
+                    ? FACTURACION_ANTICIPADA_TEXTOS.PENDIENTE_LEGAL
+                    : solicitudFacturaHabilitada(cuota.fechaVencimiento, cuota.numero)
                     ? "Solicitar factura aquí"
                     : `Disponible en ${diasParaHabilitarSolicitudFactura(cuota.fechaVencimiento)} día(s)`}
                 </span>
@@ -371,14 +375,14 @@ export function MisPagosManager({ empresaVerComoId }: { empresaVerComoId?: strin
                         variant="ghost"
                         size="sm"
                         className="h-7 w-7 p-0"
-                        disabled={soloLectura || !solicitudFacturaHabilitada(cuota.fechaVencimiento, cuota.numero)}
+                        disabled={soloLectura || row.pendienteAprobacionLegal === true || !solicitudFacturaHabilitada(cuota.fechaVencimiento, cuota.numero)}
                         onClick={() => setReservaCuota({ cuotaId: cuota.id, standCode: row.standCode, numero: cuota.numero })}
                       >
                         <FileText className="h-3.5 w-3.5" />
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent side="top">
-                      <span>{soloLectura ? `Solo lectura: ${textoSolicitudFactura(cuota.fechaVencimiento, cuota.numero)}` : textoSolicitudFactura(cuota.fechaVencimiento, cuota.numero)}</span>
+                      <span>{row.pendienteAprobacionLegal ? FACTURACION_ANTICIPADA_TEXTOS.BLOQUEO_SIE : soloLectura ? `Solo lectura: ${textoSolicitudFactura(cuota.fechaVencimiento, cuota.numero)}` : textoSolicitudFactura(cuota.fechaVencimiento, cuota.numero)}</span>
                     </TooltipContent>
                   </Tooltip>
                 )}

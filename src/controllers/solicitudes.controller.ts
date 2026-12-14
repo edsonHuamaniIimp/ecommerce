@@ -11,7 +11,9 @@ import type { SolicitudDdEstadoDTO } from "@/types/dto/solicitudes/solicitud-dd-
 import type { ExpedienteSgcVinculadoDTO } from "@/types/dto/sgc/expediente-sgc-vinculado.dto";
 import { sgcDocumentoVinculadoSchema, sgcExpedienteVinculadoSchema } from "@/validators/integracion-sgc.validator";
 import { getSession } from "@/lib/server/auth";
-import { solicitudesListarSchema, solicitudesEstadisticasSchema, solicitudesPaisesSchema, solicitudesDetalleSchema, solicitudesCambiarMonedaSchema, solicitudesRevisarSchema, solicitudesNotificarSchema, solicitudesReenviarObservacionSchema, solicitudesHabilitarContratoSchema, uploadDocumentoSchema, solicitudesRecortePlanoSchema } from "@/validators/solicitudes.validator";
+import { solicitudesListarSchema, solicitudesEstadisticasSchema, solicitudesPaisesSchema, solicitudesDetalleSchema, solicitudesCambiarMonedaSchema, solicitudesRevisarSchema, solicitudesNotificarSchema, solicitudesReenviarObservacionSchema, solicitudesHabilitarContratoSchema, solicitudesFacturacionAnticipadaSchema, uploadDocumentoSchema, solicitudesRecortePlanoSchema } from "@/validators/solicitudes.validator";
+import type { FacturacionAnticipadaRequestDTO } from "@/types/dto/solicitudes/facturacion-anticipada-request.dto";
+import type { FacturacionAnticipadaResultDTO } from "@/types/dto/solicitudes/facturacion-anticipada-result.dto";
 import { REVISION_AREA_LABELS, REVISION_AREA_PERMISSIONS, RESULTADOS_APROBACION, ESTADOS_REEVALUACION, ESTADOS_REVISION, PERMISSIONS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_DD_APTITUD, SOLICITUDES_DD_MENSAJES, SOLICITUDES_FILTRO_DD, VER_COMO } from "@/lib/shared/constants";
 import { areasRevisionLocal } from "@/lib/shared/utils/revision-areas";
 import { tieneObservacionSgcContrato } from "@/lib/shared/utils/solicitud-documentos";
@@ -634,6 +636,56 @@ export const solicitudesController = {
       })),
     });
     return success({ ok: true });
+  },
+
+  /**
+   * Facturacion anticipada (alquiler regular): pasa una o varias solicitudes a Facturacion antes de que el
+   * SGC apruebe el contrato. La revision legal sigue en el SGC y el SIE queda bloqueado hasta que apruebe.
+   * @request FacturacionAnticipadaRequestDTO
+   */
+  async facturacionAnticipada(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    if (
+      !session.permissions.includes(PERMISSIONS.FACTURACION_VIEW) &&
+      !session.permissions.includes(PERMISSIONS.SOLICITUDES_NOTIFY) &&
+      !session.permissions.includes(PERMISSIONS.ADMIN_FULL)
+    ) {
+      return error(API_ERROR_CODES.FORBIDDEN, "Sin permiso para pasar solicitudes a Facturación", 403);
+    }
+    const eventoId = session.eventoId;
+    if (!eventoId) return error(API_ERROR_CODES.VALIDATION, "Selecciona un evento activo para continuar", 400);
+    const dto: FacturacionAnticipadaRequestDTO = solicitudesFacturacionAnticipadaSchema.parse(await request.json());
+    for (const solicitudId of dto.solicitudIds) {
+      const sinAcceso = await exigirAccesoABandejaPorId(session, solicitudId);
+      if (sinAcceso) return sinAcceso;
+    }
+
+    /* Misma regla que la revision: sin DD APTA no avanza, salvo el bypass de administradores. */
+    const esAdmin = session.permissions.includes(PERMISSIONS.ADMIN_FULL);
+    const resultados = await services.solicitudes.pasarAFacturacionAnticipadaLote({
+      solicitudIds: dto.solicitudIds,
+      actor: session.email,
+      ddApto: async (detalle) =>
+        esAdmin ||
+        (await services.debidaDiligencia.evaluacionDeUsuario(detalle.email, eventoId, detalle.empresa)).aptoParaContratar,
+    });
+    for (const resultado of resultados) {
+      if (!resultado.ok) continue;
+      await auditarOperacion(
+        request,
+        session,
+        "facturacion-anticipada",
+        resultado.solicitudId,
+        "Pasó la solicitud a Facturación antes de la aprobación del SGC",
+      );
+    }
+    const result: FacturacionAnticipadaResultDTO = {
+      exitosas: resultados.filter((resultado) => resultado.ok).length,
+      fallidas: resultados.filter((resultado) => !resultado.ok).length,
+      resultados,
+    };
+    return success(result);
   },
 
   async historial(request: Request): Promise<NextResponse> {

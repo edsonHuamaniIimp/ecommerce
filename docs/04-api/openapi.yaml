@@ -2135,6 +2135,59 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "403":
           description: Sin permiso para ver todas las solicitudes
+  /solicitudes/facturacion-anticipada:
+    post:
+      tags: [Solicitudes]
+      summary: Pasa solicitudes de alquiler regular a Facturación antes de la aprobación del SGC
+      description: >
+        Facturación anticipada (dos líneas, como pabellones internacionales): crea la Facturación con el plan de cuotas
+        y marca la solicitud (`facturacion_anticipada_at/_por`) sin tocar el expediente del SGC. Solo alquiler regular
+        (`tipo` NULL), activa, sin Facturación, no rechazada, con la revisión Legal delegada al SGC y aún sin aprobar,
+        Asociado aprobado, contrato firmado vigente y DD APTA (admin:full omite la DD, como en la revisión). Mientras
+        el SGC no apruebe, la etapa sigue siendo la de revisión y la cuota no se factura en el SIE (409). Cuando el SGC
+        aprueba, la orden automática solo actualiza esta Facturación. Cada solicitud se resuelve por separado.
+        Permisos: `facturacion:view`, `solicitudes:notify` o `admin:full`. Requiere evento activo en la sesión.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [solicitudIds]
+              properties:
+                solicitudIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Resultado por solicitud
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      exitosas: { type: integer }
+                      fallidas: { type: integer }
+                      resultados:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            solicitudId: { type: string, format: uuid }
+                            ok: { type: boolean }
+                            mensaje: { type: string, nullable: true, description: Motivo del rechazo; null si pasó }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          description: No autorizado
+        "403":
+          description: Sin permiso o sin acceso a la bandeja de la solicitud
   /solicitudes/contrato-sgc:
     get:
       tags: [Solicitudes]

@@ -64,6 +64,11 @@ export interface OpcionesOrdenPago {
    * pero sobre una solicitud dada de baja se rechaza (409).
    */
   automatica?: boolean;
+  /**
+   * Facturacion anticipada (alquiler regular): usuario que pasa la solicitud a Facturacion antes de que
+   * el SGC apruebe. Marca la solicitud en la misma transaccion que crea la Facturacion.
+   */
+  anticipadaPor?: string;
 }
 
 export interface ISolicitudesRepository {

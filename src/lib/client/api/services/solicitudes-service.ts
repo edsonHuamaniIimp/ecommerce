@@ -5,6 +5,8 @@ import type { SolicitudesPaginatedDTO, SolicitudDTO } from "@/types/dto/solicitu
 import type { SolicitudDdEstadoDTO } from "@/types/dto/solicitudes/solicitud-dd-estado.dto";
 import type { ExpedienteSgcVinculadoDTO } from "@/types/dto/sgc/expediente-sgc-vinculado.dto";
 import type { SolicitudesEstadisticasDTO } from "@/types/dto/solicitudes/solicitudes-estadisticas.dto";
+import type { FacturacionAnticipadaRequestDTO } from "@/types/dto/solicitudes/facturacion-anticipada-request.dto";
+import type { FacturacionAnticipadaResultDTO } from "@/types/dto/solicitudes/facturacion-anticipada-result.dto";
 import type { MonedaContrato } from "@/lib/shared/utils/moneda";
 import type { SolicitudesFiltroTipo } from "@/lib/shared/constants";
 
@@ -158,6 +160,11 @@ export const solicitudesService = {
 
   ordenPago(body: { solicitudId: string }) {
     return internalApi.post<{ ok: boolean }>(`/api/solicitudes/orden-pago`, body);
+  },
+
+  /** Facturacion anticipada (alquiler regular): pasa una o varias solicitudes a Facturacion antes del SGC. */
+  facturacionAnticipada(body: FacturacionAnticipadaRequestDTO) {
+    return internalApi.post<FacturacionAnticipadaResultDTO>(`/api/solicitudes/facturacion-anticipada`, body);
   },
 
   atenderReevaluacion(body: { reevaluacionId: string; accion: "aprobar" | "rechazar" }) {
