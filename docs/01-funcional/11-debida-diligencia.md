@@ -128,6 +128,9 @@ Legal ve **Revision legal**. Comunicaciones ve **Revision reputacional**.
    - **Solicitar correcciones:** registra una observacion general o marca documentos
      especificos. Los documentos marcados quedan observados; si no se marca ninguno,
      la observacion es general y no se altera el estado de los documentos.
+     Solo se permite si la empresa tiene una **cuenta activa** para ingresar al sistema
+     (bandeja DD y conclusion final de la matriz): sin cuenta el cliente no podria ver ni
+     subsanar las observaciones. El modal deshabilita la opcion y el backend responde 409.
    - **Derivar a Legal:** registra el motivo y envia el expediente a Legal en estado
      `en_legal`. El cliente no es notificado en este paso.
 4. Si el expediente ya esta aprobado, solo puede derivarse a Legal; no admite una
@@ -145,6 +148,11 @@ Legal ve **Revision legal**. Comunicaciones ve **Revision reputacional**.
    No define la conclusión reputacional.
 4. Puede guardar su revisión o cerrarla. SIG define la conclusión reputacional en
    la matriz. Al notificar, Logística recibe una alerta.
+5. Cuando cierra el **último vínculo pendiente** de una DD (ninguno queda «Por
+   revisar» ni «En análisis»), SIG recibe **un solo aviso** (correo
+   `dd-reputacion-completa` + campana) con todos los vínculos derivados y su
+   resultado, y el enlace a la DD en la matriz. Cerrar un vínculo mientras quedan
+   otros pendientes, o volver a guardar uno ya cerrado, no avisa.
 
 ### 4.4 Legal
 
@@ -159,6 +167,11 @@ Legal ve **Revision legal**. Comunicaciones ve **Revision reputacional**.
    - **Rechazar:** el expediente pasa a `rechazada` y recien en ese momento se
      notifica al cliente, con el informe legal disponible en **Mi debida diligencia**.
 5. Toda decision legal queda en auditoria con revisor, fecha, motivo e informe.
+   Cuando Legal termina su etapa, SIG recibe un aviso (correo `dd-legal-resuelta` +
+   campana) con la decision, el comentario de Legal y el enlace a la matriz: «No
+   requiere DD reforzada» o «Conforme» (de Legal o de Gerencia) devuelven la DD a SIG;
+   NO APTO de Gerencia la cierra. «Observado» (pendiente de Gerencia) y «Requiere DD
+   reforzada» siguen en Legal y no avisan a SIG.
 6. Si Legal aprueba y Logistica rechaza despues, el rechazo es final y se notifica al
    cliente; no se vuelve a derivar a Legal.
 
@@ -613,7 +626,16 @@ Plantillas:
 - `dd-observada`;
 - `dd-aprobada` (solo aprobacion final de Logistica);
 - `dd-rechazada` (rechazo definitivo);
-- `dd-legal-revision` (aviso interno a usuarios de Legal).
+- `dd-legal-revision` (aviso interno a usuarios de Legal);
+- `dd-comunicaciones-derivacion` (aviso interno a Comunicaciones al derivar vínculos);
+- `dd-subsanada` (aviso interno a SIG: el cliente reenvió lo observado);
+- `dd-reputacion-completa` (aviso interno a SIG: Comunicaciones cerró todos los
+  vínculos derivados de la DD);
+- `dd-legal-resuelta` (aviso interno a SIG: Legal devolvió la DD o Gerencia la cerró
+  NO APTO).
+
+Los avisos a SIG van a los roles con `dd:matriz` asignado explícitamente (Logística),
+no a `admin:full`. Si el aviso falla, la operación se mantiene.
 
 El envio usa `enviarEmailPlantilla` (Resend) a traves del puerto
 `IDebidaDiligenciaNotificacionPort`. Si `RESEND_API_KEY` no esta configurada, el

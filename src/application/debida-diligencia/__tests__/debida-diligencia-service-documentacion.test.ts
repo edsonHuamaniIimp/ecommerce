@@ -10,6 +10,7 @@ import {
   DD_HISTORIAL_TIPOS,
   DD_OBSERVACION_AREAS,
   DD_OBSERVACION_ESTADOS,
+  DD_MENSAJES,
   DD_OBSERVACION_VINCULO_TIPOS,
   PERMISSIONS,
 } from "@/lib/shared/constants";
@@ -34,6 +35,7 @@ function crearServicio(
       razonSocial: "EMPRESA UNO",
       representanteCorreo: null,
       emailContacto: null,
+      cuentaActiva: true,
     },
     ...extra,
   };
@@ -227,5 +229,21 @@ describe("observarDocumentacionFinal", () => {
         SESION,
       ),
     ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("no observa si la empresa no tiene cuenta activa para ingresar al sistema", async () => {
+    const { servicio, repo, notificaciones } = crearServicio(DD_ESTADOS.EN_REVISION, {
+      empresa: { razonSocial: "IMPORTADA SIN CUENTA", representanteCorreo: null, emailContacto: null, cuentaActiva: false },
+    });
+
+    await expect(
+      servicio.observarDocumentacionFinal(
+        { expedienteId: "exp-1", motivo: "Actualiza la ficha RUC.", documentosObservados: [DD_DOCUMENTOS.FICHA_RUC] },
+        SESION,
+      ),
+    ).rejects.toMatchObject({ status: 409, message: DD_MENSAJES.OBSERVAR_SIN_CUENTA_CLIENTE });
+    expect(repo.crearObservaciones).not.toHaveBeenCalled();
+    expect(repo.actualizarEstado).not.toHaveBeenCalled();
+    expect(notificaciones.expedienteObservado).not.toHaveBeenCalled();
   });
 });

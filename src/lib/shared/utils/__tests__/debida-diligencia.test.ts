@@ -19,6 +19,8 @@ import {
   DD_OBSERVACION_VINCULO_TIPOS,
   DD_PASO,
   DD_REPUTACION_ESTADOS,
+  DD_REPUTACION_RESULTADOS,
+  DD_REPUTACION_SIN_RESULTADO_LABEL,
   DD_REPUTACION_TIPOS,
   DD_RESULTADOS,
   DD_VINCULOS,
@@ -285,6 +287,15 @@ describe("ddUtils.cerradaSinRespuesta", () => {
     expect(ddUtils.cerradaSinRespuesta(DD_ESTADOS.RECHAZADA, DD_MATRIZ_RESULTADOS_FINALES.NO_APTO)).toBe(false);
     expect(ddUtils.cerradaSinRespuesta(DD_ESTADOS.RECHAZADA, null)).toBe(false);
     expect(ddUtils.cerradaSinRespuesta(DD_ESTADOS.OBSERVADA, DD_MATRIZ_RESULTADOS_FINALES.SIN_RESPUESTA)).toBe(false);
+  });
+});
+
+describe("ddUtils.puedeObservarse", () => {
+  it("solo con una cuenta activa confirmada de la empresa", () => {
+    expect(ddUtils.puedeObservarse({ cuentaActiva: true })).toBe(true);
+    expect(ddUtils.puedeObservarse({ cuentaActiva: false })).toBe(false);
+    expect(ddUtils.puedeObservarse({})).toBe(false);
+    expect(ddUtils.puedeObservarse(null)).toBe(false);
   });
 });
 
@@ -860,5 +871,33 @@ describe("decision de Legal: titulos, Gerencia y Conforme", () => {
     expect(mensaje).toContain("12 vínculo(s) de 12 debidas diligencias");
     expect(mensaje).toContain("DD-2026-0010 y 2 más.");
     expect(mensaje).not.toContain("DD-2026-0011");
+  });
+});
+
+describe("ddUtils - avisos a SIG", () => {
+  it("reputacionPendiente: solo Por revisar y En análisis siguen en Comunicaciones", () => {
+    expect(ddUtils.reputacionPendiente(DD_REPUTACION_ESTADOS.POR_REVISAR)).toBe(true);
+    expect(ddUtils.reputacionPendiente(DD_REPUTACION_ESTADOS.EN_ANALISIS)).toBe(true);
+    expect(ddUtils.reputacionPendiente(DD_REPUTACION_ESTADOS.CERRADA)).toBe(false);
+    expect(ddUtils.reputacionPendiente(DD_REPUTACION_ESTADOS.SIN_HALLAZGOS)).toBe(false);
+  });
+
+  it("rutaMatriz enlaza la fila de la DD o la matriz general", () => {
+    expect(ddUtils.rutaMatriz("fila-1")).toBe("/dashboard/debida-diligencia/matriz/fila-1");
+    expect(ddUtils.rutaMatriz(null)).toBe("/dashboard/debida-diligencia/matriz");
+  });
+
+  it("etiquetaResultadoReputacion usa las etiquetas de Comunicaciones", () => {
+    expect(ddUtils.etiquetaResultadoReputacion(DD_REPUTACION_RESULTADOS.ACEPTADO)).toBe("ACEPTADO");
+    expect(ddUtils.etiquetaResultadoReputacion(null)).toBe(DD_REPUTACION_SIN_RESULTADO_LABEL);
+  });
+
+  it("mensajes de campana a SIG", () => {
+    expect(ddUtils.mensajeReputacionCompleta({ codigo: "DD-1", razonSocial: "YURA", vinculos: [1, 2] })).toContain(
+      "Comunicaciones cerró la revisión de 2 vínculo(s)",
+    );
+    const base = { codigo: "DD-1", razonSocial: "YURA", decision: "Conforme", gerencia: true, noApto: false };
+    expect(ddUtils.mensajeLegalResuelto(base)).toContain("Gerencia registró Conforme y la devolvió a SIG");
+    expect(ddUtils.mensajeLegalResuelto({ ...base, noApto: true })).toContain("NO APTO");
   });
 });

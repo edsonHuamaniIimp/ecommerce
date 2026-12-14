@@ -120,6 +120,28 @@ export interface DatosPlantilla {
   };
   /** Debida Diligencia: cliente reenvio documentos observados (aviso interno). */
   "dd-subsanada": { codigo: string; razonSocial: string; observacionesRespondidas: number };
+  /** Debida Diligencia: Comunicaciones cerro todos los vinculos derivados de la DD (aviso a SIG). */
+  "dd-reputacion-completa": {
+    codigo: string;
+    razonSocial: string;
+    revisor: string;
+    /** `resultado`: etiqueta del resultado de Comunicaciones. */
+    vinculos: { nombre: string; tipo: string | null; resultado: string }[];
+    /** Ruta de la DD en la matriz. */
+    ruta: string;
+  };
+  /** Debida Diligencia: Legal devolvio la DD a SIG o Gerencia la cerro NO APTO (aviso a SIG). */
+  "dd-legal-resuelta": {
+    codigo: string;
+    razonSocial: string;
+    /** Etiqueta de la decision (No requiere DD reforzada, Conforme, NO APTO). */
+    decision: string;
+    motivo: string;
+    gerencia: boolean;
+    noApto: boolean;
+    revisor: string;
+    ruta: string;
+  };
   /** Solicitud de reserva observada: el cliente debe reemplazar documentos y reenviar. */
   "documentos-observados": {
     standCodes: string;

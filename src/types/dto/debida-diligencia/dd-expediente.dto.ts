@@ -23,6 +23,8 @@ export interface DdEmpresaDTO {
   representanteLegalDni: string | null;
   representanteCorreo: string | null;
   logoUrl: string | null;
+  /** La empresa tiene una cuenta activa para ingresar al sistema (requisito para observar la DD). */
+  cuentaActiva?: boolean;
 }
 
 export interface DdEventoDTO {

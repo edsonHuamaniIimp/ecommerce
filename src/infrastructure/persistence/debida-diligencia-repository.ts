@@ -41,6 +41,8 @@ import type {
 import type {
   DdConclusionMatrizCierre,
   DdEstadoExpedienteData,
+  DdReputacionCasoActualizado,
+  DdResumenReputacionExpediente,
   IDebidaDiligenciaRepository,
 } from "@/domain/ports/debida-diligencia-repository";
 import {
@@ -112,8 +114,39 @@ const eventoSelect = {
   eventoPadre: { select: { nombre: true } },
 } satisfies Prisma.EventoSelect;
 
+/** Usuarios activos de la empresa: sin cuenta para ingresar, el cliente no puede subsanar. */
+/** Guarda un caso reputacional y devuelve el estado que tenia antes (detecta el cierre). */
+async function actualizarCasoReputacion(
+  id: string,
+  data: DdReputacionObservacionActualizacion | DdReputacionActualizacion,
+): Promise<DdReputacionCasoActualizado> {
+  return prisma.$transaction(async (tx) => {
+    const previo = await tx.debidaDiligenciaReputacion.findUniqueOrThrow({
+      where: { id },
+      select: { estado: true },
+    });
+    const caso = await tx.debidaDiligenciaReputacion.update({
+      where: { id },
+      data: {
+        estado: data.estado,
+        resultado: data.resultado,
+        comentario: data.comentario,
+        linkHallazgos: data.linkHallazgos,
+        revisor: data.revisor,
+        fechaCierre: data.cerrar ? dateUtils.now() : null,
+      },
+      select: { derivadoPor: true, vinculoId: true, expedienteId: true },
+    });
+    return { ...caso, estadoAnterior: previo.estado };
+  });
+}
+
+const usuariosActivosCount = {
+  _count: { select: { usuarios: { where: { flgActivo: true } } } },
+} satisfies Prisma.EmpresaSelect;
+
 const expedienteInclude = {
-  empresa: { select: empresaSelect },
+  empresa: { select: { ...empresaSelect, ...usuariosActivosCount } },
   evento: { select: eventoSelect },
   beneficiarios: { orderBy: { orden: "asc" } },
   documentos: {
@@ -145,8 +178,13 @@ const reputacionInclude = {
 
 type ReputacionRow = Prisma.DebidaDiligenciaReputacionGetPayload<{ include: typeof reputacionInclude }>;
 
-function mapEmpresa(row: ExpedienteRow["empresa"]): DdEmpresaResumen {
+type EmpresaRow = Prisma.EmpresaGetPayload<{ select: typeof empresaSelect }> & {
+  _count?: { usuarios: number };
+};
+
+function mapEmpresa(row: EmpresaRow): DdEmpresaResumen {
   return {
+    ...(row._count ? { cuentaActiva: row._count.usuarios > 0 } : {}),
     id: row.id,
     ruc: row.ruc,
     tipoDocumento: row.tipoDocumento,
@@ -964,34 +1002,31 @@ export class DebidaDiligenciaPrismaRepository implements IDebidaDiligenciaReposi
       where: {
         tipo: DD_MATRIZ_TIPOS_VINCULO.EMPRESA,
         ...(params.expedienteIds ? { expedienteId: { in: params.expedienteIds } } : {}),
+        /* Solo la DOCUMENTACION OBSERVADA que SIG registro en la matriz: la deducida del estado
+         * (observada desde la bandeja DD, sin conclusion guardada) no tiene plazo de cierre. */
+        resultadoFinal: observada,
         expediente: {
-          /* En Legal no corre plazo del cliente (incluye Observado pendiente de Gerencia). */
-          estado: { notIn: [DD_ESTADOS.APROBADA, DD_ESTADOS.RECHAZADA, DD_ESTADOS.EN_LEGAL] },
+          /* Esperando al cliente. En Legal (incluye Observado pendiente de Gerencia) no corre plazo. */
+          estado: DD_ESTADOS.OBSERVADA,
           /* Observado dentro del sistema por SIG: los importados del Excel no tienen observaciones. */
           observaciones: { some: {} },
+          /* Solo corre plazo si el cliente puede ingresar a subsanar (cuenta activa de la empresa). */
+          empresa: { usuarios: { some: { flgActivo: true } } },
           /* "Requiere DD reforzada" de Legal no tiene plazo: el cliente responde sin cierre automatico.
            * Con OR null: decision_legal <> 'observar' en SQL descarta los NULL. */
           OR: [{ decisionLegal: null }, { decisionLegal: { not: DD_ACCIONES_LEGAL.OBSERVAR } }],
         },
-        /* Prefiltro de la conclusion de la matriz (el servicio la confirma con resultadoFinalEfectivo):
-         * guardada DOCUMENTACION OBSERVADA o sin guardar con el expediente Observado. */
-        AND: [
-          {
-            OR: [
-              { resultadoFinal: observada },
-              { resultadoFinal: null, expediente: { estado: DD_ESTADOS.OBSERVADA } },
-            ],
-          },
-          ...(params.limite
-            ? [{
-                /* Inicio del plazo: cuando se registro la conclusion o, sin fecha, cuando se observo. */
+        ...(params.limite
+          ? {
+              /* Inicio del plazo: cuando se registro la conclusion o, sin fecha, cuando se observo. */
+              AND: [{
                 OR: [
                   { finalFecha: { lte: params.limite } },
                   { finalFecha: null, expediente: { fechaRevision: { lte: params.limite } } },
                 ],
-              }]
-            : []),
-        ],
+              }],
+            }
+          : {}),
       },
       orderBy: { createdAt: "asc" },
       take: params.max,
@@ -1000,7 +1035,13 @@ export class DebidaDiligenciaPrismaRepository implements IDebidaDiligenciaReposi
         resultadoFinal: true,
         finalFecha: true,
         expediente: {
-          select: { estado: true, fechaRevision: true, _count: { select: { observaciones: true } } },
+          select: {
+            estado: true,
+            decisionLegal: true,
+            fechaRevision: true,
+            _count: { select: { observaciones: true } },
+            empresa: { select: usuariosActivosCount },
+          },
         },
       },
     });
@@ -1009,8 +1050,10 @@ export class DebidaDiligenciaPrismaRepository implements IDebidaDiligenciaReposi
       resultadoFinal: row.resultadoFinal,
       finalFecha: row.finalFecha,
       estadoExpediente: row.expediente.estado,
+      decisionLegal: row.expediente.decisionLegal,
       fechaRevision: row.expediente.fechaRevision,
       observacionesRegistradas: row.expediente._count.observaciones,
+      empresaConCuenta: row.expediente.empresa._count.usuarios > 0,
     }));
   }
 
@@ -2314,34 +2357,51 @@ export class DebidaDiligenciaPrismaRepository implements IDebidaDiligenciaReposi
   async actualizarObservacionReputacion(
     id: string,
     data: DdReputacionObservacionActualizacion,
-  ): Promise<{ derivadoPor: string; vinculoId: string | null }> {
-    return prisma.debidaDiligenciaReputacion.update({
-      where: { id },
-      data: {
-        estado: data.estado,
-        resultado: data.resultado,
-        comentario: data.comentario,
-        linkHallazgos: data.linkHallazgos,
-        revisor: data.revisor,
-        fechaCierre: data.cerrar ? dateUtils.now() : null,
-      },
-      select: { derivadoPor: true, vinculoId: true },
-    });
+  ): Promise<DdReputacionCasoActualizado> {
+    return actualizarCasoReputacion(id, data);
   }
 
-  async actualizarReputacion(id: string, data: DdReputacionActualizacion): Promise<{ derivadoPor: string; vinculoId: string | null }> {
-    return prisma.debidaDiligenciaReputacion.update({
-      where: { id },
-      data: {
-        estado: data.estado,
-        resultado: data.resultado,
-        comentario: data.comentario,
-        linkHallazgos: data.linkHallazgos,
-        revisor: data.revisor,
-        fechaCierre: data.cerrar ? dateUtils.now() : null,
+  async actualizarReputacion(id: string, data: DdReputacionActualizacion): Promise<DdReputacionCasoActualizado> {
+    return actualizarCasoReputacion(id, data);
+  }
+
+  async resumenReputacionExpediente(expedienteId: string): Promise<DdResumenReputacionExpediente | null> {
+    const expediente = await prisma.debidaDiligencia.findUnique({
+      where: { id: expedienteId },
+      select: {
+        codigo: true,
+        empresa: { select: { razonSocial: true } },
+        matrizVinculos: {
+          where: { tipo: DD_MATRIZ_TIPOS_VINCULO.EMPRESA },
+          select: { id: true },
+          take: 1,
+        },
+        reputacion: {
+          orderBy: { fechaDerivacion: "asc" },
+          select: { nombreARevisar: true, estado: true, resultado: true, vinculo: { select: { tipo: true } } },
+        },
       },
-      select: { derivadoPor: true, vinculoId: true },
     });
+    if (!expediente) return null;
+    return {
+      codigo: expediente.codigo,
+      razonSocial: expediente.empresa.razonSocial,
+      matrizEmpresaId: expediente.matrizVinculos[0]?.id ?? null,
+      pendientes: expediente.reputacion.filter((caso) => ddUtils.reputacionPendiente(caso.estado)).length,
+      casos: expediente.reputacion.map((caso) => ({
+        nombre: caso.nombreARevisar,
+        tipo: caso.vinculo?.tipo ?? null,
+        resultado: caso.resultado,
+      })),
+    };
+  }
+
+  async idFilaEmpresaMatriz(expedienteId: string): Promise<string | null> {
+    const fila = await prisma.ddMatrizVinculo.findFirst({
+      where: { expedienteId, tipo: DD_MATRIZ_TIPOS_VINCULO.EMPRESA },
+      select: { id: true },
+    });
+    return fila?.id ?? null;
   }
 
   async tieneCasosReputacion(expedienteId: string): Promise<boolean> {

@@ -6,8 +6,10 @@ import type { IAuthRepository } from "@/domain/ports/auth-repository";
 import type { IDebidaDiligenciaNotificacionPort } from "@/domain/ports/debida-diligencia-notificacion";
 import type { IDebidaDiligenciaDocumentoValidator } from "@/domain/ports/debida-diligencia-documento-validator";
 import {
+  DD_ACCION_LEGAL_LABELS,
   DD_ACCIONES_LEGAL,
   DD_ACCIONES_REVISION,
+  DD_LEGAL_NO_APTO_LABEL,
   DD_ESTADOS,
   DD_DOCUMENTOS,
   DD_HISTORIAL_TIPOS,
@@ -45,11 +47,13 @@ function crearServicio() {
     registrarAuditoria: vi.fn(),
     registrarHistorial: vi.fn().mockResolvedValue(undefined),
     listarHistorial: vi.fn().mockResolvedValue([]),
+    idFilaEmpresaMatriz: vi.fn().mockResolvedValue("fila-1"),
   } as unknown as IDebidaDiligenciaRepository;
   const notificaciones = {
     expedienteAprobado: vi.fn(),
     expedienteRechazado: vi.fn(),
     expedienteObservado: vi.fn(),
+    notificarLegalResuelto: vi.fn().mockResolvedValue(undefined),
   } as unknown as IDebidaDiligenciaNotificacionPort;
   const documentoValidator = {
     validarInformeLegal: vi.fn(),
@@ -233,6 +237,81 @@ describe("aprobarDesdeMatriz", () => {
       "exp-1",
       expect.objectContaining({ estado: DD_ESTADOS.APROBADA }),
     );
+  });
+});
+
+describe("resolverLegal - aviso a SIG al terminar la etapa de Legal", () => {
+  const OBSERVADO_POR_LEGAL = {
+    ...EXPEDIENTE,
+    decisionLegal: DD_ACCIONES_LEGAL.RECHAZAR,
+    motivoLegal: "Vínculo con PEP sin sustento",
+  } as unknown as DdExpedienteEntity;
+
+  it("No requiere DD reforzada: avisa a SIG que la DD volvió, con enlace a su fila de la matriz", async () => {
+    const { servicio, repo, notificaciones } = crearServicio();
+    (repo.actualizarEstado as ReturnType<typeof vi.fn>).mockResolvedValue({ ...EXPEDIENTE, estado: DD_ESTADOS.EN_REVISION });
+
+    await servicio.resolverLegal({ ...resolucionBase, decision: DD_ACCIONES_LEGAL.APROBAR }, session);
+
+    expect(repo.idFilaEmpresaMatriz).toHaveBeenCalledWith("exp-1");
+    expect(notificaciones.notificarLegalResuelto).toHaveBeenCalledTimes(1);
+    expect(notificaciones.notificarLegalResuelto).toHaveBeenCalledWith({
+      codigo: "DD-2026-0001",
+      razonSocial: "YURA S.A.",
+      decision: DD_ACCION_LEGAL_LABELS[DD_ACCIONES_LEGAL.APROBAR],
+      motivo: "Informe legal",
+      gerencia: false,
+      noApto: false,
+      revisor: "legal@iimp.org.pe",
+      ruta: "/dashboard/debida-diligencia/matriz/fila-1",
+    });
+  });
+
+  it("Conforme de Gerencia: avisa a SIG que la DD volvió", async () => {
+    const { servicio, repo, notificaciones } = crearServicio();
+    (repo.findExpedientePorId as ReturnType<typeof vi.fn>).mockResolvedValue(OBSERVADO_POR_LEGAL);
+    (repo.actualizarEstado as ReturnType<typeof vi.fn>).mockResolvedValue({ ...OBSERVADO_POR_LEGAL, estado: DD_ESTADOS.EN_REVISION });
+
+    await servicio.resolverLegal({ ...resolucionBase, decision: DD_ACCIONES_LEGAL.CONFORME, gerencia: true }, session);
+
+    expect(notificaciones.notificarLegalResuelto).toHaveBeenCalledWith(
+      expect.objectContaining({ decision: DD_ACCION_LEGAL_LABELS[DD_ACCIONES_LEGAL.CONFORME], gerencia: true, noApto: false }),
+    );
+  });
+
+  it("NO APTO de Gerencia: avisa a SIG que la DD quedó cerrada", async () => {
+    const { servicio, repo, notificaciones } = crearServicio();
+    (repo.findExpedientePorId as ReturnType<typeof vi.fn>).mockResolvedValue(OBSERVADO_POR_LEGAL);
+    (repo.actualizarEstado as ReturnType<typeof vi.fn>).mockResolvedValue({ ...OBSERVADO_POR_LEGAL, estado: DD_ESTADOS.RECHAZADA });
+
+    await servicio.resolverLegal({ ...resolucionBase, decision: DD_ACCIONES_LEGAL.RECHAZAR, gerencia: true }, session);
+
+    expect(notificaciones.notificarLegalResuelto).toHaveBeenCalledWith(
+      expect.objectContaining({ decision: DD_LEGAL_NO_APTO_LABEL, gerencia: true, noApto: true }),
+    );
+  });
+
+  it("Observado (pendiente de Gerencia) y Requiere DD reforzada siguen en Legal: no avisan a SIG", async () => {
+    const observado = crearServicio();
+    (observado.repo.actualizarEstado as ReturnType<typeof vi.fn>).mockResolvedValue({ ...EXPEDIENTE, estado: DD_ESTADOS.EN_LEGAL });
+    await observado.servicio.resolverLegal({ ...resolucionBase, decision: DD_ACCIONES_LEGAL.RECHAZAR }, session);
+    expect(observado.notificaciones.notificarLegalResuelto).not.toHaveBeenCalled();
+
+    const reforzada = crearServicio();
+    (reforzada.repo.actualizarEstado as ReturnType<typeof vi.fn>).mockResolvedValue({ ...EXPEDIENTE, estado: DD_ESTADOS.OBSERVADA });
+    await reforzada.servicio.resolverLegal({ ...resolucionBase, decision: DD_ACCIONES_LEGAL.OBSERVAR }, session);
+    expect(reforzada.notificaciones.notificarLegalResuelto).not.toHaveBeenCalled();
+  });
+
+  it("si el aviso a SIG falla, la decisión de Legal se mantiene", async () => {
+    const { servicio, repo, notificaciones } = crearServicio();
+    (repo.actualizarEstado as ReturnType<typeof vi.fn>).mockResolvedValue({ ...EXPEDIENTE, estado: DD_ESTADOS.EN_REVISION });
+    (notificaciones.notificarLegalResuelto as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("smtp caido"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(
+      servicio.resolverLegal({ ...resolucionBase, decision: DD_ACCIONES_LEGAL.APROBAR }, session),
+    ).resolves.toMatchObject({ estado: DD_ESTADOS.EN_REVISION });
   });
 });
 

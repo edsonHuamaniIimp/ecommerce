@@ -12,6 +12,7 @@ import type { IAuthRepository } from "@/domain/ports/auth-repository";
 import type { IDebidaDiligenciaNotificacionPort } from "@/domain/ports/debida-diligencia-notificacion";
 import type { IDebidaDiligenciaDocumentoValidator } from "@/domain/ports/debida-diligencia-documento-validator";
 import {
+  DD_ACCIONES_LEGAL,
   DD_CIERRE_AUTOMATICO,
   DD_CONFIG_CIERRE_ESTADOS,
   DD_ESTADOS,
@@ -27,16 +28,18 @@ const ANTES = new Date("2026-11-10T10:00:00-05:00");
 const RECIENTE = new Date("2026-11-24T10:00:00-05:00");
 
 /**
- * Fila de empresa de la matriz; por defecto: sin conclusion guardada, expediente Observado
- * (=> DOCUMENTACIÓN OBSERVADA) y observado dentro del sistema.
+ * Fila de empresa de la matriz; por defecto: SIG registro DOCUMENTACIÓN OBSERVADA en la matriz,
+ * expediente Observado fuera de Legal y observado dentro del sistema.
  */
 const conclusion = (expedienteId: string, parcial: Partial<DdConclusionMatrizCierre> = {}): DdConclusionMatrizCierre => ({
   expedienteId,
-  resultadoFinal: null,
-  finalFecha: null,
+  resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA,
+  finalFecha: ANTES,
   estadoExpediente: DD_ESTADOS.OBSERVADA,
+  decisionLegal: null,
   fechaRevision: ANTES,
   observacionesRegistradas: 1,
+  empresaConCuenta: true,
   ...parcial,
 });
 
@@ -104,20 +107,38 @@ describe("DebidaDiligenciaApplicationService.cerrarObservadasVencidas", () => {
     }));
   });
 
-  it("decide por la conclusion de la matriz: solo DOCUMENTACIÓN OBSERVADA con el plazo vencido", async () => {
+  it("solo la DOCUMENTACIÓN OBSERVADA que SIG registro en la matriz, con el expediente Observado y el plazo vencido", async () => {
     const filas = [
       /* Guardada en la matriz: el plazo cuenta desde que se registro. */
-      conclusion("guardada", { resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA, finalFecha: ANTES }),
+      conclusion("guardada"),
       /* Guardada hace poco: aun dentro del plazo. */
-      conclusion("reciente", { resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA, finalFecha: RECIENTE }),
+      conclusion("reciente", { finalFecha: RECIENTE }),
       /* Expediente Observado pero SIG registro otra conclusion en la matriz. */
       conclusion("otra", { resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.EN_REVISION }),
-      /* Sin conclusion guardada y expediente en revision => la matriz muestra EN REVISIÓN. */
+      /* Observada desde la bandeja DD: sin conclusion guardada en la matriz (solo deducida del estado). */
+      conclusion("bandeja-dd", { resultadoFinal: null, finalFecha: null }),
+      /* La matriz dice DOCUMENTACIÓN OBSERVADA pero el expediente esta en revision. */
       conclusion("en-revision", { estadoExpediente: DD_ESTADOS.EN_REVISION }),
     ];
     const { servicio } = montar(SIN_RESPUESTA, filas);
     const r = await servicio.cerrarObservadasVencidas({ ahora: AHORA });
     expect(r.cerrados).toEqual(["guardada"]);
+  });
+
+  it("nunca cierra un expediente en la etapa de Legal", async () => {
+    const filas = [
+      /* "Requiere DD reforzada": Observado por Legal, aparece en la bandeja de Legal. */
+      conclusion("legal-reforzada", { decisionLegal: DD_ACCIONES_LEGAL.OBSERVAR }),
+      /* En Legal (incluye Observado pendiente de Gerencia). */
+      conclusion("en-legal", { estadoExpediente: DD_ESTADOS.EN_LEGAL, decisionLegal: DD_ACCIONES_LEGAL.RECHAZAR }),
+      /* Legal ya resolvio y SIG observo despues en la matriz: si corre plazo. */
+      conclusion("legal-resuelto", { decisionLegal: DD_ACCIONES_LEGAL.APROBAR }),
+    ];
+    const { servicio, repo } = montar(SIN_RESPUESTA, filas);
+    const r = await servicio.cerrarObservadasVencidas({ ahora: AHORA });
+    expect(r.cerrados).toEqual(["legal-resuelto"]);
+    expect(repo.actualizarEstado).not.toHaveBeenCalledWith("legal-reforzada", expect.anything());
+    expect(repo.actualizarEstado).not.toHaveBeenCalledWith("en-legal", expect.anything());
   });
 
   it("no cierra un importado del Excel en DOCUMENTACIÓN OBSERVADA sin observaciones en el sistema", async () => {
@@ -132,6 +153,18 @@ describe("DebidaDiligenciaApplicationService.cerrarObservadasVencidas", () => {
     expect(repo.registrarResultadoFinalMatriz).not.toHaveBeenCalledWith("importado", expect.anything());
   });
 
+  it("no cierra un observado si la empresa no tiene cuenta activa para subsanar", async () => {
+    const filas = [
+      conclusion("sin-cuenta", { empresaConCuenta: false }),
+      conclusion("con-cuenta"),
+    ];
+    const { servicio, repo } = montar(SIN_RESPUESTA, filas);
+    const r = await servicio.cerrarObservadasVencidas({ ahora: AHORA });
+    expect(r.cerrados).toEqual(["con-cuenta"]);
+    expect(repo.actualizarEstado).not.toHaveBeenCalledWith("sin-cuenta", expect.anything());
+    expect(repo.registrarResultadoFinalMatriz).not.toHaveBeenCalledWith("sin-cuenta", expect.anything());
+  });
+
   it("DOCUMENTACIÓN OBSERVADA configurada: no consulta ni cierra nada", async () => {
     const { servicio, repo } = montar({ estadoCierreAutomatico: DD_CONFIG_CIERRE_ESTADOS.DOCUMENTACION_OBSERVADA }, [conclusion("exp-1")]);
     const r = await servicio.cerrarObservadasVencidas({ ahora: AHORA });
@@ -141,7 +174,7 @@ describe("DebidaDiligenciaApplicationService.cerrarObservadasVencidas", () => {
 
   it("si el cliente subsano antes del cierre (la matriz vuelve a EN REVISIÓN) no se cierra; al simular no cambia nada", async () => {
     const filas = [conclusion("exp-1"), conclusion("exp-2")];
-    const subsanado = { "exp-2": conclusion("exp-2", { estadoExpediente: DD_ESTADOS.EN_REVISION }) };
+    const subsanado = { "exp-2": conclusion("exp-2", { resultadoFinal: null, finalFecha: null, estadoExpediente: DD_ESTADOS.EN_REVISION }) };
     const { servicio, repo } = montar(SIN_RESPUESTA, filas, subsanado);
     const r = await servicio.cerrarObservadasVencidas({ ahora: AHORA, simular: true });
     expect(r).toMatchObject({ candidatos: 2, cerrados: ["exp-1"], simulado: true });

@@ -11,6 +11,8 @@
   DD_ESTADOS,
   DD_ESTADOS_APTO_EMPRESA,
   DD_NOTIFICACION_COMUNICACIONES,
+  DD_RUTAS,
+  DD_REPUTACION_ESTADOS_PENDIENTES,
   DD_ESTADOS_EVALUACION,
   DD_MATRIZ_COMPLIANCE_CONFORME_LABEL,
   DD_MATRIZ_CONCLUSION_COMPLIANCE_LABELS,
@@ -28,6 +30,8 @@
   REGEX_RUC,
   DD_ESTADO_SIN_INICIAR_LABEL,
   DD_REPUTACION_ESTADO_LABELS,
+  DD_REPUTACION_RESULTADO_LABELS,
+  DD_REPUTACION_SIN_RESULTADO_LABEL,
   DD_REPUTACION_ESTADOS,
   DD_REPUTACION_TIPOS,
   DD_REPUTACION_RESULTADOS,
@@ -143,6 +147,35 @@ export const ddUtils = {
     return `${total} vínculo(s) de ${expedientes.length} debidas diligencias por revisar: ${codigos}${resto > 0 ? ` y ${resto} más` : ""}.`;
   },
 
+  /** true si el caso reputacional sigue en la bandeja de Comunicaciones (Por revisar o En analisis). */
+  reputacionPendiente(estado: string): boolean {
+    return (DD_REPUTACION_ESTADOS_PENDIENTES as readonly string[]).includes(estado);
+  },
+
+  /** Etiqueta del resultado que registro Comunicaciones (ACEPTADO, OBSERVADO...). */
+  etiquetaResultadoReputacion(resultado: string | null | undefined): string {
+    if (!resultado) return DD_REPUTACION_SIN_RESULTADO_LABEL;
+    return DD_REPUTACION_RESULTADO_LABELS[resultado] ?? resultado;
+  },
+
+  /** Ruta de la DD en la matriz (fila de empresa) o la matriz general si aun no tiene fila. */
+  rutaMatriz(matrizEmpresaId: string | null | undefined): string {
+    return matrizEmpresaId ? `${DD_RUTAS.MATRIZ}/${matrizEmpresaId}` : DD_RUTAS.MATRIZ;
+  },
+
+  /** Campana a SIG: Comunicaciones cerro todos los vinculos derivados de la DD. */
+  mensajeReputacionCompleta(datos: { codigo: string; razonSocial: string; vinculos: readonly unknown[] }): string {
+    return `${datos.razonSocial} (${datos.codigo}): Comunicaciones cerró la revisión de ${datos.vinculos.length} vínculo(s). Registra la conclusión reputacional en la matriz.`;
+  },
+
+  /** Campana a SIG: Legal devolvio la DD o Gerencia la cerro NO APTO. */
+  mensajeLegalResuelto(datos: { codigo: string; razonSocial: string; decision: string; gerencia: boolean; noApto: boolean }): string {
+    if (datos.noApto) {
+      return `${datos.razonSocial} (${datos.codigo}): Gerencia declaró NO APTO la debida diligencia. La DD quedó cerrada.`;
+    }
+    return `${datos.razonSocial} (${datos.codigo}): ${datos.gerencia ? "Gerencia" : "Legal"} registró ${datos.decision} y la devolvió a SIG. Registra la decisión final en la matriz.`;
+  },
+
   /** true si Legal marco el expediente "Observado" y espera la decision de Gerencia. */
   pendienteGerencia(
     estado: string | null | undefined,
@@ -239,6 +272,15 @@ export const ddUtils = {
    */
   cerradaSinRespuesta(estado: string | null | undefined, resultadoFinalMatriz: string | null | undefined): boolean {
     return estado === DD_ESTADOS.RECHAZADA && resultadoFinalMatriz === DD_MATRIZ_RESULTADOS_FINALES.SIN_RESPUESTA;
+  },
+
+  /**
+   * DOCUMENTACIÓN OBSERVADA devuelve la DD al cliente: solo se registra si la empresa tiene una
+   * cuenta activa para ingresar al sistema (sin ella no ve ni subsana las observaciones).
+   * Sin el dato (`cuentaActiva` undefined) no se puede confirmar la cuenta y tampoco se observa.
+   */
+  puedeObservarse(empresa: { cuentaActiva?: boolean } | null | undefined): boolean {
+    return empresa?.cuentaActiva === true;
   },
 
   /** Validacion del paso 1: consentimientos obligatorios. */

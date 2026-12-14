@@ -2812,7 +2812,8 @@ paths:
       summary: Resolucion de Logistica (aprobar, observar o rechazar)
       description: >
         `aprobar` responde 409 mientras Legal no cierre: expediente en Legal (incluye Observado pendiente de
-        Gerencia) o esperando la respuesta del cliente a Requiere DD reforzada.
+        Gerencia) o esperando la respuesta del cliente a Requiere DD reforzada. `observar` responde 409 si la
+        empresa no tiene una cuenta activa para ingresar al sistema (el cliente no podria ver ni subsanar).
       requestBody:
         required: true
         content:
@@ -2941,6 +2942,10 @@ paths:
     post:
       tags: [DebidaDiligencia]
       summary: Decision de Legal (No requiere DD reforzada, Requiere DD reforzada, Observado, Conforme) y de Gerencia
+      description: |
+        Cuando Legal termina su etapa avisa a SIG (correo `dd-legal-resuelta` + campana a los roles con
+        `dd:matriz`): No requiere DD reforzada o Conforme devuelven la DD a SIG; NO APTO de Gerencia la cierra.
+        Observado (pendiente de Gerencia) y Requiere DD reforzada no avisan a SIG. Si el aviso falla, la decision se mantiene.
       requestBody:
         required: true
         content:
@@ -3450,8 +3455,9 @@ paths:
         empresa aprueba la DD: responde 409 sin guardar nada mientras Legal no cierre (expediente en Legal,
         Observado pendiente de Gerencia o esperando la respuesta del cliente a Requiere DD reforzada) o si el
         expediente no admite aprobacion; en ese tiempo los demas vinculos pueden quedar APTO, pero la empresa
-        no se cierra sola. Los valores de catalogo aceptan la etiqueta de negocio ("EN REVISIÓN") o el codigo
-        ("en_revision").
+        no se cierra sola. DOCUMENTACION OBSERVADA en la fila de la empresa observa la DD y responde 409 sin
+        guardar si la empresa no tiene una cuenta activa para ingresar al sistema. Los valores de catalogo
+        aceptan la etiqueta de negocio ("EN REVISIÓN") o el codigo ("en_revision").
       requestBody:
         required: true
         content:
@@ -3469,6 +3475,8 @@ paths:
           description: Regla del proceso incumplida (p. ej. OBSERVADO sin observacion)
         "403":
           description: Sin permiso para la seccion o Compliance bloqueado
+        "409":
+          description: APTO con Legal sin cerrar, o DOCUMENTACION OBSERVADA sin cuenta activa de la empresa
   /debida-diligencia/matriz-evaluacion/vinculo:
     post:
       tags: [DebidaDiligencia]
@@ -3745,6 +3753,10 @@ paths:
     post:
       tags: [DebidaDiligencia]
       summary: Guarda un borrador o cierra la revisión de Comunicaciones
+      description: |
+        Al cerrar el ultimo vinculo pendiente de la DD (ninguno Por revisar ni En analisis) envia un solo aviso a SIG
+        (correo `dd-reputacion-completa` + campana a los roles con `dd:matriz`) con todos los vinculos derivados y su
+        resultado. Un borrador, un cierre con vinculos aun pendientes o re-guardar un caso cerrado no avisan.
       requestBody:
         required: true
         content:
@@ -4120,6 +4132,9 @@ components:
         logoUrl:
           type: string
           nullable: true
+        cuentaActiva:
+          type: boolean
+          description: La empresa tiene al menos un usuario activo para ingresar al sistema; requisito para observar la DD. Solo viene con el expediente.
     DdEvento:
       type: object
       properties:

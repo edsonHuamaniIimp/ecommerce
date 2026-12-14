@@ -987,6 +987,11 @@ export function DdReputacion() {
                     <span className="text-[11px] leading-relaxed text-muted-foreground">Notificar a Logística al cerrar la revisión</span>
                   </label>
                 ) : null}
+                {!bloqueado ? (
+                  <p className="text-[10px] text-muted-foreground">
+                    Al cerrar el último vínculo pendiente de la DD, SIG recibe siempre un correo con todos los resultados.
+                  </p>
+                ) : null}
 
                 <Alert className="border-gold-soft/60 bg-gold/10">
                   <Info className="h-4 w-4 text-gold" />

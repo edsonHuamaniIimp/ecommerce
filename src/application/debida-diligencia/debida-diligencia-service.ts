@@ -33,7 +33,7 @@ import type {
   DdReputacionParams,
   DdReputacionResult,
 } from "@/domain/models/debida-diligencia";
-import type { IDebidaDiligenciaRepository } from "@/domain/ports/debida-diligencia-repository";
+import type { DdReputacionCasoActualizado, IDebidaDiligenciaRepository } from "@/domain/ports/debida-diligencia-repository";
 import type { IDebidaDiligenciaNotificacionPort } from "@/domain/ports/debida-diligencia-notificacion";
 import type { IDebidaDiligenciaDocumentoValidator } from "@/domain/ports/debida-diligencia-documento-validator";
 import type { IDdConfiguracionRepository } from "@/domain/ports/dd-configuracion-repository";
@@ -1799,6 +1799,7 @@ export class DebidaDiligenciaApplicationService {
     ) {
       throw new DomainError(DD_MENSAJES.LEGAL_OBSERVADA_ESPERA_CLIENTE, API_ERROR_CODES.CONFLICT, 409);
     }
+    if (dto.accion === DD_ACCIONES_REVISION.OBSERVAR) this.exigirCuentaParaObservar(expediente);
 
     if (dto.accion === DD_ACCIONES_REVISION.APROBAR && !opciones.omitirValidacionComunicaciones) {
       const casos = expediente.reputacion ?? [];
@@ -2000,6 +2001,13 @@ export class DebidaDiligenciaApplicationService {
    * Registra la conclusión final DOCUMENTACIÓN OBSERVADA desde la matriz
    * reutilizando el estado existente OBSERVADA (sin crear estados nuevos).
    */
+  /** DOCUMENTACIÓN OBSERVADA devuelve la DD al cliente: exige que la empresa pueda ingresar al sistema. */
+  private exigirCuentaParaObservar(expediente: DdExpedienteEntity): void {
+    if (!ddUtils.puedeObservarse(expediente.empresa)) {
+      throw new DomainError(DD_MENSAJES.OBSERVAR_SIN_CUENTA_CLIENTE, API_ERROR_CODES.CONFLICT, 409);
+    }
+  }
+
   async observarDocumentacionFinal(
     dto: {
       expedienteId: string;
@@ -2029,6 +2037,7 @@ export class DebidaDiligenciaApplicationService {
         409,
       );
     }
+    this.exigirCuentaParaObservar(expediente);
 
     const motivo = dto.motivo?.trim() || null;
     const vinculosObservados = dto.vinculosObservados ?? [];
@@ -2635,6 +2644,16 @@ export class DebidaDiligenciaApplicationService {
         motivo: actualizado.motivoLegal ?? actualizado.motivoRechazo,
       });
     }
+    /* Legal termino su etapa: la DD vuelve a SIG (o Gerencia la cerro NO APTO). */
+    if (sinObjecion || noApto) {
+      await this.avisarSigLegal(actualizado, {
+        decision: titulo,
+        motivo,
+        gerencia,
+        noApto,
+        revisor: session.email,
+      });
+    }
 
     return actualizado;
   }
@@ -2753,6 +2772,7 @@ export class DebidaDiligenciaApplicationService {
         DD_RUTAS.MATRIZ,
       );
     }
+    await this.avisarSigReputacionCompleta(actualizado, estado, session.email);
   }
 
   /** Guarda el resultado de la revision reputacional. */
@@ -2818,6 +2838,58 @@ export class DebidaDiligenciaApplicationService {
         `Comunicaciones registró el resultado de la revisión reputacional: ${ddUtils.etiquetaReputacion(resultado)}.`,
         DD_RUTAS.MATRIZ,
       );
+    }
+    await this.avisarSigReputacionCompleta(actualizado, estadoFinal, session.email);
+  }
+
+  /**
+   * Un solo aviso (correo + campana) a SIG cuando Comunicaciones cierra el ultimo vinculo pendiente
+   * de la DD, con todos los vinculos derivados y su resultado. Solo en la transicion abierto -> cerrado:
+   * volver a guardar un caso cerrado no repite el aviso. Si el aviso falla, el cierre se mantiene.
+   */
+  private async avisarSigReputacionCompleta(
+    caso: DdReputacionCasoActualizado,
+    estadoNuevo: string,
+    revisor: string,
+  ): Promise<void> {
+    if (!ddUtils.reputacionPendiente(caso.estadoAnterior) || ddUtils.reputacionPendiente(estadoNuevo)) return;
+    try {
+      const resumen = await this.repo.resumenReputacionExpediente(caso.expedienteId);
+      if (!resumen || resumen.pendientes > 0 || resumen.casos.length === 0) return;
+      await this.notificaciones.notificarReputacionCompleta({
+        codigo: resumen.codigo,
+        razonSocial: resumen.razonSocial,
+        revisor,
+        vinculos: resumen.casos.map((item) => ({
+          nombre: item.nombre,
+          tipo: item.tipo,
+          resultado: ddUtils.etiquetaResultadoReputacion(item.resultado),
+        })),
+        ruta: ddUtils.rutaMatriz(resumen.matrizEmpresaId),
+      });
+    } catch (e) {
+      console.error("[dd-aviso-sig] reputacion", caso.expedienteId, e instanceof Error ? e.message : e);
+    }
+  }
+
+  /**
+   * Aviso (correo + campana) a SIG cuando Legal termina su etapa: devuelve la DD (No requiere DD
+   * reforzada / Conforme) o Gerencia la cierra NO APTO. Si el aviso falla, la decision se mantiene.
+   */
+  private async avisarSigLegal(
+    expediente: DdExpedienteEntity,
+    datos: { decision: string; motivo: string | null; gerencia: boolean; noApto: boolean; revisor: string },
+  ): Promise<void> {
+    try {
+      const matrizEmpresaId = await this.repo.idFilaEmpresaMatriz(expediente.id);
+      await this.notificaciones.notificarLegalResuelto({
+        codigo: expediente.codigo,
+        razonSocial: expediente.empresa.razonSocial,
+        ...datos,
+        ruta: ddUtils.rutaMatriz(matrizEmpresaId),
+      });
+    } catch (e) {
+      console.error("[dd-aviso-sig] legal", expediente.id, e instanceof Error ? e.message : e);
     }
   }
 }

@@ -1935,6 +1935,9 @@ export const DD_MENSAJES = {
     "Documentación recibida: SIG aún no inició la revisión. Puedes registrar DOCUMENTACIÓN OBSERVADA; para APTO o derivar a Legal primero inicia la revisión en la matriz.",
   LEGAL_OBSERVADA_ESPERA_CLIENTE:
     "Legal indicó que requiere DD reforzada y espera la respuesta del cliente; no puede derivarse a Legal hasta que el cliente responda.",
+  /** DOCUMENTACIÓN OBSERVADA exige que la empresa pueda ingresar al sistema para ver y subsanar. */
+  OBSERVAR_SIN_CUENTA_CLIENTE:
+    "La empresa no tiene una cuenta activa para ingresar al sistema: no se puede registrar DOCUMENTACIÓN OBSERVADA porque el cliente no podría ver ni subsanar las observaciones. Crea o activa su cuenta antes de observar.",
   /** APTO de la DD (fila de la empresa) mientras Legal no devuelve el expediente a Logistica. */
   APTO_LEGAL_PENDIENTE:
     "Legal aún no cierra su revisión de esta DD (en revisión legal, pendiente de Gerencia o esperando la respuesta del cliente a Requiere DD reforzada). El APTO se registra cuando Legal devuelva el expediente a Logística.",
@@ -2500,6 +2503,12 @@ export const DD_REPUTACION_ESTADOS = {
 
 export type DdReputacionEstado = (typeof DD_REPUTACION_ESTADOS)[keyof typeof DD_REPUTACION_ESTADOS];
 
+/** Casos que Comunicaciones aun no cierra (el vinculo sigue en su bandeja). */
+export const DD_REPUTACION_ESTADOS_PENDIENTES: readonly DdReputacionEstado[] = [
+  DD_REPUTACION_ESTADOS.POR_REVISAR,
+  DD_REPUTACION_ESTADOS.EN_ANALISIS,
+];
+
 export const DD_REPUTACION_ESTADO_LABELS: Record<string, string> = {
   [DD_REPUTACION_ESTADOS.POR_REVISAR]: "Por revisar",
   [DD_REPUTACION_ESTADOS.EN_ANALISIS]: "En revisión",
@@ -2528,6 +2537,9 @@ export const DD_REPUTACION_RESULTADOS_OPCIONES = [
   DD_REPUTACION_RESULTADOS.ACEPTADO,
   DD_REPUTACION_RESULTADOS.OBSERVADO,
 ] as const satisfies readonly DdReputacionResultado[];
+
+/** Caso reputacional cerrado sin resultado (legacy). */
+export const DD_REPUTACION_SIN_RESULTADO_LABEL = "Sin resultado";
 
 export const DD_REPUTACION_RESULTADO_LABELS: Record<string, string> = {
   [DD_REPUTACION_RESULTADOS.ACEPTADO]: "ACEPTADO",
@@ -2641,6 +2653,13 @@ export const DD_NOTIFICACION_COMUNICACIONES = {
   TITULO: "Vínculos derivados a Comunicaciones",
   /** Codigos de expediente que se listan en la campana antes de resumir con "y N más". */
   MAX_CODIGOS_ALERTA: 10,
+} as const;
+
+/** Avisos a SIG (correo + campana) cuando Comunicaciones o Legal le devuelven la debida diligencia. */
+export const DD_NOTIFICACION_SIG = {
+  REPUTACION_TITULO: "Revisión reputacional completa",
+  LEGAL_TITULO: "Legal devolvió la debida diligencia a SIG",
+  LEGAL_NO_APTO_TITULO: "Debida diligencia NO APTO por decisión de Gerencia",
 } as const;
 
 /** Etiquetas del vinculo "vinculado" segun el documento declarado (RUC = empresa, DNI/CE/pasaporte = persona). */

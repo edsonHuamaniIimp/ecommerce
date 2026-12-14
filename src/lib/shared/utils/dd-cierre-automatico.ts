@@ -2,11 +2,12 @@ import {
   DD_CIERRE_AUTOMATICO,
   DD_CONFIG_CIERRE_ALIAS,
   DD_CONFIG_CIERRE_ESTADOS,
+  DD_ESTADOS,
   DD_MATRIZ_RESULTADOS_FINALES,
   DD_MENSAJES,
   type DdMatrizResultadoFinal,
 } from "@/lib/shared/constants";
-import { resultadoFinalEfectivo } from "@/lib/shared/utils/dd-matriz-evaluacion";
+import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 
 /** Lima no tiene horario de verano: UTC-5 fijo. Los dias habiles se cuentan en hora de Lima. */
 const OFFSET_LIMA_MS = -5 * 60 * 60 * 1000;
@@ -42,24 +43,32 @@ export const ddCierreAutomaticoUtils = {
   },
 
   /**
-   * La conclusion final de la matriz (misma regla que muestra la matriz) es DOCUMENTACIÓN OBSERVADA,
-   * la observacion se registro en el sistema (SIG o Legal notificaron al cliente; los importados del
-   * Excel no tienen ninguna) y el plazo empezo en `limite` o antes: desde que se registro la
-   * conclusion o, si no tiene fecha, desde que se observo el expediente.
+   * Solo la DOCUMENTACIÓN OBSERVADA que SIG registro como conclusion final en la matriz (no la
+   * deducida del estado, p. ej. observada desde la bandeja DD), con el expediente Observado
+   * esperando al cliente y fuera de la etapa de Legal (misma regla que su bandeja). Ademas la
+   * observacion se registro en el sistema (los importados del Excel no tienen ninguna), la empresa
+   * tiene una cuenta activa para subsanar y el plazo empezo en `limite` o antes: desde que se
+   * registro la conclusion o, si no tiene fecha, desde que se observo el expediente.
    */
   vencidaEnDocumentacionObservada(
     conclusion: {
       resultadoFinal: string | null;
       finalFecha: Date | null;
       estadoExpediente: string;
+      decisionLegal: string | null;
       fechaRevision: Date | null;
       observacionesRegistradas: number;
+      empresaConCuenta: boolean;
     },
     limite: Date,
   ): boolean {
-    const efectiva = resultadoFinalEfectivo(conclusion.resultadoFinal, conclusion.estadoExpediente);
-    if (efectiva !== DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA) return false;
+    if (conclusion.resultadoFinal !== DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA) return false;
+    if (conclusion.estadoExpediente !== DD_ESTADOS.OBSERVADA) return false;
+    /* En la etapa de Legal (p. ej. "Requiere DD reforzada") el cliente responde sin plazo. */
+    if (ddUtils.legalPendiente(conclusion.estadoExpediente, conclusion.decisionLegal)) return false;
     if (conclusion.observacionesRegistradas <= 0) return false;
+    /* Sin cuenta activa la observacion nunca llego al cliente: no corre plazo. */
+    if (!conclusion.empresaConCuenta) return false;
     const inicio = conclusion.finalFecha ?? conclusion.fechaRevision;
     return inicio !== null && inicio.getTime() <= limite.getTime();
   },

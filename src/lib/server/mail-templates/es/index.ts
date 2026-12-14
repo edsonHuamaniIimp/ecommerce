@@ -707,6 +707,62 @@ export const plantillasEs: PlantillasEmail = {
     ),
   }),
 
+  "dd-reputacion-completa": ({ codigo, razonSocial, revisor, vinculos, ruta }) => {
+    const tipoDe = (tipo: string | null) =>
+      tipo ? ((DD_MATRIZ_TIPO_VINCULO_LABELS as Record<string, string>)[tipo] ?? tipo) : "";
+    return {
+      subject: `Revisión reputacional completa (${codigo}) - IIMP`,
+      html: envoltura(
+        "Revisión reputacional completa",
+        `
+          <p>Comunicaciones cerró la revisión reputacional de los <strong>${vinculos.length} vínculo(s)</strong> derivados de la debida diligencia de <strong>${esc(razonSocial)}</strong>.</p>
+          <table style="width:100%;border-collapse:collapse;margin:16px 0 4px;font-size:14px">
+            ${fila("Expediente", esc(codigo))}
+            ${fila("Cerrado por", esc(revisor))}
+          </table>
+          ${listaHtml(
+            vinculos.map((vinculo) => {
+              const tipo = tipoDe(vinculo.tipo);
+              return `<strong>${esc(vinculo.nombre)}</strong>${tipo ? ` <span style="color:#64748b">(${esc(tipo)})</span>` : ""}: ${esc(vinculo.resultado)}`;
+            }),
+          )}
+          <p style="font-size:13px;color:#475569">Registra la conclusión reputacional de cada vínculo en la matriz de evaluación.</p>
+          <div style="text-align:center;margin:20px 0">
+            <a href="${getAppUrl()}${ruta}" style="display:inline-block;background:#1b365d;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Revisar en la matriz</a>
+          </div>
+        `,
+        PIE_ES,
+      ),
+    };
+  },
+
+  "dd-legal-resuelta": ({ codigo, razonSocial, decision, motivo, gerencia, noApto, revisor, ruta }) => ({
+    subject: noApto
+      ? `Debida diligencia NO APTO por Gerencia (${codigo}) - IIMP`
+      : `Legal devolvió la debida diligencia a SIG (${codigo}) - IIMP`,
+    html: envoltura(
+      noApto ? "Debida diligencia NO APTO por Gerencia" : "Legal devolvió la debida diligencia a SIG",
+      `
+        <p>${noApto
+          ? `Gerencia declaró <strong>NO APTO</strong> la debida diligencia de <strong>${esc(razonSocial)}</strong>. La DD quedó cerrada.`
+          : `${gerencia ? "Gerencia" : "Legal"} registró <strong>${esc(decision)}</strong> sobre la debida diligencia de <strong>${esc(razonSocial)}</strong> y la devolvió a SIG.`}</p>
+        <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px">
+          ${fila("Expediente", esc(codigo))}
+          ${fila("Decisión", esc(decision))}
+          ${fila("Registrado por", esc(revisor))}
+        </table>
+        ${motivo ? `<p style="font-size:13px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px"><strong>Comentario de Legal:</strong> ${esc(motivo)}</p>` : ""}
+        <p style="font-size:13px;color:#475569">${noApto
+          ? "La conclusión final NO APTO ya quedó registrada en la matriz."
+          : "Registra la decisión final de SIG en la matriz de evaluación."}</p>
+        <div style="text-align:center;margin:20px 0">
+            <a href="${getAppUrl()}${ruta}" style="display:inline-block;background:#1b365d;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Revisar en la matriz</a>
+          </div>
+      `,
+      PIE_ES,
+    ),
+  }),
+
   "documentos-observados": ({ standCodes, documentos, justificacion, url }) => ({
     subject: `Documentos observados - solicitud ${standCodes} - IIMP`,
     html: envoltura(

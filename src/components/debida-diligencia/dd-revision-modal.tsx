@@ -338,10 +338,13 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
   const legalPendiente = ddUtils.legalPendiente(detalle?.estado, detalle?.decisionLegal);
   /* El APTO aprueba el expediente: bloqueado con Legal sin cerrar o en estados sin aprobacion. */
   const aptoBloqueado = Boolean(detalle && ddUtils.motivoAptoBloqueado(detalle.estado, detalle.decisionLegal));
+  /* Sin cuenta activa de la empresa el cliente no ve ni subsana: no se puede observar. */
+  const sinCuentaCliente = Boolean(detalle) && !ddUtils.puedeObservarse(detalle?.empresa);
   /* En Documentacion recibida solo se puede observar: aprobar o derivar exigen iniciar la revision. */
   const accionHabilitada = (valor: string) =>
     !cerradoParaLogistica &&
     (!documentacionRecibida || valor === DD_ACCIONES_REVISION.OBSERVAR) &&
+    !(sinCuentaCliente && valor === DD_ACCIONES_REVISION.OBSERVAR) &&
     !(reputacionConHallazgos && valor === DD_ACCIONES_REVISION.APROBAR) &&
     !(legalPendiente && valor === DD_ACCIONES_REVISION.APROBAR);
   const documentoObservadoFinal =
@@ -445,6 +448,10 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
     }
     if (documentacionRecibida && valor !== DD_ACCIONES_REVISION.OBSERVAR) {
       setError(DD_MENSAJES.REVISION_NO_INICIADA_DECISION);
+      return;
+    }
+    if (sinCuentaCliente && valor === DD_ACCIONES_REVISION.OBSERVAR) {
+      setError(DD_MENSAJES.OBSERVAR_SIN_CUENTA_CLIENTE);
       return;
     }
     if (puedeDerivar && valor !== DD_ACCIONES_REVISION.RECHAZAR) {
@@ -576,6 +583,10 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
     }
     const esDocumentacionObservada =
       resultado === DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA;
+    if (esDocumentacionObservada && sinCuentaCliente) {
+      setError(DD_MENSAJES.OBSERVAR_SIN_CUENTA_CLIENTE);
+      return;
+    }
     if (resultadoFinalRequiereComentarioInterno(resultado) && !comentarioFinal.trim()) {
       setError("Escribe el comentario interno antes de registrar la conclusión final");
       return;
@@ -646,6 +657,10 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
   };
 
   const guardar = async () => {
+    if (sinCuentaCliente && accion === DD_ACCIONES_REVISION.OBSERVAR) {
+      setError(DD_MENSAJES.OBSERVAR_SIN_CUENTA_CLIENTE);
+      return;
+    }
     if (!accionPermitida) {
       setError(
         documentacionRecibida
@@ -1340,6 +1355,11 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                       Este expediente está rechazado. Puedes derivarlo a Legal para su revisión.
                     </p>
                   ) : null}
+                  {sinCuentaCliente && !sinDecision ? (
+                    <p className="mb-2 rounded-md border border-warning/40 bg-warning/5 p-2 text-[10px] text-warning">
+                      {DD_MENSAJES.OBSERVAR_SIN_CUENTA_CLIENTE}
+                    </p>
+                  ) : null}
                   {reputacionConHallazgos && !sinDecision ? (
                     <p className="mb-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-[10px] font-medium text-destructive">
                       No se puede aprobar: Comunicaciones registró hallazgos reputacionales. Solicita correcciones o deriva a Legal desde la matriz.
@@ -1384,6 +1404,11 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                     {documentacionRecibida ? (
                       <p className="rounded-md border border-indigo-300 bg-indigo-50 p-2 text-[10px] leading-snug text-indigo-900">
                         {DD_MENSAJES.REVISION_NO_INICIADA}
+                      </p>
+                    ) : null}
+                    {sinCuentaCliente && !finalBloqueado ? (
+                      <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-[10px] leading-snug text-amber-900">
+                        {DD_MENSAJES.OBSERVAR_SIN_CUENTA_CLIENTE}
                       </p>
                     ) : null}
                     {legalPendiente && !finalBloqueado ? (
@@ -1434,7 +1459,8 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                             guardandoFinal !== null ||
                             finalBloqueado ||
                             (documentacionRecibida && !resultadoFinalPermitidoSinRevision(opcion.value)) ||
-                            (aptoBloqueado && opcion.value === DD_MATRIZ_RESULTADOS_FINALES.APTO)
+                            (aptoBloqueado && opcion.value === DD_MATRIZ_RESULTADOS_FINALES.APTO) ||
+                            (sinCuentaCliente && opcion.value === DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA)
                           }
                           onClick={() => {
                             setResultadoFinalSeleccionado(opcion.value);

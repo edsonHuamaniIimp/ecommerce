@@ -108,6 +108,26 @@ const DATOS: { [K in PlantillaEmailKind]: DatosPlantilla[K] } = {
     ],
   },
   "dd-subsanada": { codigo: "DD-2026-0142", razonSocial: "Minera Cordillera S.A.C.", observacionesRespondidas: 4 },
+  "dd-reputacion-completa": {
+    codigo: "DD-2026-0142",
+    razonSocial: "Minera Cordillera S.A.C.",
+    revisor: "comunicaciones@iimp.org.pe",
+    vinculos: [
+      { nombre: "Minera Cordillera S.A.C.", tipo: "empresa", resultado: "ACEPTADO" },
+      { nombre: "Jorge Quispe Ramos", tipo: "representante", resultado: "OBSERVADO" },
+    ],
+    ruta: "/dashboard/debida-diligencia/matriz/fila-1",
+  },
+  "dd-legal-resuelta": {
+    codigo: "DD-2026-0142",
+    razonSocial: "Minera Cordillera S.A.C.",
+    decision: "No requiere DD reforzada",
+    motivo: "Sin hallazgos relevantes.",
+    gerencia: false,
+    noApto: false,
+    revisor: "legal@iimp.org.pe",
+    ruta: "/dashboard/debida-diligencia/matriz/fila-1",
+  },
 };
 
 const plantilla = (process.argv[2] ?? "revision-resultado") as PlantillaEmailKind;

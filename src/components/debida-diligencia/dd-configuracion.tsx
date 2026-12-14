@@ -203,7 +203,7 @@ export function DdConfiguracion() {
                   className="mt-1 h-9 text-sm"
                 />
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  Lunes a viernes (sin feriados), contados desde que el expediente queda Observado.
+                  Lunes a viernes (sin feriados), desde que SIG registra DOCUMENTACIÓN OBSERVADA en la matriz. No aplica a observaciones de Legal.
                 </p>
               </div>
               <div>

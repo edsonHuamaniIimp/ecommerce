@@ -3,16 +3,41 @@ import "server-only";
 import { prisma } from "@/lib/server/db";
 import { enviarEmailPlantilla } from "@/lib/server/email";
 import { dateUtils } from "@/lib/shared/utils/date";
-import { ALERTA_TIPOS, DD_NOTIFICACION_COMUNICACIONES, DD_RUTAS, PERMISSIONS, ROLES } from "@/lib/shared/constants";
+import {
+  ALERTA_TIPOS,
+  DD_NOTIFICACION_COMUNICACIONES,
+  DD_NOTIFICACION_SIG,
+  DD_RUTAS,
+  PERMISSIONS,
+  ROLES,
+} from "@/lib/shared/constants";
 import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import type {
   DdNotificacionAprobada,
   DdNotificacionComunicaciones,
+  DdNotificacionLegalResuelto,
   DdNotificacionObservada,
   DdNotificacionRecibida,
   DdNotificacionRechazada,
+  DdNotificacionReputacionCompleta,
   IDebidaDiligenciaNotificacionPort,
 } from "@/domain/ports/debida-diligencia-notificacion";
+
+/**
+ * Usuarios de SIG (Logistica): roles con `dd:matriz` asignado explicitamente. Los admin
+ * (`admin:full`) ven la matriz pero no reciben estos avisos: no los atienden y el envio
+ * masivo superaba el limite de Resend, perdiendo correos de Logistica.
+ */
+async function destinatariosSig(): Promise<{ userId: string; email: string }[]> {
+  const usuarios = await prisma.userRole.findMany({
+    where: {
+      flgActivo: true,
+      role: { permisos: { has: PERMISSIONS.DD_MATRIZ } },
+    },
+    select: { userId: true, email: true },
+  });
+  return [...new Map(usuarios.map((usuario) => [usuario.userId, usuario])).values()];
+}
 
 /** Adaptador de notificaciones por correo y campana interna del modulo DD. */
 export class DebidaDiligenciaNotificacion implements IDebidaDiligenciaNotificacionPort {
@@ -190,19 +215,7 @@ export class DebidaDiligenciaNotificacion implements IDebidaDiligenciaNotificaci
     observacionesRespondidas: number;
   }): Promise<void> {
     try {
-      /*
-       * Solo roles con `dd:matriz` asignado explicitamente (hoy, Logistica). Los admin
-       * (`admin:full`) ven la matriz pero no reciben este aviso: no lo atienden y el
-       * envio masivo superaba el limite de Resend, perdiendo correos de Logistica.
-       */
-      const usuarios = await prisma.userRole.findMany({
-        where: {
-          flgActivo: true,
-          role: { permisos: { has: PERMISSIONS.DD_MATRIZ } },
-        },
-        select: { userId: true, email: true },
-      });
-      const destinatarios = [...new Map(usuarios.map((usuario) => [usuario.userId, usuario])).values()];
+      const destinatarios = await destinatariosSig();
       if (destinatarios.length === 0) return;
 
       const mensaje = `${datos.razonSocial} (${datos.codigo}) reenvió ${datos.observacionesRespondidas} observación(es) y está lista para revisar en la matriz.`;
@@ -231,6 +244,80 @@ export class DebidaDiligenciaNotificacion implements IDebidaDiligenciaNotificaci
       );
     } catch {
       /* La notificacion no debe bloquear el reenvio del cliente. */
+    }
+  }
+
+  async notificarReputacionCompleta(datos: DdNotificacionReputacionCompleta): Promise<void> {
+    try {
+      if (datos.vinculos.length === 0) return;
+      const destinatarios = await destinatariosSig();
+      if (destinatarios.length === 0) return;
+
+      await prisma.alerta.createMany({
+        data: destinatarios.map((usuario) => ({
+          userId: usuario.userId,
+          tipo: ALERTA_TIPOS.DD_REPUTACION,
+          titulo: DD_NOTIFICACION_SIG.REPUTACION_TITULO,
+          mensaje: ddUtils.mensajeReputacionCompleta(datos),
+          url: datos.ruta,
+        })),
+      });
+      await Promise.all(
+        destinatarios.map((usuario) =>
+          enviarEmailPlantilla({
+            plantilla: "dd-reputacion-completa",
+            to: usuario.email,
+            idioma: null,
+            datos: {
+              codigo: datos.codigo,
+              razonSocial: datos.razonSocial,
+              revisor: datos.revisor,
+              vinculos: datos.vinculos,
+              ruta: datos.ruta,
+            },
+          }).catch(() => undefined),
+        ),
+      );
+    } catch {
+      /* La notificacion no debe bloquear el cierre de Comunicaciones. */
+    }
+  }
+
+  async notificarLegalResuelto(datos: DdNotificacionLegalResuelto): Promise<void> {
+    try {
+      const destinatarios = await destinatariosSig();
+      if (destinatarios.length === 0) return;
+
+      await prisma.alerta.createMany({
+        data: destinatarios.map((usuario) => ({
+          userId: usuario.userId,
+          tipo: ALERTA_TIPOS.DD_LEGAL,
+          titulo: datos.noApto ? DD_NOTIFICACION_SIG.LEGAL_NO_APTO_TITULO : DD_NOTIFICACION_SIG.LEGAL_TITULO,
+          mensaje: ddUtils.mensajeLegalResuelto(datos),
+          url: datos.ruta,
+        })),
+      });
+      await Promise.all(
+        destinatarios.map((usuario) =>
+          enviarEmailPlantilla({
+            plantilla: "dd-legal-resuelta",
+            to: usuario.email,
+            idioma: null,
+            datos: {
+              codigo: datos.codigo,
+              razonSocial: datos.razonSocial,
+              decision: datos.decision,
+              motivo: datos.motivo ?? "",
+              gerencia: datos.gerencia,
+              noApto: datos.noApto,
+              revisor: datos.revisor,
+              ruta: datos.ruta,
+            },
+          }).catch(() => undefined),
+        ),
+      );
+    } catch {
+      /* La notificacion no debe bloquear la decision de Legal. */
     }
   }
 }

@@ -35,6 +35,29 @@ export interface DdNotificacionComunicaciones {
   }[];
 }
 
+/** Comunicaciones cerro todos los vinculos que SIG derivo de un expediente. */
+export interface DdNotificacionReputacionCompleta {
+  codigo: string;
+  razonSocial: string;
+  /** Quien cerro el ultimo vinculo. */
+  revisor: string;
+  vinculos: { nombre: string; tipo: string | null; resultado: string }[];
+  /** Ruta de la DD en la matriz. */
+  ruta: string;
+}
+
+/** Legal termino su etapa: devolvio la DD a SIG o Gerencia la cerro NO APTO. */
+export interface DdNotificacionLegalResuelto {
+  codigo: string;
+  razonSocial: string;
+  decision: string;
+  motivo: string | null;
+  gerencia: boolean;
+  noApto: boolean;
+  revisor: string;
+  ruta: string;
+}
+
 /** Puerto de notificaciones del modulo (correo + campana interna). */
 export interface IDebidaDiligenciaNotificacionPort {
   expedienteRecibido(datos: DdNotificacionRecibida): Promise<void>;
@@ -51,6 +74,10 @@ export interface IDebidaDiligenciaNotificacionPort {
   }): Promise<void>;
   /** Un solo aviso (correo + campana) a Comunicaciones por cada derivacion de SIG, aunque incluya varios expedientes. */
   notificarComunicaciones(datos: DdNotificacionComunicaciones): Promise<void>;
+  /** Un aviso (correo + campana) a SIG cuando Comunicaciones cierra el ultimo vinculo pendiente de la DD. */
+  notificarReputacionCompleta(datos: DdNotificacionReputacionCompleta): Promise<void>;
+  /** Un aviso (correo + campana) a SIG cuando Legal devuelve la DD o Gerencia la cierra NO APTO. */
+  notificarLegalResuelto(datos: DdNotificacionLegalResuelto): Promise<void>;
   /** Avisa a los usuarios con acceso a la matriz que el cliente reenvió la documentación. */
   notificarReenvioLogistica(datos: {
     codigo: string;

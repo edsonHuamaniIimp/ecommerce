@@ -29,6 +29,11 @@ export interface DdEmpresaResumen {
   representanteLegalDni: string | null;
   representanteCorreo: string | null;
   logoUrl: string | null;
+  /**
+   * La empresa tiene al menos un usuario activo para ingresar al sistema. Solo viene con el
+   * expediente (undefined en otros contextos). Sin cuenta no se puede observar la DD.
+   */
+  cuentaActiva?: boolean;
 }
 
 /** Datos minimos del evento activo. */

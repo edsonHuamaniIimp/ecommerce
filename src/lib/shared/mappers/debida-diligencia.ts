@@ -65,6 +65,7 @@ export function mapDdEmpresaToDTO(empresa: DdEmpresaResumen): DdEmpresaDTO {
     representanteLegalDni: empresa.representanteLegalDni,
     representanteCorreo: empresa.representanteCorreo,
     logoUrl: empresa.logoUrl,
+    ...(empresa.cuentaActiva !== undefined ? { cuentaActiva: empresa.cuentaActiva } : {}),
   };
 }
 

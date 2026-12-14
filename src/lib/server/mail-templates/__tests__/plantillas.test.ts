@@ -95,6 +95,26 @@ const DATOS: { [K in keyof DatosPlantilla]: DatosPlantilla[K] } = {
     ],
   },
   "dd-subsanada": { codigo: "DD-2026-0142", razonSocial: "Minera Cordillera S.A.C.", observacionesRespondidas: 4 },
+  "dd-reputacion-completa": {
+    codigo: "DD-2026-0142",
+    razonSocial: "Minera Cordillera S.A.C.",
+    revisor: "comunicaciones@iimp.org.pe",
+    vinculos: [
+      { nombre: "Minera Cordillera S.A.C.", tipo: "empresa", resultado: "ACEPTADO" },
+      { nombre: "Jorge Quispe Ramos", tipo: "representante", resultado: "OBSERVADO" },
+    ],
+    ruta: "/dashboard/debida-diligencia/matriz/fila-1",
+  },
+  "dd-legal-resuelta": {
+    codigo: "DD-2026-0142",
+    razonSocial: "Minera Cordillera S.A.C.",
+    decision: "No requiere DD reforzada",
+    motivo: "Sin hallazgos relevantes.",
+    gerencia: false,
+    noApto: false,
+    revisor: "legal@iimp.org.pe",
+    ruta: "/dashboard/debida-diligencia/matriz/fila-1",
+  },
   "sgc-contrato-observado": { standCode: "523", empresa: "PRODIMIN S.A.C.", motivo: "Corrige el contrato", autoRegenerado: true, url: "https://ejemplo.pe/dashboard/solicitudes" },
   "documentos-observados": {
     standCodes: "197",
@@ -192,5 +212,42 @@ describe("dd-recibida: estado segun la etapa del envio", () => {
     const en = getPlantillaEmail("dd-comunicaciones-derivacion", "en", datos);
     expect(en.subject).toContain("referred to Communications");
     expect(en.html).toContain("(Legal representative)");
+  });
+
+  it("dd-reputacion-completa: aviso a SIG con todos los vínculos y su resultado", () => {
+    const datos = DATOS["dd-reputacion-completa"];
+    const es = getPlantillaEmail("dd-reputacion-completa", "es", datos);
+    expect(es.subject).toBe("Revisión reputacional completa (DD-2026-0142) - IIMP");
+    expect(es.html).toContain("2 vínculo(s)");
+    expect(es.html).toContain("Jorge Quispe Ramos");
+    expect(es.html).toContain("(Representante legal)");
+    expect(es.html).toContain(": OBSERVADO");
+    expect(es.html).toContain("comunicaciones@iimp.org.pe");
+    expect(es.html).toContain("/dashboard/debida-diligencia/matriz/fila-1");
+
+    const en = getPlantillaEmail("dd-reputacion-completa", "en", datos);
+    expect(en.subject).toContain("Reputational review completed");
+    expect(en.html).toContain("(Legal representative)");
+  });
+
+  it("dd-legal-resuelta: Legal devuelve la DD a SIG; NO APTO de Gerencia la cierra", () => {
+    const datos = DATOS["dd-legal-resuelta"];
+    const devuelta = getPlantillaEmail("dd-legal-resuelta", "es", datos);
+    expect(devuelta.subject).toBe("Legal devolvió la debida diligencia a SIG (DD-2026-0142) - IIMP");
+    expect(devuelta.html).toContain("Legal registró <strong>No requiere DD reforzada</strong>");
+    expect(devuelta.html).toContain("Sin hallazgos relevantes.");
+    expect(devuelta.html).toContain("Registra la decisión final de SIG");
+    expect(devuelta.html).toContain("/dashboard/debida-diligencia/matriz/fila-1");
+
+    const conforme = getPlantillaEmail("dd-legal-resuelta", "es", { ...datos, decision: "Conforme", gerencia: true, motivo: "" });
+    expect(conforme.html).toContain("Gerencia registró <strong>Conforme</strong>");
+    expect(conforme.html).not.toContain("Comentario de Legal");
+
+    const noApto = getPlantillaEmail("dd-legal-resuelta", "es", { ...datos, decision: "NO APTO", gerencia: true, noApto: true });
+    expect(noApto.subject).toBe("Debida diligencia NO APTO por Gerencia (DD-2026-0142) - IIMP");
+    expect(noApto.html).toContain("La DD quedó cerrada");
+    expect(noApto.html).not.toContain("Registra la decisión final de SIG");
+
+    expect(getPlantillaEmail("dd-legal-resuelta", "en", datos).subject).toContain("Legal returned the due diligence to SIG");
   });
 });

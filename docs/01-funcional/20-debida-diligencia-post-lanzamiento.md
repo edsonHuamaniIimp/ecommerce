@@ -120,10 +120,20 @@ cerrado el flujo de **decisión final, informe oficial y cierre automático**.
 - **Cierre automático** (cron diario `POST /api/cron/dd-cierre-automatico`, workflow
   `dd-cierre-automatico.yml`, 06:00 Lima; `?simular=1` solo lista). Decide por la
   **conclusión final de la matriz** (fila de empresa):
-  - entra si la matriz muestra `DOCUMENTACIÓN OBSERVADA` (guardada o deducida del estado
-    Observada) **y** la observación se registró en el sistema (SIG o Legal). Los
-    importados del Excel como `DOCUMENTACION OBSERVADA` no tienen observaciones y no se
-    cierran solos: si corresponde, SIG los cierra a mano;
+  - entra **solo** si SIG registró `DOCUMENTACIÓN OBSERVADA` como conclusión final en la
+    matriz (`/dashboard/debida-diligencia/matriz`) y el expediente sigue Observado. No entra
+    la observación hecha desde la bandeja DD (la matriz solo la deduce del estado, sin
+    conclusión guardada) ni un expediente En revisión;
+  - **nunca** entra un expediente en la etapa de Legal (misma regla que la bandeja
+    `/dashboard/debida-diligencia/legal`): En Legal, Observado pendiente de Gerencia u
+    Observado por «Requiere DD reforzada» (el cliente responde a Legal sin plazo). Si Legal
+    ya resolvió y luego SIG observa en la matriz, sí corre plazo (dic-2026);
+  - la observación se registró en el sistema: los importados del Excel como
+    `DOCUMENTACION OBSERVADA` no tienen observaciones y no se cierran solos (si
+    corresponde, SIG los cierra a mano);
+  - la empresa tiene **una cuenta activa** para ingresar al sistema (usuario activo
+    vinculado). Sin cuenta el cliente no vio ni pudo subsanar la observación y no corre
+    plazo (caso CORPORACION BAILEY, dic-2026);
   - el plazo son los «Días hábiles» de la configuración (lunes a viernes, hora de Lima,
     sin feriados) desde que se registró la conclusión o, sin fecha, desde que se observó;
   - al vencer registra en la matriz la conclusión configurada (`SIN RESPUESTA` por defecto

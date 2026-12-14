@@ -56,7 +56,7 @@ function expedienteObservadoPorLegal(decisionLegal: string | null): DdExpediente
     decisionLegal,
     emailRepresentante: null,
     documentos: [],
-    empresa: { razonSocial: "MS4M S.A.C.", representanteCorreo: null, emailContacto: null },
+    empresa: { razonSocial: "MS4M S.A.C.", representanteCorreo: null, emailContacto: null, cuentaActiva: true },
   } as unknown as DdExpedienteEntity;
 }
 
@@ -220,6 +220,25 @@ describe("Documentacion recibida - SIG puede observar en la primera revision", (
     );
     expect(repo.iniciarRevisionSiRecibida).toHaveBeenCalledWith("exp-1", sig.email, expect.stringContaining("DOCUMENTACIÓN OBSERVADA"));
     expect(repo.actualizarEstado).toHaveBeenCalledWith("exp-1", expect.objectContaining({ estado: DD_ESTADOS.OBSERVADA }));
+  });
+
+  it("revisar: sin cuenta activa de la empresa no se puede observar ni se inicia la revision", async () => {
+    const sinCuenta = { ...recibida(), empresa: { ...recibida().empresa, cuentaActiva: false } } as DdExpedienteEntity;
+    const { servicio, repo } = crearServicio(sinCuenta);
+    await expect(
+      servicio.revisar(
+        {
+          expedienteId: "exp-1",
+          accion: DD_ACCIONES_REVISION.OBSERVAR,
+          motivo: "La ficha RUC no es legible.",
+          documentosObservados: [DD_DOCUMENTOS.FICHA_RUC],
+          observaciones: [],
+        } as never,
+        sig,
+      ),
+    ).rejects.toMatchObject({ status: 409, message: DD_MENSAJES.OBSERVAR_SIN_CUENTA_CLIENTE });
+    expect(repo.iniciarRevisionSiRecibida).not.toHaveBeenCalled();
+    expect(repo.actualizarEstado).not.toHaveBeenCalled();
   });
 
   it("conclusion final: DOCUMENTACION OBSERVADA inicia la revision y observa", async () => {

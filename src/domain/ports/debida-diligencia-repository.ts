@@ -34,16 +34,40 @@ import type { DdDocumentoEstado, DdDocumentoTipo, DdEstado } from "@/lib/shared/
 /** Conclusion final de la matriz (fila de empresa) que evalua el cierre automatico. */
 export interface DdConclusionMatrizCierre {
   expedienteId: string;
-  /** Guardada en la matriz; null = la matriz la deriva del estado del expediente. */
+  /**
+   * Conclusion guardada por SIG en la matriz. null = no se registro: la matriz la deriva del estado
+   * (p. ej. Observada desde la bandeja DD) y el cierre automatico no la toma.
+   */
   resultadoFinal: string | null;
   finalFecha: Date | null;
   estadoExpediente: string;
+  /** Ultima decision de Legal: con estado define si el expediente esta en la etapa de Legal. */
+  decisionLegal: string | null;
   fechaRevision: Date | null;
   /**
    * Observaciones registradas en el sistema (SIG o Legal). 0 = nunca se observo en la plataforma
    * (p. ej. importado del Excel como DOCUMENTACION OBSERVADA): el cliente no fue notificado.
    */
   observacionesRegistradas: number;
+  /** La empresa tiene una cuenta activa: sin ella el cliente no pudo ver ni subsanar la observacion. */
+  empresaConCuenta: boolean;
+}
+
+/** Caso reputacional tras guardarlo: `estadoAnterior` permite detectar el cierre (abierto -> cerrado). */
+export interface DdReputacionCasoActualizado {
+  derivadoPor: string;
+  vinculoId: string | null;
+  expedienteId: string;
+  estadoAnterior: string;
+}
+
+/** Vinculos derivados a Comunicaciones de una DD; `pendientes` = casos aun en su bandeja. */
+export interface DdResumenReputacionExpediente {
+  codigo: string;
+  razonSocial: string;
+  matrizEmpresaId: string | null;
+  pendientes: number;
+  casos: { nombre: string; tipo: string | null; resultado: string | null }[];
 }
 
 /** Estado al que se lleva un expediente luego de una revision. */
@@ -249,9 +273,13 @@ export interface IDebidaDiligenciaRepository {
   actualizarObservacionReputacion(
     id: string,
     data: DdReputacionObservacionActualizacion,
-  ): Promise<{ derivadoPor: string; vinculoId: string | null }>;
+  ): Promise<DdReputacionCasoActualizado>;
   /** Actualiza un caso reputacional. */
-  actualizarReputacion(id: string, data: DdReputacionActualizacion): Promise<{ derivadoPor: string; vinculoId: string | null }>;
+  actualizarReputacion(id: string, data: DdReputacionActualizacion): Promise<DdReputacionCasoActualizado>;
+  /** Casos reputacionales de la DD (pendientes y cerrados) para avisar a SIG; null si no existe. */
+  resumenReputacionExpediente(expedienteId: string): Promise<DdResumenReputacionExpediente | null>;
+  /** Id de la fila de empresa de la DD en la matriz (para enlazar avisos); null si aun no tiene. */
+  idFilaEmpresaMatriz(expedienteId: string): Promise<string | null>;
   /**
    * Refleja las observaciones de Comunicaciones en la fila de matriz. Si el resultado es aceptado y SIG
    * aun no definio la conclusion reputacional, la deja en "sin observaciones" por defecto.

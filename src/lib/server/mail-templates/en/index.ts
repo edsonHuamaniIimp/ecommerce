@@ -707,6 +707,62 @@ export const plantillasEn: PlantillasEmail = {
     ),
   }),
 
+  "dd-reputacion-completa": ({ codigo, razonSocial, revisor, vinculos, ruta }) => {
+    const tipoDe = (tipo: string | null) =>
+      tipo ? ((DD_MATRIZ_TIPO_VINCULO_LABELS_EN as Record<string, string>)[tipo] ?? tipo) : "";
+    return {
+      subject: `Reputational review completed (${codigo}) - IIMP`,
+      html: envoltura(
+        "Reputational review completed",
+        `
+          <p>Communications closed the reputational review of the <strong>${vinculos.length} related part(ies)</strong> referred from the due diligence of <strong>${esc(razonSocial)}</strong>.</p>
+          <table style="width:100%;border-collapse:collapse;margin:16px 0 4px;font-size:14px">
+            ${fila("File", esc(codigo))}
+            ${fila("Closed by", esc(revisor))}
+          </table>
+          ${listaHtml(
+            vinculos.map((vinculo) => {
+              const tipo = tipoDe(vinculo.tipo);
+              return `<strong>${esc(vinculo.nombre)}</strong>${tipo ? ` <span style="color:#64748b">(${esc(tipo)})</span>` : ""}: ${esc(vinculo.resultado)}`;
+            }),
+          )}
+          <p style="font-size:13px;color:#475569">Record the reputational conclusion of each related party in the evaluation matrix.</p>
+          <div style="text-align:center;margin:20px 0">
+            <a href="${getAppUrl()}${ruta}" style="display:inline-block;background:#1b365d;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Review in the matrix</a>
+          </div>
+        `,
+        PIE_EN,
+      ),
+    };
+  },
+
+  "dd-legal-resuelta": ({ codigo, razonSocial, decision, motivo, gerencia, noApto, revisor, ruta }) => ({
+    subject: noApto
+      ? `Due diligence NOT SUITABLE by Management (${codigo}) - IIMP`
+      : `Legal returned the due diligence to SIG (${codigo}) - IIMP`,
+    html: envoltura(
+      noApto ? "Due diligence NOT SUITABLE by Management" : "Legal returned the due diligence to SIG",
+      `
+        <p>${noApto
+          ? `Management declared the due diligence of <strong>${esc(razonSocial)}</strong> <strong>NOT SUITABLE</strong>. The file is closed.`
+          : `${gerencia ? "Management" : "Legal"} recorded <strong>${esc(decision)}</strong> on the due diligence of <strong>${esc(razonSocial)}</strong> and returned it to SIG.`}</p>
+        <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px">
+          ${fila("File", esc(codigo))}
+          ${fila("Decision", esc(decision))}
+          ${fila("Recorded by", esc(revisor))}
+        </table>
+        ${motivo ? `<p style="font-size:13px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px"><strong>Legal comment:</strong> ${esc(motivo)}</p>` : ""}
+        <p style="font-size:13px;color:#475569">${noApto
+          ? "The final conclusion NOT SUITABLE is already recorded in the matrix."
+          : "Record SIG's final decision in the evaluation matrix."}</p>
+        <div style="text-align:center;margin:20px 0">
+            <a href="${getAppUrl()}${ruta}" style="display:inline-block;background:#1b365d;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Review in the matrix</a>
+          </div>
+      `,
+      PIE_EN,
+    ),
+  }),
+
   "documentos-observados": ({ standCodes, documentos, justificacion, url }) => ({
     subject: `Documents observed - request ${standCodes} - IIMP`,
     html: envoltura(
