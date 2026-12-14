@@ -195,7 +195,10 @@ export function MisDebidasDiligencias() {
                           {ddUtils.etiquetaVinculos(expediente.tipoRelacionComercial) || "—"}
                         </TableCell>
                         <TableCell>
-                          <DdEstadoBadge estado={expediente.estado} />
+                          <DdEstadoBadge
+                            estado={expediente.estado}
+                            cerradaSinRespuesta={ddUtils.cerradaSinRespuestaPorMotivo(expediente.estado, expediente.motivoRechazo)}
+                          />
                         </TableCell>
                         <TableCell className="hidden text-xs text-muted-foreground lg:table-cell">
                           {expediente.fechaEnvio ? dateUtils.format(expediente.fechaEnvio) : "—"}

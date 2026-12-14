@@ -16,6 +16,7 @@ import { DdEstadoBadge } from "./dd-estado-badge";
 import { DdMatrizResultadoFinalBadge } from "./dd-matriz-badges";
 import { BADGE_STYLES, DD_RUTAS } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
+import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { etiquetaCantidadVinculos } from "@/lib/shared/utils/dd-matriz-evaluacion";
 import { etiquetaTipoDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 import type { DdMatrizAreaResumen, DdMatrizExpedienteResumen } from "@/lib/shared/utils/dd-matriz-expediente-resumen";
@@ -85,7 +86,10 @@ export function DdMatrizExpedientesTabla({ expedientes }: Props) {
                 </p>
               </TableCell>
               <TableCell>
-                <DdEstadoBadge estado={expediente.expedienteEstado} />
+                <DdEstadoBadge
+                  estado={expediente.expedienteEstado}
+                  cerradaSinRespuesta={ddUtils.cerradaSinRespuesta(expediente.expedienteEstado, expediente.conclusionFinal)}
+                />
               </TableCell>
               <TableCell>
                 <p className="text-xs font-medium text-foreground">{etiquetaCantidadVinculos(expediente.totalVinculos)}</p>

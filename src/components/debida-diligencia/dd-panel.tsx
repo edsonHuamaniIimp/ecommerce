@@ -606,6 +606,7 @@ export function DdPanel() {
                 <DdEstadoBadge
                   estado={ficha.estado}
                   sinIniciarLabel={DD_ESTADO_SIN_INICIAR_EVENTO_LABEL}
+                  cerradaSinRespuesta={ddUtils.cerradaSinRespuestaPorMotivo(ficha.estado, ficha.motivoRechazo)}
                 />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">

@@ -223,6 +223,14 @@ export interface IDebidaDiligenciaRepository {
     expedienteId: string,
     data: { resultadoFinal: string; comentario: string | null; actor: string; fecha: Date },
   ): Promise<void>;
+  /**
+   * Registra la conclusion en todas las filas de la matriz del expediente que siguen abiertas
+   * (sin conclusion o con DD_MATRIZ_RESULTADOS_FINALES_ABIERTOS). Devuelve cuantas filas cambio.
+   */
+  registrarResultadoFinalVinculosAbiertos(
+    expedienteId: string,
+    data: { resultadoFinal: string; comentario: string | null; actor: string; fecha: Date },
+  ): Promise<number>;
   /** Refleja la decisión legal en la fila de empresa de la matriz. */
   actualizarLegalMatriz(
     expedienteId: string,

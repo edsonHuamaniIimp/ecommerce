@@ -6,7 +6,8 @@ import { Building2, Search } from "lucide-react";
 import { Pagination } from "@/components/shared/pagination";
 import { DdEstadoBadge } from "./dd-estado-badge";
 import { DdEventoSelect } from "./dd-evento-select";
-import { DD_REPOSITORIO_EMPRESAS_POR_PAGINA } from "@/lib/shared/constants";
+import { DD_MATRIZ_TIPOS_VINCULO, DD_REPOSITORIO_EMPRESAS_POR_PAGINA } from "@/lib/shared/constants";
+import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { etiquetaCantidadVinculos } from "@/lib/shared/utils/dd-matriz-evaluacion";
 import type { DdMatrizEvaluacionFilaDTO } from "@/types/dto/debida-diligencia";
 
@@ -108,7 +109,13 @@ export function DdRepositorioEmpresas({ empresas, seleccionadaId, cargando, even
               <p className="truncate text-xs font-semibold text-foreground">{item.razonSocial}</p>
               <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">RUC {item.ruc}</p>
               <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1">
-                <DdEstadoBadge estado={item.estado} />
+                <DdEstadoBadge
+                  estado={item.estado}
+                  cerradaSinRespuesta={ddUtils.cerradaSinRespuesta(
+                    item.estado,
+                    item.filas.find((fila) => fila.tipo === DD_MATRIZ_TIPOS_VINCULO.EMPRESA)?.resultadoFinal,
+                  )}
+                />
                 <span className="text-[10px] text-muted-foreground">
                   {item.codigo} · {etiquetaCantidadVinculos(item.filas.length)}
                 </span>

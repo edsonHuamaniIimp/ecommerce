@@ -72,6 +72,7 @@ import {
   DD_ESTADOS,
   DD_ESTADOS_EVALUACION,
   DD_MATRIZ_RESULTADOS_FINALES,
+  DD_MATRIZ_RESULTADOS_FINALES_ABIERTOS,
   DD_MATRIZ_TIPOS_VINCULO,
   DD_ESTADOS_PENDIENTES,
   DD_OBSERVACION_AREAS,
@@ -1078,6 +1079,28 @@ export class DebidaDiligenciaPrismaRepository implements IDebidaDiligenciaReposi
         finalComentario: data.comentario,
       },
     });
+  }
+
+  async registrarResultadoFinalVinculosAbiertos(
+    expedienteId: string,
+    data: { resultadoFinal: string; comentario: string | null; actor: string; fecha: Date },
+  ): Promise<number> {
+    const { count } = await prisma.ddMatrizVinculo.updateMany({
+      where: {
+        expedienteId,
+        OR: [
+          { resultadoFinal: null },
+          { resultadoFinal: { in: [...DD_MATRIZ_RESULTADOS_FINALES_ABIERTOS] } },
+        ],
+      },
+      data: {
+        resultadoFinal: data.resultadoFinal,
+        finalFecha: data.fecha,
+        finalPor: data.actor,
+        finalComentario: data.comentario,
+      },
+    });
+    return count;
   }
 
   async actualizarEstado(id: string, data: DdEstadoExpedienteData): Promise<DdExpedienteEntity> {

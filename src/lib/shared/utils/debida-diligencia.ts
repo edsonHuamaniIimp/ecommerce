@@ -275,6 +275,14 @@ export const ddUtils = {
   },
 
   /**
+   * Igual que `cerradaSinRespuesta`, para listados que no traen la matriz: ambos cierres SIN RESPUESTA
+   * (matriz y cierre automatico) dejan como motivo de rechazo `DD_MENSAJES.CIERRE_SIN_RESPUESTA`.
+   */
+  cerradaSinRespuestaPorMotivo(estado: string | null | undefined, motivoRechazo: string | null | undefined): boolean {
+    return estado === DD_ESTADOS.RECHAZADA && motivoRechazo === DD_MENSAJES.CIERRE_SIN_RESPUESTA;
+  },
+
+  /**
    * DOCUMENTACIÓN OBSERVADA devuelve la DD al cliente: solo se registra si la empresa tiene una
    * cuenta activa para ingresar al sistema (sin ella no ve ni subsana las observaciones).
    * Sin el dato (`cuentaActiva` undefined) no se puede confirmar la cuenta y tampoco se observa.

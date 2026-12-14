@@ -2923,6 +2923,16 @@ export const DD_MATRIZ_RESULTADOS_FINALES_SIN_REVISION: readonly DdMatrizResulta
   DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA,
 ];
 
+/**
+ * Conclusiones guardadas que no cierran el vínculo: al cerrar la DD como SIN RESPUESTA, las filas
+ * con estas conclusiones (o sin conclusión) pasan a SIN RESPUESTA para no mostrarse como NO APTO.
+ */
+export const DD_MATRIZ_RESULTADOS_FINALES_ABIERTOS: readonly DdMatrizResultadoFinal[] = [
+  DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_RECIBIDA,
+  DD_MATRIZ_RESULTADOS_FINALES.EN_REVISION,
+  DD_MATRIZ_RESULTADOS_FINALES.DOCUMENTACION_OBSERVADA,
+];
+
 /** Conclusiones que no cierran la DD y por eso no exigen comentario interno de sustento. */
 export const DD_MATRIZ_RESULTADOS_FINALES_SIN_COMENTARIO_INTERNO: readonly DdMatrizResultadoFinal[] = [
   DD_MATRIZ_RESULTADOS_FINALES.EN_REVISION,

@@ -1668,6 +1668,13 @@ export class DebidaDiligenciaApplicationService {
       motivoRechazo: DD_MENSAJES.CIERRE_SIN_RESPUESTA,
       actualizadoPor: session.email,
     });
+    /* Los demas vinculos sin conclusion se verian NO APTO (derivado del estado rechazada). */
+    await this.repo.registrarResultadoFinalVinculosAbiertos(expediente.id, {
+      resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.SIN_RESPUESTA,
+      comentario: DD_MENSAJES.CIERRE_SIN_RESPUESTA,
+      actor: session.email,
+      fecha: ahora,
+    });
     await this.registrarHistorial(expediente.id, {
       tipo: DD_HISTORIAL_TIPOS.RECHAZO,
       area: DD_OBSERVACION_AREAS.LOGISTICA,
@@ -1730,6 +1737,15 @@ export class DebidaDiligenciaApplicationService {
           actor: DD_CIERRE_AUTOMATICO.ACTOR,
           fecha: ahora,
         });
+        /* SIN RESPUESTA alcanza a todos los vinculos abiertos: sin conclusion se verian NO APTO. */
+        if (accion.resultadoFinal === DD_MATRIZ_RESULTADOS_FINALES.SIN_RESPUESTA) {
+          await this.repo.registrarResultadoFinalVinculosAbiertos(id, {
+            resultadoFinal: accion.resultadoFinal,
+            comentario: accion.motivo,
+            actor: DD_CIERRE_AUTOMATICO.ACTOR,
+            fecha: ahora,
+          });
+        }
         await this.registrarHistorial(id, {
           tipo: DD_HISTORIAL_TIPOS.RECHAZO,
           area: DD_OBSERVACION_AREAS.LOGISTICA,

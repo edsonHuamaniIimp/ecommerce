@@ -58,6 +58,7 @@ function montar(
     actualizarEstado: vi.fn(async (id: string) => ({ id, estado: DD_ESTADOS.RECHAZADA }) as unknown as DdExpedienteEntity),
     registrarHistorial: vi.fn().mockResolvedValue(undefined),
     registrarResultadoFinalMatriz: vi.fn().mockResolvedValue(undefined),
+    registrarResultadoFinalVinculosAbiertos: vi.fn().mockResolvedValue(1),
   };
   const configuracion: Pick<IDdConfiguracionRepository, "obtener"> = {
     obtener: vi.fn().mockResolvedValue({ ...CONFIG_DEFAULT, plazoDiasHabiles: 3, ...reglas }),
@@ -96,6 +97,23 @@ describe("DebidaDiligenciaApplicationService.cerrarObservadasVencidas", () => {
     expect(r).toMatchObject({ candidatos: 1, cerrados: ["exp-1"], errores: 0, simulado: false });
   });
 
+  it("SIN RESPUESTA: los demas vinculos abiertos tambien quedan SIN RESPUESTA (no se ven NO APTO)", async () => {
+    const { servicio, repo } = montar(SIN_RESPUESTA, [conclusion("exp-1")]);
+    await servicio.cerrarObservadasVencidas({ ahora: AHORA });
+    expect(repo.registrarResultadoFinalVinculosAbiertos).toHaveBeenCalledWith("exp-1", {
+      resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.SIN_RESPUESTA,
+      comentario: DD_MENSAJES.CIERRE_SIN_RESPUESTA,
+      actor: DD_CIERRE_AUTOMATICO.ACTOR,
+      fecha: AHORA,
+    });
+  });
+
+  it("simular no registra nada en los vinculos", async () => {
+    const { servicio, repo } = montar(SIN_RESPUESTA, [conclusion("exp-1")]);
+    await servicio.cerrarObservadasVencidas({ ahora: AHORA, simular: true });
+    expect(repo.registrarResultadoFinalVinculosAbiertos).not.toHaveBeenCalled();
+  });
+
   it("NO APTO: registra NO APTO en la matriz con el motivo de plazo vencido", async () => {
     const { servicio, repo } = montar({ estadoCierreAutomatico: DD_CONFIG_CIERRE_ESTADOS.NO_APTO }, [conclusion("exp-1")]);
     await servicio.cerrarObservadasVencidas({ ahora: AHORA });
@@ -105,6 +123,8 @@ describe("DebidaDiligenciaApplicationService.cerrarObservadasVencidas", () => {
     expect(repo.actualizarEstado).toHaveBeenCalledWith("exp-1", expect.objectContaining({
       motivoRechazo: DD_MENSAJES.CIERRE_PLAZO_VENCIDO,
     }));
+    /* NO APTO ya se deriva del estado rechazada: solo la fila de empresa guarda la conclusion. */
+    expect(repo.registrarResultadoFinalVinculosAbiertos).not.toHaveBeenCalled();
   });
 
   it("solo la DOCUMENTACIÓN OBSERVADA que SIG registro en la matriz, con el expediente Observado y el plazo vencido", async () => {

@@ -751,7 +751,13 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <DialogTitle className="text-base font-semibold">Revisar debida diligencia</DialogTitle>
-              <DdEstadoBadge estado={detalle?.estado ?? fila.estado} />
+              <DdEstadoBadge
+                estado={detalle?.estado ?? fila.estado}
+                cerradaSinRespuesta={
+                  ddUtils.cerradaSinRespuestaPorMotivo(detalle?.estado ?? fila.estado, detalle?.motivoRechazo) ||
+                  ddUtils.cerradaSinRespuesta(detalle?.estado ?? fila.estado, matriz?.resultadoFinal)
+                }
+              />
             </div>
             <Button
               type="button"

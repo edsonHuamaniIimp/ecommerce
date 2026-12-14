@@ -290,6 +290,15 @@ describe("ddUtils.cerradaSinRespuesta", () => {
   });
 });
 
+describe("ddUtils.cerradaSinRespuestaPorMotivo", () => {
+  it("reconoce el cierre SIN RESPUESTA por el motivo de rechazo, no un NO APTO", () => {
+    expect(ddUtils.cerradaSinRespuestaPorMotivo(DD_ESTADOS.RECHAZADA, DD_MENSAJES.CIERRE_SIN_RESPUESTA)).toBe(true);
+    expect(ddUtils.cerradaSinRespuestaPorMotivo(DD_ESTADOS.RECHAZADA, DD_MENSAJES.CIERRE_PLAZO_VENCIDO)).toBe(false);
+    expect(ddUtils.cerradaSinRespuestaPorMotivo(DD_ESTADOS.RECHAZADA, null)).toBe(false);
+    expect(ddUtils.cerradaSinRespuestaPorMotivo(DD_ESTADOS.EN_REVISION, DD_MENSAJES.CIERRE_SIN_RESPUESTA)).toBe(false);
+  });
+});
+
 describe("ddUtils.puedeObservarse", () => {
   it("solo con una cuenta activa confirmada de la empresa", () => {
     expect(ddUtils.puedeObservarse({ cuentaActiva: true })).toBe(true);

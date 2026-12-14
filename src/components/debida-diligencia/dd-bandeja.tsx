@@ -556,7 +556,7 @@ export function DdBandeja() {
                         </TableCell>
                         <TableCell>
                           <div className="flex flex-wrap items-center gap-1">
-                            <DdEstadoBadge estado={fila.estado} />
+                            <DdEstadoBadge estado={fila.estado} cerradaSinRespuesta={ddUtils.cerradaSinRespuestaPorMotivo(fila.estado, fila.motivoRechazo)} />
                             {fila.requiereRevalidacion ? (
                               <Badge className={`pointer-events-none text-[9px] ${BADGE_STYLES.WARNING}`}>
                                 <span>Revalidación pendiente</span>

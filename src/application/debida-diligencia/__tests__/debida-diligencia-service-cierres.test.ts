@@ -9,6 +9,7 @@ import {
   DD_ACCIONES_LEGAL,
   DD_ACCIONES_REVISION,
   DD_ESTADOS,
+  DD_MATRIZ_RESULTADOS_FINALES,
   DD_MENSAJES,
   PERMISSIONS,
 } from "@/lib/shared/constants";
@@ -42,6 +43,7 @@ function crearServicio(exp: DdExpedienteEntity) {
     crearObservaciones: vi.fn().mockResolvedValue(undefined),
     registrarAuditoria: vi.fn(),
     registrarHistorial: vi.fn().mockResolvedValue(undefined),
+    registrarResultadoFinalVinculosAbiertos: vi.fn().mockResolvedValue(1),
     listarObservaciones: vi.fn().mockResolvedValue([]),
   } as unknown as IDebidaDiligenciaRepository;
   const notificaciones = {
@@ -110,6 +112,19 @@ describe("cerrarSinRespuestaDesdeMatriz", () => {
     );
   });
 
+  it("deja SIN RESPUESTA en los demas vinculos abiertos para que no se vean NO APTO", async () => {
+    const { servicio, repo } = crearServicio(expediente({ estado: DD_ESTADOS.EN_REVISION }));
+    await servicio.cerrarSinRespuestaDesdeMatriz("exp-1", SIG);
+    expect(repo.registrarResultadoFinalVinculosAbiertos).toHaveBeenCalledWith(
+      "exp-1",
+      expect.objectContaining({
+        resultadoFinal: DD_MATRIZ_RESULTADOS_FINALES.SIN_RESPUESTA,
+        comentario: DD_MENSAJES.CIERRE_SIN_RESPUESTA,
+        actor: "sig@iimp.org.pe",
+      }),
+    );
+  });
+
   it("tambien cierra un expediente observado que el cliente nunca subsano", async () => {
     const { servicio, repo } = crearServicio(expediente({ estado: DD_ESTADOS.OBSERVADA }));
     await servicio.cerrarSinRespuestaDesdeMatriz("exp-1", SIG);
@@ -121,6 +136,7 @@ describe("cerrarSinRespuestaDesdeMatriz", () => {
       const { servicio, repo } = crearServicio(expediente({ estado }));
       await servicio.cerrarSinRespuestaDesdeMatriz("exp-1", SIG);
       expect(repo.actualizarEstado).not.toHaveBeenCalled();
+      expect(repo.registrarResultadoFinalVinculosAbiertos).not.toHaveBeenCalled();
     }
   });
 
