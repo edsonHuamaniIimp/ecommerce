@@ -1,6 +1,7 @@
 import { ANEXOS_BLOQUEANTES, ANEXOS_REQUERIDOS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_FIRMA_CONTRATO, type EstadoFirmaContrato, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD, ORIGENES_DOCUMENTO, SGC_DOCUMENT_CATEGORIES, SGC_FALTANTE_TIPOS, SGC_LIFECYCLE_STATUSES, SGC_OBSERVACION_ESTADOS, SGC_OBSERVACION_IMPLICITA_PREFIX, SGC_SUBSANACION_MODOS, SGC_SUBSANACION_SUGERENCIAS, TIPOS_DOCUMENTO_SOLICITUD, type SgcFaltanteTipo } from "@/lib/shared/constants";
 import { legalDelegadaAlSgc } from "./revision-areas";
 import { dateUtils } from "./date";
+import { esSolicitudAdministrativa, esSolicitudConAuspicios } from "./tipo-solicitud";
 
 interface RevisionLike {
   area: string;
@@ -718,4 +719,13 @@ export function estadoFirmaContrato(docsAdjuntos: DocumentoLike[] | null | undef
 /** El cliente solo puede firmar cuando el revisor habilito la firma. */
 export function contratoClientePendienteFirma(s: SolicitudDocumentosGate): boolean {
   return contratoHabilitadoPendienteFirma(s);
+}
+
+/**
+ * En la reserva administrativa (pabellon internacional) el Asociado no puede rechazar mientras el cliente no
+ * firme el contrato. En stands y auspicios el cliente firma en el SGC, nunca en la plataforma: rechazar no
+ * depende del contrato.
+ */
+export function rechazoEsperaFirmaCliente(s: SolicitudDocumentosGate & { tipo?: string | null }): boolean {
+  return esSolicitudAdministrativa(s.tipo) && !esSolicitudConAuspicios(s.tipo) && contratoClientePendienteFirma(s);
 }

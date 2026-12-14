@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD, REVISION_AREAS, SGC_ESTADO_ENVIO, SGC_LIFECYCLE_STATUSES, SGC_SUBSANACION_MODOS, SGC_SUBSANACION_SUGERENCIAS, TIPOS_DOCUMENTO_SOLICITUD } from "@/lib/shared/constants";
+import { ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD, REVISION_AREAS, SGC_ESTADO_ENVIO, SGC_LIFECYCLE_STATUSES, SGC_SUBSANACION_MODOS, SGC_SUBSANACION_SUGERENCIAS, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD } from "@/lib/shared/constants";
 import {
   anexosBloqueantesFaltantes,
   anexosRequeridosFaltantes,
@@ -17,6 +17,7 @@ import {
   contratoFirmadoPendienteReemplazo,
   puedeClienteSubirAnexosSgc,
   puedeClienteSubirDocumentos,
+  rechazoEsperaFirmaCliente,
   requiereDocsReevaluacion,
   estadoCorreccionSgc,
   esObservacionSgcContrato,
@@ -337,6 +338,23 @@ describe("anexos requeridos (RF-13)", () => {
   });
 });
 
+
+describe("rechazoEsperaFirmaCliente", () => {
+  const pendienteFirma = { ...base, contratoHabilitado: true };
+
+  it("bloquea el rechazo de la reserva de pabellon internacional mientras el cliente no firma", () => {
+    expect(rechazoEsperaFirmaCliente({ ...pendienteFirma, tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA })).toBe(true);
+  });
+
+  it("no bloquea el rechazo en stands y auspicios: el cliente firma en el SGC", () => {
+    expect(rechazoEsperaFirmaCliente({ ...pendienteFirma, tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO })).toBe(false);
+  });
+
+  it("no bloquea si el contrato no espera firma o la solicitud es regular", () => {
+    expect(rechazoEsperaFirmaCliente({ ...base, contratoHabilitado: false, tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA })).toBe(false);
+    expect(rechazoEsperaFirmaCliente({ ...pendienteFirma, tipo: null })).toBe(false);
+  });
+});
 
 describe("contratoClientePendienteFirma — contrato posterior", () => {
   const firmado = (createdAt: string) => ({

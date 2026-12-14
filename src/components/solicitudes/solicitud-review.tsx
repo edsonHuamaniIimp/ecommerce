@@ -34,7 +34,7 @@ import { motivoNoFacturacionAnticipada, pendienteAprobacionLegal } from "@/lib/s
 import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { useMaestraLabels } from "@/hooks/use-maestra-labels";
 import { areasRevisionLocal, legalDelegadaAlSgc } from "@/lib/shared/utils/revision-areas";
-import { anexosBloqueantesFaltantes, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, contratoFirmadoSubidoPorAsociado, esObservacionSgcContrato, hayContratoAdminNuevoParaFirmar, hayFirmadoPosteriorAlContratoCorregido, modoSubsanacionEfectivo, sgcObservacionesAbiertas } from "@/lib/shared/utils/solicitud-documentos";
+import { anexosBloqueantesFaltantes, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, contratoFirmadoSubidoPorAsociado, esObservacionSgcContrato, hayContratoAdminNuevoParaFirmar, hayFirmadoPosteriorAlContratoCorregido, modoSubsanacionEfectivo, rechazoEsperaFirmaCliente, sgcObservacionesAbiertas } from "@/lib/shared/utils/solicitud-documentos";
 import { solicitudesService } from "@/lib/client/api/services/solicitudes-service";
 import { contratosService } from "@/lib/client/api/services/contratos-service";
 import { sgcService } from "@/lib/client/api/services/sgc-service";
@@ -154,6 +154,8 @@ export function SolicitudReview({
   const ddAccionesBloqueadas = !esReservaEmpresa && (ddCargando || (ddBloqueado && !isAdmin));
 
   const contratoPendienteFirma = esReservaEmpresa && contratoClientePendienteFirma(row);
+  /* Aprobar y Observar siempre esperan la firma; Rechazar no en auspicios (el cliente firma en el SGC). */
+  const rechazoBloqueadoPorFirma = rechazoEsperaFirmaCliente(row);
   const contratoFirmadoVigente = row.docsAdjuntos.some(
     (doc) =>
       doc.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO &&
@@ -1241,8 +1243,8 @@ export function SolicitudReview({
               <Button
                 size="sm"
                 variant="outline"
-                disabled={contratoPendienteFirma || ddAccionesBloqueadas || !!submitting || docsObservar.length > 0}
-                title={contratoPendienteFirma ? "El cliente aun no firmo el contrato" : docsObservar.length > 0 ? "Desmarca los documentos para rechazar" : undefined}
+                disabled={rechazoBloqueadoPorFirma || ddAccionesBloqueadas || !!submitting || docsObservar.length > 0}
+                title={rechazoBloqueadoPorFirma ? "El cliente aun no firmo el contrato" : docsObservar.length > 0 ? "Desmarca los documentos para rechazar" : undefined}
                 className="gap-1.5 border-destructive/40 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 hover:text-destructive disabled:border-border disabled:text-muted-foreground"
                 onClick={handleRechazar}
               >
