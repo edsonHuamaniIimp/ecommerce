@@ -25,6 +25,7 @@ import { TIPOS_ARCHIVO_LABELS } from "@/components/pagos/form-archivo-iimp";
 import { numberUtils } from "@/lib/shared/utils/number";
 import { ConfiguracionPabellonPanel } from "@/components/facturacion/configuracion-pabellon-panel";
 import { ConfiguracionAuspiciosPanel, type AuspicioExpediente } from "@/components/facturacion/configuracion-auspicios-panel";
+import { Pagination } from "@/components/shared/pagination";
 import type { PlanCuotasSolicitud } from "@/domain/models/entities";
 
 interface ComprobanteFiscalItem {
@@ -912,15 +913,9 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                 </TableBody>
               </Table>
               {totalPages > 1 && (
-                <div className="flex items-center justify-between pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                   <span className="text-xs text-muted-foreground">{total} resultados — pagina {page} de {totalPages}</span>
-                  <div className="flex gap-1">
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                      <Button key={p} size="sm" variant={p === page ? "default" : "outline"} className="h-7 w-7 p-0 text-xs rounded-full" onClick={() => load(p)}>
-                        {p}
-                      </Button>
-                    ))}
-                  </div>
+                  <Pagination page={page} totalPages={totalPages} onPageChange={(p) => void load(p)} />
                 </div>
               )}
             </>
