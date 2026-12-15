@@ -537,6 +537,36 @@ export function SolicitudReview({
     puedeFacturacionAnticipada && !esReservaEmpresa && requiereSgc && !sgcOk && !row.tieneFacturacion;
   const motivoFacturacionAnticipada = motivoNoFacturacionAnticipada(row, { ddApto: !ddBloqueado }); /* DD APTA obligatoria: sin bypass de admin. */
   const facturacionAnticipadaPendiente = pendienteAprobacionLegal(row);
+  /* Solo exige DD APTA: tambien se ofrece en el paso del Asociado (el paso SGC no se alcanza sin su aprobacion). */
+  const bloqueFacturacionAnticipada = (mostrarFacturacionAnticipada || facturacionAnticipadaPendiente) ? (
+    <>
+      {mostrarFacturacionAnticipada && (
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full gap-1.5"
+            disabled={pasandoFacturacion || ddCargando || motivoFacturacionAnticipada !== null}
+            onClick={() => { void pasarAFacturacion(); }}
+            title="Pasa la solicitud a Facturación sin esperar al Asociado ni al SGC; el SIE queda bloqueado hasta que el SGC apruebe"
+          >
+            <span>{pasandoFacturacion ? "Pasando..." : FACTURACION_ANTICIPADA_TEXTOS.ACCION}</span>
+          </Button>
+          {motivoFacturacionAnticipada && (
+            <p className="text-[11px] text-muted-foreground">
+              {MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES[motivoFacturacionAnticipada]}
+            </p>
+          )}
+        </>
+      )}
+      {facturacionAnticipadaPendiente && (
+        <p className="text-[11px] text-info">
+          {FACTURACION_ANTICIPADA_TEXTOS.EN_FACTURACION}: las cuotas se facturan en el SIE cuando el SGC apruebe el contrato.
+        </p>
+      )}
+    </>
+  ) : null;
   const sgcEnLegal = sgcEnRevisionLegal(row.sgcStage, row.sgcLifecycleStatus);
   // El SGC devolvio (observed) o rechazo (rejected): ahi si se puede reemplazar el contrato.
   const sgcSubsanable =
@@ -1048,31 +1078,7 @@ export function SolicitudReview({
                 <span>{aprobandoBypass ? "Aprobando..." : "Bypass admin: aprobar Legal (SGC)"}</span>
               </Button>
             )}
-            {mostrarFacturacionAnticipada && (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="w-full gap-1.5"
-                  disabled={pasandoFacturacion || ddCargando || motivoFacturacionAnticipada !== null}
-                  onClick={() => { void pasarAFacturacion(); }}
-                  title="Pasa la solicitud a Facturación sin esperar al SGC; el SIE queda bloqueado hasta que el SGC apruebe"
-                >
-                  <span>{pasandoFacturacion ? "Pasando..." : FACTURACION_ANTICIPADA_TEXTOS.ACCION}</span>
-                </Button>
-                {motivoFacturacionAnticipada && (
-                  <p className="text-[11px] text-muted-foreground">
-                    {MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES[motivoFacturacionAnticipada]}
-                  </p>
-                )}
-              </>
-            )}
-            {facturacionAnticipadaPendiente && (
-              <p className="text-[11px] text-info">
-                {FACTURACION_ANTICIPADA_TEXTOS.EN_FACTURACION}: las cuotas se facturan en el SIE cuando el SGC apruebe el contrato.
-              </p>
-            )}
+            {bloqueFacturacionAnticipada}
           </div>
         )}
 
@@ -1318,6 +1324,10 @@ export function SolicitudReview({
               </div>
             )}
           </div>
+        )}
+
+        {bloqueFacturacionAnticipada && (
+          <div className="space-y-2 border-t border-border pt-3">{bloqueFacturacionAnticipada}</div>
         )}
           </section>
         )}

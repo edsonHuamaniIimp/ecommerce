@@ -2143,7 +2143,8 @@ paths:
         Facturación anticipada (dos líneas, como pabellones internacionales): crea la Facturación con el plan de cuotas
         y marca la solicitud (`facturacion_anticipada_at/_por`) sin tocar el expediente del SGC. Solo alquiler regular
         (`tipo` NULL), activa, sin Facturación, no rechazada, con la revisión Legal delegada al SGC y aún sin aprobar,
-        Asociado aprobado, contrato firmado vigente y DD APTA (obligatoria también para admin:full). Mientras
+        y DD APTA (obligatoria también para admin:full). No exige la aprobación del Asociado ni el contrato firmado
+        (la firma se resuelve en la etapa del SGC). Mientras
         el SGC no apruebe, la etapa sigue siendo la de revisión y la cuota no se factura en el SIE (409). Cuando el SGC
         aprueba, la orden automática solo actualiza esta Facturación. Cada solicitud se resuelve por separado.
         Permisos: `facturacion:view`, `solicitudes:notify` o `admin:full`. Requiere evento activo en la sesión.

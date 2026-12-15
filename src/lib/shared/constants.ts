@@ -1630,9 +1630,7 @@ export const MOTIVOS_FACTURACION_ANTICIPADA = {
   YA_EN_FACTURACION: "ya_en_facturacion",
   RECHAZADA: "rechazada",
   SIN_SGC: "sin_sgc",
-  ASOCIADO_PENDIENTE: "asociado_pendiente",
   SGC_APROBADO: "sgc_aprobado",
-  CONTRATO_SIN_FIRMA: "contrato_sin_firma",
   DD_NO_APTA: "dd_no_apta",
 } as const;
 
@@ -1645,9 +1643,7 @@ export const MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES: Record<MotivoFacturacionAn
   [MOTIVOS_FACTURACION_ANTICIPADA.YA_EN_FACTURACION]: "La solicitud ya está en Facturación.",
   [MOTIVOS_FACTURACION_ANTICIPADA.RECHAZADA]: "La solicitud está rechazada.",
   [MOTIVOS_FACTURACION_ANTICIPADA.SIN_SGC]: "La revisión legal no está delegada al SGC: usa \"Generar orden de pago\".",
-  [MOTIVOS_FACTURACION_ANTICIPADA.ASOCIADO_PENDIENTE]: "El Asociado debe aprobar la solicitud antes de pasarla a Facturación.",
   [MOTIVOS_FACTURACION_ANTICIPADA.SGC_APROBADO]: "El SGC ya aprobó el contrato: la orden de pago se genera sola o con \"Generar orden de pago\".",
-  [MOTIVOS_FACTURACION_ANTICIPADA.CONTRATO_SIN_FIRMA]: "El cliente aún no tiene un contrato firmado vigente.",
   [MOTIVOS_FACTURACION_ANTICIPADA.DD_NO_APTA]: SOLICITUDES_DD_MENSAJES.NO_APTA,
 };
 
@@ -1659,7 +1655,7 @@ export const FACTURACION_ANTICIPADA_TEXTOS = {
   /** Confirmacion de la accion. */
   CONFIRMAR_TITULO: "Pasar a Facturación (anticipada)",
   CONFIRMAR_DESCRIPCION:
-    "La solicitud entra a Facturación con su plan de cuotas mientras el SGC sigue con la revisión legal. Las cuotas no se podrán facturar en el SIE hasta que el SGC apruebe el contrato. ¿Continuar?",
+    "La solicitud entra a Facturación con su plan de cuotas mientras sigue su revisión (Asociado y SGC). Las cuotas no se podrán facturar en el SIE hasta que el SGC apruebe el contrato. ¿Continuar?",
   /** Marca de la bandeja y de Facturacion mientras el SGC no aprueba. */
   PENDIENTE_LEGAL: "Pendiente aprobación legal (SGC)",
   /** Marca de la bandeja cuando ya entro a Facturacion de forma anticipada. */

@@ -51,6 +51,20 @@ describe("SolicitudesApplicationService.pasarAFacturacionAnticipada", () => {
     expect(marcarOrdenPago).toHaveBeenCalledWith("sol-1", { anticipadaPor: "staff@iimp.pe" });
   });
 
+  it("solo exige DD APTA: Asociado pendiente, sin contrato firmado y sin envio al SGC tambien pasa", async () => {
+    const { svc, marcarOrdenPago } = build({
+      "sol-1": row({
+        revisiones: [{ area: REVISION_AREAS.ASOCIADO, estado: ESTADOS_REVISION.PENDIENTE }],
+        docsAdjuntos: [],
+        sgcEstadoEnvio: null,
+        sgcLifecycleStatus: null,
+        estadoSolicitud: ESTADOS_SOLICITUD.PENDIENTE,
+      }),
+    });
+    await svc.pasarAFacturacionAnticipada({ solicitudId: "sol-1", actor: "staff@iimp.pe", ddApto: apto });
+    expect(marcarOrdenPago).toHaveBeenCalledWith("sol-1", { anticipadaPor: "staff@iimp.pe" });
+  });
+
   it("rechaza con el motivo si no cumple (409) y no crea nada", async () => {
     const { svc, marcarOrdenPago } = build({ "sol-1": row({ tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA }) });
     await expect(svc.pasarAFacturacionAnticipada({ solicitudId: "sol-1", actor: "a", ddApto: apto }))

@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  ESTADOS_DOCUMENTO_SOLICITUD,
   ESTADOS_REVISION,
   ESTADOS_SOLICITUD,
   MOTIVOS_FACTURACION_ANTICIPADA,
   REVISION_AREAS,
   SGC_LIFECYCLE_STATUSES,
-  TIPOS_DOCUMENTO_SOLICITUD,
   TIPOS_SOLICITUD,
 } from "@/lib/shared/constants";
 import {
@@ -14,9 +12,6 @@ import {
   pendienteAprobacionLegal,
   type SolicitudFacturacionAnticipadaLike,
 } from "../facturacion-anticipada";
-
-const CONTRATO = { categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO, userId: null, createdAt: "2026-12-01T10:00:00Z" };
-const FIRMADO = { categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO, userId: "u1", createdAt: "2026-12-02T10:00:00Z" };
 
 function row(overrides: Partial<SolicitudFacturacionAnticipadaLike> = {}): SolicitudFacturacionAnticipadaLike {
   return {
@@ -27,13 +22,12 @@ function row(overrides: Partial<SolicitudFacturacionAnticipadaLike> = {}): Solic
     sgcEnabled: true,
     sgcLifecycleStatus: null,
     revisiones: [{ area: REVISION_AREAS.ASOCIADO, estado: ESTADOS_REVISION.APROBADO }],
-    docsAdjuntos: [CONTRATO, FIRMADO],
     ...overrides,
   };
 }
 
 describe("motivoNoFacturacionAnticipada", () => {
-  it("regular con Asociado aprobado, firma vigente y SGC en revision: puede pasar", () => {
+  it("regular con DD APTA y SGC sin aprobar: puede pasar", () => {
     expect(motivoNoFacturacionAnticipada(row(), { ddApto: true })).toBeNull();
   });
 
@@ -73,21 +67,19 @@ describe("motivoNoFacturacionAnticipada", () => {
       .toBe(MOTIVOS_FACTURACION_ANTICIPADA.SGC_APROBADO);
   });
 
-  it("Asociado pendiente u observado: no pasa", () => {
-    expect(motivoNoFacturacionAnticipada(row({ revisiones: [{ area: REVISION_AREAS.ASOCIADO, estado: ESTADOS_REVISION.PENDIENTE }] })))
-      .toBe(MOTIVOS_FACTURACION_ANTICIPADA.ASOCIADO_PENDIENTE);
-    expect(motivoNoFacturacionAnticipada(row({ revisiones: [] }))).toBe(MOTIVOS_FACTURACION_ANTICIPADA.ASOCIADO_PENDIENTE);
+  it("no exige Asociado aprobado: pendiente, observado o sin revision pasan con DD APTA", () => {
+    for (const estado of [ESTADOS_REVISION.PENDIENTE, ESTADOS_REVISION.OBSERVADO]) {
+      expect(motivoNoFacturacionAnticipada(row({ revisiones: [{ area: REVISION_AREAS.ASOCIADO, estado }] }), { ddApto: true }))
+        .toBeNull();
+    }
+    expect(motivoNoFacturacionAnticipada(row({ revisiones: [] }), { ddApto: true })).toBeNull();
   });
 
-  it("sin firma, o firma anterior al contrato vigente: no pasa", () => {
-    expect(motivoNoFacturacionAnticipada(row({ docsAdjuntos: [CONTRATO] }))).toBe(MOTIVOS_FACTURACION_ANTICIPADA.CONTRATO_SIN_FIRMA);
-    expect(motivoNoFacturacionAnticipada(row({ docsAdjuntos: [] }))).toBe(MOTIVOS_FACTURACION_ANTICIPADA.CONTRATO_SIN_FIRMA);
-    const contratoNuevo = { ...CONTRATO, createdAt: "2026-12-03T10:00:00Z" };
-    expect(motivoNoFacturacionAnticipada(row({ docsAdjuntos: [contratoNuevo, FIRMADO] })))
-      .toBe(MOTIVOS_FACTURACION_ANTICIPADA.CONTRATO_SIN_FIRMA);
-    const firmadoObservado = { ...FIRMADO, estado: ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO };
-    expect(motivoNoFacturacionAnticipada(row({ docsAdjuntos: [CONTRATO, firmadoObservado] })))
-      .toBe(MOTIVOS_FACTURACION_ANTICIPADA.CONTRATO_SIN_FIRMA);
+  it("Asociado pendiente con DD no APTA: no pasa por la DD", () => {
+    expect(motivoNoFacturacionAnticipada(
+      row({ revisiones: [{ area: REVISION_AREAS.ASOCIADO, estado: ESTADOS_REVISION.PENDIENTE }] }),
+      { ddApto: false },
+    )).toBe(MOTIVOS_FACTURACION_ANTICIPADA.DD_NO_APTA);
   });
 
   it("DD no APTA: no pasa (solo si se informa)", () => {

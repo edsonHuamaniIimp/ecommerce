@@ -1,15 +1,11 @@
 import {
-  ESTADOS_FIRMA_CONTRATO,
-  ESTADOS_REVISION,
   ESTADOS_SOLICITUD,
   MOTIVOS_FACTURACION_ANTICIPADA,
-  REVISION_AREAS,
   SGC_LIFECYCLE_STATUSES,
   type MotivoFacturacionAnticipada,
 } from "@/lib/shared/constants";
 import { legalDelegadaAlSgc } from "./revision-areas";
 import { sgcAprobado } from "./sgc-estado";
-import { estadoFirmaContrato } from "./solicitud-documentos";
 import { esSolicitudAdministrativa } from "./tipo-solicitud";
 
 /** Datos de la solicitud que deciden si sus cuotas esperan la aprobacion legal del SGC. */
@@ -36,13 +32,13 @@ export interface SolicitudFacturacionAnticipadaLike {
   sgcLifecycleStatus: string | null;
   sgcDevolucionRequiereCambio?: boolean | null;
   revisiones: Array<{ area: string; estado: string }>;
-  docsAdjuntos?: Parameters<typeof estadoFirmaContrato>[0];
 }
 
 /**
  * Motivo por el que una solicitud regular NO puede pasar a Facturacion antes de la aprobacion del SGC;
  * null si puede. Exige: activa, alquiler regular, sin Facturacion, no rechazada, revision legal delegada
- * al SGC y aun sin aprobar, Asociado aprobado, contrato firmado vigente y (si se informa) DD APTA.
+ * al SGC y aun sin aprobar y (si se informa) DD APTA. No exige la aprobacion del Asociado ni el contrato
+ * firmado: el unico filtro de negocio es la DD APTA (la firma se resuelve en la etapa del SGC).
  */
 export function motivoNoFacturacionAnticipada(
   s: SolicitudFacturacionAnticipadaLike,
@@ -58,11 +54,6 @@ export function motivoNoFacturacionAnticipada(
   }
   if (!s.sgcEnabled || !legalDelegadaAlSgc(s.revisiones)) return MOTIVOS_FACTURACION_ANTICIPADA.SIN_SGC;
   if (sgcAprobado(s.sgcLifecycleStatus)) return MOTIVOS_FACTURACION_ANTICIPADA.SGC_APROBADO;
-  const asociado = s.revisiones.find((r) => r.area === REVISION_AREAS.ASOCIADO);
-  if (asociado?.estado !== ESTADOS_REVISION.APROBADO) return MOTIVOS_FACTURACION_ANTICIPADA.ASOCIADO_PENDIENTE;
-  if (estadoFirmaContrato(s.docsAdjuntos) !== ESTADOS_FIRMA_CONTRATO.VIGENTE) {
-    return MOTIVOS_FACTURACION_ANTICIPADA.CONTRATO_SIN_FIRMA;
-  }
   if (opciones.ddApto === false) return MOTIVOS_FACTURACION_ANTICIPADA.DD_NO_APTA;
   return null;
 }
