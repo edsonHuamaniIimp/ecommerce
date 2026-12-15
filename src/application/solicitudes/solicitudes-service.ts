@@ -140,7 +140,7 @@ export class SolicitudesApplicationService {
    * Facturacion anticipada (alquiler regular): la solicitud entra a Facturacion con su plan de cuotas
    * antes de que el SGC apruebe el contrato, como pabellones internacionales (dos lineas: revision y
    * pago). El expediente sigue en el SGC; cuando apruebe, la orden automatica solo actualiza esta
-   * Facturacion. Mientras no apruebe, las cuotas no se facturan en el SIE.
+   * Facturacion. Las cuotas se facturan en el SIE sin esperar la aprobacion del SGC.
    */
   async pasarAFacturacionAnticipada(params: {
     solicitudId: string;

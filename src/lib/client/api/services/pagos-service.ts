@@ -49,7 +49,7 @@ export interface PagoRowDTO {
   /** Reserva oficial en el IIMP (null = aun no solicitada desde Mis pagos). */
   iimpContrato: string | null;
   iimpCuentaCorriente: string | null;
-  /** Facturacion anticipada: hasta que el SGC apruebe el contrato no se puede solicitar factura. */
+  /** Facturacion anticipada y el SGC aun no aprueba el contrato (solo informativo; se puede solicitar factura). */
   pendienteAprobacionLegal?: boolean;
   createdAt: string;
   cuotas: CuotaPagoDTO[];

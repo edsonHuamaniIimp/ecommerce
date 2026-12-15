@@ -1618,8 +1618,8 @@ export const VISTAS_FACTURACION_LABELS: Record<VistaFacturacion, string> = {
 
 /**
  * Facturacion anticipada de una solicitud de alquiler regular: pasa a Facturacion antes de que el SGC
- * apruebe el contrato (dos lineas, como pabellones internacionales). La revision legal sigue en el SGC y,
- * mientras no apruebe, la cuota no se factura en el SIE.
+ * apruebe el contrato (dos lineas, como pabellones internacionales). La revision legal sigue en el SGC;
+ * las cuotas se facturan en el SIE sin esperar su aprobacion.
  */
 export const MAX_FACTURACION_ANTICIPADA_LOTE = 50;
 
@@ -1655,13 +1655,13 @@ export const FACTURACION_ANTICIPADA_TEXTOS = {
   /** Confirmacion de la accion. */
   CONFIRMAR_TITULO: "Pasar a Facturación (anticipada)",
   CONFIRMAR_DESCRIPCION:
-    "La solicitud entra a Facturación con su plan de cuotas mientras sigue su revisión (Asociado y SGC). Las cuotas no se podrán facturar en el SIE hasta que el SGC apruebe el contrato. ¿Continuar?",
+    "La solicitud entra a Facturación con su plan de cuotas mientras sigue su revisión (Asociado y SGC). Sus cuotas ya se podrán facturar en el SIE. ¿Continuar?",
   /** Marca de la bandeja y de Facturacion mientras el SGC no aprueba. */
   PENDIENTE_LEGAL: "Pendiente aprobación legal (SGC)",
   /** Marca de la bandeja cuando ya entro a Facturacion de forma anticipada. */
   EN_FACTURACION: "En Facturación (anticipada)",
-  /** Error al solicitar factura de una cuota pendiente de aprobacion legal. */
-  BLOQUEO_SIE: "La cuota no se puede facturar hasta que el SGC apruebe el contrato (Facturación anticipada).",
+  /** Nota del modal de revision cuando la solicitud ya esta en Facturacion de forma anticipada. */
+  NOTA_EN_FACTURACION: "sus cuotas se facturan en el SIE mientras el SGC termina la revisión del contrato.",
   /** Error no previsto al pasar una solicitud del lote. */
   ERROR: "No se pudo pasar la solicitud a Facturación.",
 } as const;

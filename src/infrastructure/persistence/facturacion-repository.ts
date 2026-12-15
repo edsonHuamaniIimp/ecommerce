@@ -565,8 +565,8 @@ export class FacturacionPrismaRepository implements IFacturacionRepository {
       include: INCLUDE,
       orderBy: { createdAt: "desc" },
     });
-    /* Facturacion anticipada sin aprobacion del SGC: no se le recuerda facturar (el SIE esta bloqueado). */
-    const rawRows = (rows as unknown as FacturacionRaw[]).filter((r) => !toRow(r).pendienteAprobacionLegal);
+    /* Incluye la Facturacion anticipada: se factura en el SIE aunque el SGC aun no apruebe. */
+    const rawRows = rows as unknown as FacturacionRaw[];
     const empresas = await this.empresasPorUsuario(rawRows);
     return rawRows.map((r) => {
       const row = toRow(r, empresas);

@@ -115,7 +115,7 @@ interface FacturacionItem {
   iimpContrato: string | null;
   /** Tipo de solicitud: null = regular; reserva_empresa = administrativa. */
   tipoSolicitud: string | null;
-  /** Facturacion anticipada sin aprobacion del SGC: la cuota no se factura en el SIE. */
+  /** Facturacion anticipada sin aprobacion del SGC (solo informativo: la cuota se factura igual en el SIE). */
   pendienteAprobacionLegal?: boolean;
   /** Solicitud de factura programada vigente (solo solicitudes internas). */
   programada: { fechaProgramada: string; estado: string; ultimoError: string | null; cuotaId: string } | null;
@@ -741,12 +741,10 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                                         <Button
                                           size="sm"
                                           className="h-7 gap-1 px-2 text-[10px]"
-                                          disabled={!puedeSolicitarFactura || !solicitudHabilitada || row.pendienteAprobacionLegal === true}
+                                          disabled={!puedeSolicitarFactura || !solicitudHabilitada}
                                           title={
                                             !puedeSolicitarFactura
                                               ? "Requiere el permiso \"Solicitar factura\""
-                                              : row.pendienteAprobacionLegal
-                                                ? FACTURACION_ANTICIPADA_TEXTOS.BLOQUEO_SIE
                                               : !solicitudHabilitada && diasSolicitud !== null
                                                 ? `Disponible en ${diasSolicitud} día${diasSolicitud === 1 ? "" : "s"} (30 días antes de la cuota)`
                                                 : undefined

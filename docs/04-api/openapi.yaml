@@ -2145,7 +2145,8 @@ paths:
         (`tipo` NULL), activa, sin Facturación, no rechazada, con la revisión Legal delegada al SGC y aún sin aprobar,
         y DD APTA (obligatoria también para admin:full). No exige la aprobación del Asociado ni el contrato firmado
         (la firma se resuelve en la etapa del SGC). Mientras
-        el SGC no apruebe, la etapa sigue siendo la de revisión y la cuota no se factura en el SIE (409). Cuando el SGC
+        el SGC no apruebe, la etapa sigue siendo la de revisión; las cuotas se facturan en el SIE sin esperar al SGC
+        (`/facturacion/solicitar-factura` no las bloquea). Cuando el SGC
         aprueba, la orden automática solo actualiza esta Facturación. Cada solicitud se resuelve por separado.
         Permisos: `facturacion:view`, `solicitudes:notify` o `admin:full`. Requiere evento activo en la sesión.
       requestBody:

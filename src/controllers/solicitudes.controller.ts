@@ -640,7 +640,7 @@ export const solicitudesController = {
 
   /**
    * Facturacion anticipada (alquiler regular): pasa una o varias solicitudes a Facturacion antes de que el
-   * SGC apruebe el contrato. La revision legal sigue en el SGC y el SIE queda bloqueado hasta que apruebe.
+   * SGC apruebe el contrato. La revision legal sigue en el SGC; las cuotas se facturan en el SIE sin esperarlo.
    * @request FacturacionAnticipadaRequestDTO
    */
   async facturacionAnticipada(request: Request): Promise<NextResponse> {

@@ -15,8 +15,8 @@ export interface FacturacionAnticipadaLike {
 }
 
 /**
- * True si la solicitud paso a Facturacion de forma anticipada y el SGC aun no aprueba el contrato:
- * la cobranza existe, pero la cuota no se factura en el SIE y la etapa sigue siendo la de revision.
+ * True si la solicitud paso a Facturacion de forma anticipada y el SGC aun no aprueba el contrato.
+ * Solo informativo (marca y etapa de revision): la cuota se factura en el SIE igual que cualquier otra.
  */
 export function pendienteAprobacionLegal(s: FacturacionAnticipadaLike): boolean {
   return Boolean(s.facturacionAnticipadaAt) && !sgcAprobado(s.sgcLifecycleStatus);

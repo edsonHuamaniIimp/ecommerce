@@ -54,8 +54,8 @@ export interface FacturacionRow {
   /** Tipo de solicitud: null = flujo regular; reserva_empresa = reserva administrativa. */
   tipoSolicitud: string | null;
   /**
-   * Facturacion anticipada (alquiler regular) y el SGC aun no aprueba el contrato: la cobranza existe,
-   * pero sus cuotas no se facturan en el SIE.
+   * Facturacion anticipada (alquiler regular) y el SGC aun no aprueba el contrato. Solo informativo:
+   * sus cuotas se facturan en el SIE como las de cualquier otra solicitud.
    */
   pendienteAprobacionLegal?: boolean;
   /** Comprobante pedido en el snapshot de facturacion (factura | boleta); null si no hay snapshot. */

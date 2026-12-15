@@ -274,7 +274,7 @@ export function SolicitudReview({
     }
   };
 
-  /** Facturacion anticipada: entra a Facturacion sin esperar al SGC (el SIE queda bloqueado hasta que apruebe). */
+  /** Facturacion anticipada: entra a Facturacion sin esperar al Asociado ni al SGC. */
   const pasarAFacturacion = async () => {
     const ok = await confirm({
       title: FACTURACION_ANTICIPADA_TEXTOS.CONFIRMAR_TITULO,
@@ -549,7 +549,7 @@ export function SolicitudReview({
             className="w-full gap-1.5"
             disabled={pasandoFacturacion || ddCargando || motivoFacturacionAnticipada !== null}
             onClick={() => { void pasarAFacturacion(); }}
-            title="Pasa la solicitud a Facturación sin esperar al Asociado ni al SGC; el SIE queda bloqueado hasta que el SGC apruebe"
+            title="Pasa la solicitud a Facturación sin esperar al Asociado ni al SGC; sus cuotas ya se pueden facturar en el SIE"
           >
             <span>{pasandoFacturacion ? "Pasando..." : FACTURACION_ANTICIPADA_TEXTOS.ACCION}</span>
           </Button>
@@ -562,7 +562,7 @@ export function SolicitudReview({
       )}
       {facturacionAnticipadaPendiente && (
         <p className="text-[11px] text-info">
-          {FACTURACION_ANTICIPADA_TEXTOS.EN_FACTURACION}: las cuotas se facturan en el SIE cuando el SGC apruebe el contrato.
+          {FACTURACION_ANTICIPADA_TEXTOS.EN_FACTURACION}: {FACTURACION_ANTICIPADA_TEXTOS.NOTA_EN_FACTURACION}
         </p>
       )}
     </>
