@@ -7,6 +7,13 @@ import type { IDebidaDiligenciaNotificacionPort } from "@/domain/ports/debida-di
 import type { IDebidaDiligenciaDocumentoValidator } from "@/domain/ports/debida-diligencia-documento-validator";
 import { DD_DOCUMENTOS, DD_ESTADOS, DD_ORIGENES, PERMISSIONS } from "@/lib/shared/constants";
 
+/** Fechas relativas a hoy: una DD aprobada hace un mes y vigente 5 meses mas (no vence con el calendario). */
+const enMeses = (meses: number): Date => {
+  const fecha = new Date();
+  fecha.setMonth(fecha.getMonth() + meses);
+  return fecha;
+};
+
 const EXPEDIENTE = {
   id: "exp-otro",
   empresaId: "emp-1",
@@ -26,8 +33,8 @@ const EXPEDIENTE = {
   representanteTipoDocumento: "DNI",
   representanteDocumento: "12345678",
   representanteNacionalidad: "Perú",
-  fechaAprobacion: new Date("2026-06-16"),
-  fechaVencimiento: new Date("2026-12-16"),
+  fechaAprobacion: enMeses(-1),
+  fechaVencimiento: enMeses(5),
   documentos: [],
   beneficiarios: [],
 } as unknown as DdExpedienteEntity;

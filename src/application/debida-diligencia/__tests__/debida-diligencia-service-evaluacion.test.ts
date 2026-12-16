@@ -14,7 +14,15 @@ import {
   DD_ORIGENES,
   DD_RESULTADOS,
   PERMISSIONS,
-} from "@/lib/shared/constants";
+} from "@/lib/shared/constants";
+
+/** Fechas relativas a hoy: una DD aprobada hace un mes y vigente 5 meses mas (no vence con el calendario). */
+const enMeses = (meses: number): Date => {
+  const fecha = new Date();
+  fecha.setMonth(fecha.getMonth() + meses);
+  return fecha;
+};
+
 
 const EMPRESA = {
   id: "emp-1",
@@ -235,8 +243,8 @@ describe("evaluacionDeUsuario", () => {
       eventoId: "evento-2",
       estado: DD_ESTADOS.APROBADA,
       origen: DD_ORIGENES.IMPORTADO,
-      fechaAprobacion: new Date("2026-06-16"),
-      fechaVencimiento: new Date("2026-12-16"),
+      fechaAprobacion: enMeses(-1),
+      fechaVencimiento: enMeses(5),
       documentos: [],
     } as DdExpedienteEntity;
     (repo.findExpedienteAprobadoVigentePorEmpresa as ReturnType<typeof vi.fn>).mockResolvedValue(
