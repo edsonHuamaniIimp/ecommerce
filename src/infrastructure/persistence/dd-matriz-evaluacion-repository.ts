@@ -60,7 +60,7 @@ import {
 import { dateUtils } from "@/lib/shared/utils/date";
 import { nombrePaisDeTexto } from "@/lib/shared/utils/pais";
 import { nombreTipoDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
-import { tipoDocumentoEmpresaVinculada } from "@/lib/shared/utils/debida-diligencia-v2";
+import { esVinculoDeclaradoEmpresa, tipoDocumentoEmpresaVinculada } from "@/lib/shared/utils/debida-diligencia-v2";
 
 /**
  * Condicion sobre el expediente para el filtro de vigencia (solo DD aprobadas). Mismas reglas que el filtro
@@ -528,10 +528,16 @@ export class DdMatrizEvaluacionPrismaRepository implements IDdMatrizEvaluacionRe
       for (const b of exp.beneficiarios) {
         const pais = resolverPais({ nacionalidad: b.nacionalidad });
         const rol = b.tipoVinculoPersona ?? DD_TIPOS_VINCULO_PERSONA.BENEFICIARIO_FINAL;
-        const empresaVinculada = rol === DD_TIPOS_VINCULO_PERSONA.EMPRESA_VINCULADA;
-        const tipoDocumento = empresaVinculada
-          ? tipoDocumentoEmpresaVinculada(b.nacionalidad)
-          : b.tipoDocumento ?? tipoDocumentoBeneficiario(b.documento);
+        const tipoDocumento =
+          rol === DD_TIPOS_VINCULO_PERSONA.EMPRESA_VINCULADA
+            ? tipoDocumentoEmpresaVinculada(b.nacionalidad)
+            : b.tipoDocumento ?? tipoDocumentoBeneficiario(b.documento);
+        /* Empresa vinculada, o socio/accionista con RUC 20 o RUT / No domiciliado: se evalua como empresa. */
+        const empresaVinculada = esVinculoDeclaradoEmpresa({
+          tipoVinculoPersona: rol,
+          tipoDocumento,
+          documento: b.documento,
+        });
         const porcentajeAplica =
           DD_VINCULOS_PERSONA_CON_PORCENTAJE.includes(rol as (typeof DD_VINCULOS_PERSONA_CON_PORCENTAJE)[number]) &&
           Number(b.porcentaje) > 0;

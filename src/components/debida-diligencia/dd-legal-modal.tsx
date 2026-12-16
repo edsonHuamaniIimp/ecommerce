@@ -49,6 +49,7 @@ import {
   type DdDocumentoTipo,
 } from "@/lib/shared/constants";
 import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
+import { etiquetaTipoDocumentoVinculo } from "@/lib/shared/utils/debida-diligencia-v2";
 import { dateUtils } from "@/lib/shared/utils/date";
 import type {
   DdBandejaRowDTO,
@@ -479,7 +480,7 @@ export function DdLegalModal({ fila, onClose, onDone }: Props) {
                           nombre={beneficiario.nombre}
                           detalle={`${beneficiario.tipoVinculoPersona ?? "Beneficiario"} · ${beneficiario.porcentaje.toFixed(2)}%${
                             beneficiario.documento
-                              ? ` · ${[beneficiario.tipoDocumento, beneficiario.documento].filter(Boolean).join(" ")}`
+                              ? ` · ${[etiquetaTipoDocumentoVinculo(beneficiario.tipoDocumento), beneficiario.documento].filter(Boolean).join(" ")}`
                               : ""
                           }`}
                           etiqueta="Beneficiario / socio"

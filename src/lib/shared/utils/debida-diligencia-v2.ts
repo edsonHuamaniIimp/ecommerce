@@ -1,11 +1,16 @@
 import {
   DD_MATRIZ_RESULTADOS_FINALES,
   DD_PORCENTAJE_PARTICIPACION_MIN,
+  DD_RUC_PREFIJO_PERSONA_JURIDICA,
+  DD_TIPO_DOCUMENTO_VINCULO_LABELS,
   DD_TIPOS_DOCUMENTO_VINCULO,
   DD_TIPOS_DOCUMENTO_VINCULO_PERSONA,
   DD_TIPOS_VINCULO_PERSONA,
   DD_VIGENCIA_MESES,
+  DD_VINCULOS_PERSONA_ADMITEN_EMPRESA,
   DD_VINCULOS_PERSONA_CON_PORCENTAJE,
+  REGEX_DNI,
+  REGEX_RUC,
   type DdTipoDocumentoVinculo,
   type DdTipoVinculoPersona,
 } from "@/lib/shared/constants";
@@ -59,9 +64,49 @@ export function tipoDocumentoEmpresaVinculada(nacionalidad?: string | null): DdT
     : DD_TIPOS_DOCUMENTO_VINCULO.RUC;
 }
 
+/** El rol puede ser persona natural o juridica (socio o accionista). */
+export function vinculoAdmiteEmpresa(tipoVinculoPersona?: string | null): boolean {
+  return DD_VINCULOS_PERSONA_ADMITEN_EMPRESA.includes(tipoVinculoPersona as DdTipoVinculoPersona);
+}
+
+/** RUC de persona juridica (empieza con 20); el de persona natural empieza con 10, 15 o 17. */
+export function esRucPersonaJuridica(documento?: string | null): boolean {
+  const valor = (documento ?? "").trim();
+  return REGEX_RUC.test(valor) && valor.startsWith(DD_RUC_PREFIJO_PERSONA_JURIDICA);
+}
+
+/** Sin nacionalidad se asume peruana (igual que la empresa vinculada). */
+function vinculoPeruano(nacionalidad?: string | null): boolean {
+  return !nacionalidad || esPaisPeru(nacionalidad);
+}
+
 /**
- * Normaliza el tipo de documento del vínculo: empresa vinculada siempre RUC;
- * personas solo DNI, carnet de extranjería o pasaporte.
+ * Tipos de documento que puede elegir el vinculo segun su rol y nacionalidad:
+ * - Empresa vinculada: solo RUC (peruana) o RUT / No domiciliado (extranjera).
+ * - Persona: DNI, carnet de extranjeria o pasaporte; si es peruana, tambien RUC.
+ * - Socio o accionista extranjero: ademas RUT / No domiciliado (empresa extranjera).
+ */
+export function tiposDocumentoVinculo(
+  tipoVinculoPersona?: string | null,
+  nacionalidad?: string | null,
+): DdTipoDocumentoVinculo[] {
+  if (esEmpresaVinculada(tipoVinculoPersona)) return [tipoDocumentoEmpresaVinculada(nacionalidad)];
+  const tipos: DdTipoDocumentoVinculo[] = [...DD_TIPOS_DOCUMENTO_VINCULO_PERSONA];
+  if (vinculoPeruano(nacionalidad)) tipos.push(DD_TIPOS_DOCUMENTO_VINCULO.RUC);
+  else if (vinculoAdmiteEmpresa(tipoVinculoPersona)) tipos.push(DD_TIPOS_DOCUMENTO_VINCULO.RUT);
+  return tipos;
+}
+
+/** Texto visible del tipo de documento ("RUT / No domiciliado" para RUT). */
+export function etiquetaTipoDocumentoVinculo(tipoDocumento?: string | null): string {
+  if (!tipoDocumento) return "";
+  return DD_TIPO_DOCUMENTO_VINCULO_LABELS[tipoDocumento as DdTipoDocumentoVinculo] ?? tipoDocumento;
+}
+
+/**
+ * Normaliza el tipo de documento del vínculo: empresa vinculada siempre RUC/RUT segun su
+ * nacionalidad; RUC se conserva; RUT solo en un socio o accionista; personas con DNI,
+ * carnet de extranjería o pasaporte.
  */
 export function normalizarTipoDocumentoVinculo(
   tipoVinculoPersona: string | null | undefined,
@@ -70,6 +115,9 @@ export function normalizarTipoDocumentoVinculo(
 ): DdTipoDocumentoVinculo {
   if (esEmpresaVinculada(tipoVinculoPersona)) return tipoDocumentoEmpresaVinculada(nacionalidad);
   if (tipoDocumento === DD_TIPOS_DOCUMENTO_VINCULO.RUC) return DD_TIPOS_DOCUMENTO_VINCULO.RUC;
+  if (tipoDocumento === DD_TIPOS_DOCUMENTO_VINCULO.RUT && vinculoAdmiteEmpresa(tipoVinculoPersona)) {
+    return DD_TIPOS_DOCUMENTO_VINCULO.RUT;
+  }
   if (tipoDocumento && (DD_TIPOS_DOCUMENTO_VINCULO_PERSONA as readonly string[]).includes(tipoDocumento)) {
     return tipoDocumento as DdTipoDocumentoVinculo;
   }
@@ -85,7 +133,64 @@ export function tipoDocumentoVinculoConConsulta(
 ): "DNI" | "RUC" | null {
   const tipo = normalizarTipoDocumentoVinculo(tipoVinculoPersona, tipoDocumento);
   if (tipo === DD_TIPOS_DOCUMENTO_VINCULO.DNI) return "DNI";
-  if (tipo === DD_TIPOS_DOCUMENTO_VINCULO.RUC && esEmpresaVinculada(tipoVinculoPersona)) return "RUC";
+  if (tipo === DD_TIPOS_DOCUMENTO_VINCULO.RUC) return "RUC";
+  return null;
+}
+
+/**
+ * El vinculo declarado es una empresa (en la matriz va como "Empresa vinculada" y se
+ * evalua con las listas de empresa): la empresa vinculada, o un socio o accionista con
+ * RUC 20 o RUT / No domiciliado. Un socio con RUC 10 es persona natural.
+ */
+export function esVinculoDeclaradoEmpresa(datos: {
+  tipoVinculoPersona?: string | null;
+  tipoDocumento?: string | null;
+  documento?: string | null;
+}): boolean {
+  if (esEmpresaVinculada(datos.tipoVinculoPersona)) return true;
+  if (!vinculoAdmiteEmpresa(datos.tipoVinculoPersona)) return false;
+  if (datos.tipoDocumento === DD_TIPOS_DOCUMENTO_VINCULO.RUT) return true;
+  return datos.tipoDocumento === DD_TIPOS_DOCUMENTO_VINCULO.RUC && esRucPersonaJuridica(datos.documento);
+}
+
+/**
+ * Valida el tipo y el numero de documento del vinculo. Devuelve el mensaje de error o null.
+ * La usan el formulario (paso 3) y el backend al guardar.
+ */
+export function validarDocumentoVinculo(datos: {
+  tipoVinculoPersona?: string | null;
+  tipoDocumento?: string | null;
+  documento: string;
+  nacionalidad?: string | null;
+}): string | null {
+  const documento = datos.documento.trim();
+  const tipo = datos.tipoDocumento?.trim() || null;
+  if (esEmpresaVinculada(datos.tipoVinculoPersona)) {
+    const esperado = tipoDocumentoEmpresaVinculada(datos.nacionalidad);
+    if (tipo && tipo !== esperado) {
+      return `La empresa vinculada debe identificarse con ${etiquetaTipoDocumentoVinculo(esperado)}.`;
+    }
+  } else if (tipo === DD_TIPOS_DOCUMENTO_VINCULO.RUC && !vinculoPeruano(datos.nacionalidad)) {
+    return "El RUC solo aplica a un vínculo de nacionalidad peruana.";
+  } else if (tipo === DD_TIPOS_DOCUMENTO_VINCULO.RUT && !vinculoAdmiteEmpresa(datos.tipoVinculoPersona)) {
+    return "RUT / No domiciliado solo aplica a una empresa extranjera declarada como socio o accionista o como empresa vinculada.";
+  } else if (tipo === DD_TIPOS_DOCUMENTO_VINCULO.RUT && vinculoPeruano(datos.nacionalidad)) {
+    return "Una empresa peruana se identifica con RUC; RUT / No domiciliado es para empresas extranjeras.";
+  }
+  if (tipo === DD_TIPOS_DOCUMENTO_VINCULO.RUC && !REGEX_RUC.test(documento)) {
+    return "El RUC debe tener 11 dígitos.";
+  }
+  if (
+    tipo === DD_TIPOS_DOCUMENTO_VINCULO.RUC &&
+    esRucPersonaJuridica(documento) &&
+    !esEmpresaVinculada(datos.tipoVinculoPersona) &&
+    !vinculoAdmiteEmpresa(datos.tipoVinculoPersona)
+  ) {
+    return "Un RUC que empieza con 20 es de una empresa: declárela como socio o accionista o como empresa vinculada.";
+  }
+  if (tipo === DD_TIPOS_DOCUMENTO_VINCULO.DNI && !REGEX_DNI.test(documento)) {
+    return "El DNI debe tener 8 dígitos.";
+  }
   return null;
 }
 

@@ -74,21 +74,18 @@ import {
   DD_EVENTO_TODOS,
   DD_MENSAJES,
   DD_DERIVACION_COMUNICACIONES_MAX_EXPEDIENTES,
-  DD_TIPOS_DOCUMENTO_VINCULO,
   DD_IMPORT_EVENTO_TIPOS,
   DD_PER_PAGE_MAX,
   DD_RUTAS,
   PERMISSIONS,
-  REGEX_DNI,
-  REGEX_RUC,
   ROLES,
   type DdDocumentoTipo,
   DD_FILTRO_LEGAL_SEGUIMIENTO,
 } from "@/lib/shared/constants";
 import { DD_VIGENCIAS, ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import {
-  esEmpresaVinculada,
   normalizarTipoDocumentoVinculo,
+  validarDocumentoVinculo,
 } from "@/lib/shared/utils/debida-diligencia-v2";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { ddCierreAutomaticoUtils } from "@/lib/shared/utils/dd-cierre-automatico";
@@ -502,30 +499,14 @@ export class DebidaDiligenciaApplicationService {
         beneficiario.tipoDocumento,
         beneficiario.nacionalidad,
       );
-      const documento = beneficiario.documento.trim();
-      if (
-        tipoDocumento === DD_TIPOS_DOCUMENTO_VINCULO.RUC &&
-        !esEmpresaVinculada(beneficiario.tipoVinculoPersona)
-      ) {
-        throw new DomainError(
-          "El RUC solo aplica a una empresa vinculada",
-          API_ERROR_CODES.VALIDATION,
-          400,
-        );
-      }
-      if (tipoDocumento === DD_TIPOS_DOCUMENTO_VINCULO.RUC && !REGEX_RUC.test(documento)) {
-        throw new DomainError(
-          "El RUC de la empresa vinculada debe tener 11 dígitos",
-          API_ERROR_CODES.VALIDATION,
-          400,
-        );
-      }
-      if (tipoDocumento === DD_TIPOS_DOCUMENTO_VINCULO.DNI && !REGEX_DNI.test(documento)) {
-        throw new DomainError(
-          "El DNI del vínculo debe tener 8 dígitos",
-          API_ERROR_CODES.VALIDATION,
-          400,
-        );
+      const errorDocumento = validarDocumentoVinculo({
+        tipoVinculoPersona: beneficiario.tipoVinculoPersona,
+        tipoDocumento,
+        documento: beneficiario.documento,
+        nacionalidad: beneficiario.nacionalidad,
+      });
+      if (errorDocumento) {
+        throw new DomainError(errorDocumento, API_ERROR_CODES.VALIDATION, 400);
       }
     }
 

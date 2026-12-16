@@ -484,7 +484,7 @@ describe("validaciones por paso", () => {
     ).toContain("Seleccione el tipo de vínculo");
   });
 
-  it("exige RUC para empresa vinculada y lo rechaza en personas", () => {
+  it("exige RUC para empresa vinculada y controla el RUC de las personas", () => {
     const base = {
       representanteNombre: "María Torres",
       representanteDocumento: "09876543",
@@ -507,18 +507,59 @@ describe("validaciones por paso", () => {
         beneficiarios: [{ ...base.beneficiarios[0]!, tipoDocumento: "DNI" }],
       }),
     ).toContain("debe identificarse con RUC");
+    const persona = {
+      ...base.beneficiarios[0]!,
+      nombre: "María Torres",
+      documento: "10123456789",
+      tipoDocumento: "RUC",
+      tipoVinculoPersona: "beneficiario_final",
+    };
+    /* Persona natural peruana con RUC 10: valido. */
+    expect(ddUtils.validarRepresentante({ ...base, beneficiarios: [persona] })).toBeNull();
+    /* RUC 20 es de empresa: no en un rol solo de persona. */
+    expect(
+      ddUtils.validarRepresentante({ ...base, beneficiarios: [{ ...persona, documento: "20123456789" }] }),
+    ).toContain("Vínculo 1: Un RUC que empieza con 20 es de una empresa");
+    /* RUC solo para nacionalidad peruana. */
+    expect(
+      ddUtils.validarRepresentante({ ...base, beneficiarios: [{ ...persona, nacionalidad: "Chile" }] }),
+    ).toContain("El RUC solo aplica a un vínculo de nacionalidad peruana");
+  });
+
+  it("acepta un socio o accionista empresa: RUC 20 (Perú) o RUT / No domiciliado (extranjera)", () => {
+    const base = {
+      representanteNombre: "María Torres",
+      representanteDocumento: "09876543",
+      representanteNacionalidad: "Perú",
+      beneficiarios: [
+        {
+          nombre: "Holding Andino S.A.C.",
+          documento: "20123456789",
+          tipoDocumento: "RUC",
+          nacionalidad: "Perú",
+          porcentaje: "40",
+          tipoVinculoPersona: "socio_10",
+        },
+      ],
+    };
+    const socio = base.beneficiarios[0]!;
+    expect(ddUtils.validarRepresentante(base)).toBeNull();
     expect(
       ddUtils.validarRepresentante({
         ...base,
-        beneficiarios: [{
-          ...base.beneficiarios[0]!,
-          nombre: "María Torres",
-          documento: "12345678",
-          tipoDocumento: "RUC",
-          tipoVinculoPersona: "beneficiario_final",
-        }],
+        beneficiarios: [{ ...socio, nombre: "Andes Holding SpA", documento: "76999002-K", tipoDocumento: "RUT", nacionalidad: "Chile" }],
       }),
-    ).toContain("El RUC solo aplica");
+    ).toBeNull();
+    /* RUT / No domiciliado no aplica a una empresa peruana ni a roles solo de persona. */
+    expect(
+      ddUtils.validarRepresentante({ ...base, beneficiarios: [{ ...socio, documento: "76999002", tipoDocumento: "RUT" }] }),
+    ).toContain("Una empresa peruana se identifica con RUC");
+    expect(
+      ddUtils.validarRepresentante({
+        ...base,
+        beneficiarios: [{ ...socio, documento: "76999002", tipoDocumento: "RUT", nacionalidad: "Chile", tipoVinculoPersona: "gerente" }],
+      }),
+    ).toContain("RUT / No domiciliado solo aplica");
   });
 
   it("valida la longitud del DNI y del RUC", () => {

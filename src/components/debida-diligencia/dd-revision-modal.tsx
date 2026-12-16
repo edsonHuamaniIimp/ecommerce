@@ -65,6 +65,7 @@ import {
 import { DdBypassComunicacionesDialog } from "./dd-bypass-comunicaciones-dialog";
 import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { dateUtils } from "@/lib/shared/utils/date";
+import { etiquetaTipoDocumentoVinculo } from "@/lib/shared/utils/debida-diligencia-v2";
 import {
   type ComunicacionesPendiente,
   pendientesComunicaciones,
@@ -906,7 +907,7 @@ export function DdRevisionModal({ fila, puedeMatriz, onClose, onDone, onResultad
                               <p className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
                                 <span>
                                   Documento:{" "}
-                                  {[beneficiario.tipoDocumento, beneficiario.documento].filter(Boolean).join(" ")}
+                                  {[etiquetaTipoDocumentoVinculo(beneficiario.tipoDocumento), beneficiario.documento].filter(Boolean).join(" ")}
                                 </span>
                                 <span aria-hidden="true">·</span>
                                 <span className="inline-flex items-center gap-1">

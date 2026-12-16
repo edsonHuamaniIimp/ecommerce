@@ -2312,12 +2312,30 @@ export const DD_TIPOS_DOCUMENTO_VINCULO = {
 export type DdTipoDocumentoVinculo =
   (typeof DD_TIPOS_DOCUMENTO_VINCULO)[keyof typeof DD_TIPOS_DOCUMENTO_VINCULO];
 
-/** Tipos de documento que puede declarar una persona vinculada. */
+/**
+ * Tipos de documento de identidad de una persona vinculada. Una persona de nacionalidad
+ * peruana tambien puede declarar su RUC (ver tiposDocumentoVinculo).
+ */
 export const DD_TIPOS_DOCUMENTO_VINCULO_PERSONA = [
   DD_TIPOS_DOCUMENTO_VINCULO.DNI,
   DD_TIPOS_DOCUMENTO_VINCULO.CARNE_EXTRANJERIA,
   DD_TIPOS_DOCUMENTO_VINCULO.PASAPORTE,
 ] as const;
+
+/**
+ * Texto visible de cada tipo de documento del vinculo. El valor guardado no cambia:
+ * RUT se muestra como "RUT / No domiciliado", igual que en los datos de la empresa.
+ */
+export const DD_TIPO_DOCUMENTO_VINCULO_LABELS: Record<DdTipoDocumentoVinculo, string> = {
+  [DD_TIPOS_DOCUMENTO_VINCULO.DNI]: "DNI",
+  [DD_TIPOS_DOCUMENTO_VINCULO.CARNE_EXTRANJERIA]: "Carnet de extranjería",
+  [DD_TIPOS_DOCUMENTO_VINCULO.PASAPORTE]: "Pasaporte",
+  [DD_TIPOS_DOCUMENTO_VINCULO.RUC]: "RUC",
+  [DD_TIPOS_DOCUMENTO_VINCULO.RUT]: "RUT / No domiciliado",
+};
+
+/** Prefijo del RUC de una persona juridica (el de persona natural empieza con 10, 15 o 17). */
+export const DD_RUC_PREFIJO_PERSONA_JURIDICA = "20";
 
 export const DD_DOCUMENTOS = {
   FICHA_RUC: "ficha_ruc",
@@ -5707,6 +5725,14 @@ export const DD_TIPO_VINCULO_PERSONA_LABELS: Record<DdTipoVinculoPersona, string
   [DD_TIPOS_VINCULO_PERSONA.SOCIO_10]: "Socio o accionista (10% o más)",
   [DD_TIPOS_VINCULO_PERSONA.EMPRESA_VINCULADA]: "Empresa vinculada",
 };
+
+/**
+ * Roles que pueden ser persona natural o juridica: un socio o accionista puede ser una
+ * empresa (RUC 20 si es peruana, RUT / No domiciliado si es extranjera).
+ */
+export const DD_VINCULOS_PERSONA_ADMITEN_EMPRESA: readonly DdTipoVinculoPersona[] = [
+  DD_TIPOS_VINCULO_PERSONA.SOCIO_10,
+];
 
 /** Roles que exigen porcentaje de participación (>= DD_PORCENTAJE_PARTICIPACION_MIN). */
 export const DD_VINCULOS_PERSONA_CON_PORCENTAJE: readonly DdTipoVinculoPersona[] = [

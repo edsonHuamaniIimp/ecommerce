@@ -24,10 +24,8 @@
   DD_PASO,
   DD_RESULTADOS,
   DD_PORCENTAJE_MAX,
-  REGEX_DNI,
   REGEX_EMAIL,
   REGEX_NACIONALIDAD,
-  REGEX_RUC,
   DD_ESTADO_SIN_INICIAR_LABEL,
   DD_REPUTACION_ESTADO_LABELS,
   DD_REPUTACION_RESULTADO_LABELS,
@@ -36,7 +34,6 @@
   DD_REPUTACION_TIPOS,
   DD_REPUTACION_RESULTADOS,
   DD_REPUTACION_RESULTADO_A_ESTADO,
-  DD_TIPOS_DOCUMENTO_VINCULO,
   DD_VIGENCIA_MESES,
   DD_VINCULO_LABELS,
   DD_VINCULOS,
@@ -55,11 +52,7 @@
   type DdResultado,
   type SolicitudDdAptitud,
 } from "@/lib/shared/constants";
-import {
-  esEmpresaVinculada,
-  tipoDocumentoEmpresaVinculada,
-  normalizarTipoDocumentoVinculo,
-} from "./debida-diligencia-v2";
+import { normalizarTipoDocumentoVinculo, validarDocumentoVinculo } from "./debida-diligencia-v2";
 import { dateUtils } from "./date";
 import { errorPaisEmpresa, paisFijadoPorDocumento } from "./documento-empresa";
 import { paisDeTexto } from "./pais";
@@ -410,22 +403,13 @@ export const ddUtils = {
           null,
           beneficiario.nacionalidad,
         );
-      const empresaVinculada = esEmpresaVinculada(beneficiario.tipoVinculoPersona);
-      if (empresaVinculada) {
-        const esperado = tipoDocumentoEmpresaVinculada(beneficiario.nacionalidad);
-        if (tipoDocumento !== esperado) {
-          return `La empresa vinculada ${indice + 1} debe identificarse con ${esperado}.`;
-        }
-      }
-      if (!empresaVinculada && tipoDocumento === DD_TIPOS_DOCUMENTO_VINCULO.RUC) {
-        return `El RUC solo aplica a una empresa vinculada (${indice + 1}).`;
-      }
-      if (tipoDocumento === DD_TIPOS_DOCUMENTO_VINCULO.DNI && !REGEX_DNI.test(beneficiario.documento.trim())) {
-        return `El DNI del beneficiario ${indice + 1} debe tener 8 dígitos.`;
-      }
-      if (tipoDocumento === DD_TIPOS_DOCUMENTO_VINCULO.RUC && !REGEX_RUC.test(beneficiario.documento.trim())) {
-        return `El RUC de la empresa vinculada ${indice + 1} debe tener 11 dígitos.`;
-      }
+      const errorDocumento = validarDocumentoVinculo({
+        tipoVinculoPersona: beneficiario.tipoVinculoPersona,
+        tipoDocumento,
+        documento: beneficiario.documento,
+        nacionalidad: beneficiario.nacionalidad,
+      });
+      if (errorDocumento) return `Vínculo ${indice + 1}: ${errorDocumento}`;
       const porcentaje = beneficiario.porcentaje.trim() ? Number(beneficiario.porcentaje) : 0;
       if (Number.isNaN(porcentaje) || porcentaje < 0 || porcentaje > DD_PORCENTAJE_MAX) {
         return `El porcentaje del beneficiario ${indice + 1} debe estar entre 0% y ${DD_PORCENTAJE_MAX}%.`;

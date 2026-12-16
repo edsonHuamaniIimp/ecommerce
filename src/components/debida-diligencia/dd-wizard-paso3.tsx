@@ -29,15 +29,17 @@ import {
   DD_TIPO_VINCULO_PERSONA_LABELS,
   DD_TIPOS_DOCUMENTO_REPRESENTANTE,
   DD_TIPOS_DOCUMENTO_VINCULO,
-  DD_TIPOS_DOCUMENTO_VINCULO_PERSONA,
   DD_TIPOS_VINCULO_PERSONA,
   type DdTipoVinculoPersona,
 } from "@/lib/shared/constants";
 import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import {
   esEmpresaVinculada,
-  tipoDocumentoEmpresaVinculada,
+  esVinculoDeclaradoEmpresa,
+  etiquetaTipoDocumentoVinculo,
+  tiposDocumentoVinculo,
   tipoDocumentoVinculoConConsulta,
+  vinculoAdmiteEmpresa,
 } from "@/lib/shared/utils/debida-diligencia-v2";
 import { esPaisPeru } from "@/lib/shared/utils/pais";
 import type { BeneficiarioForm, FormState } from "./dd-wizard";
@@ -314,12 +316,9 @@ export function DdWizardPaso3({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {(empresaVinculada
-                          ? [tipoDocumentoEmpresaVinculada(beneficiario.nacionalidad)]
-                          : DD_TIPOS_DOCUMENTO_VINCULO_PERSONA
-                        ).map((tipo) => (
+                        {tiposDocumentoVinculo(beneficiario.tipoVinculoPersona, beneficiario.nacionalidad).map((tipo) => (
                           <SelectItem key={tipo} value={tipo}>
-                            <span>{tipo}</span>
+                            <span>{etiquetaTipoDocumentoVinculo(tipo)}</span>
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -328,7 +327,15 @@ export function DdWizardPaso3({
                       <p className="mt-1 text-[10px] text-muted-foreground">
                         {esPaisPeru(beneficiario.nacionalidad) || !beneficiario.nacionalidad
                           ? "La empresa vinculada peruana se identifica con RUC."
-                          : "La empresa vinculada extranjera se identifica con RUT (identificador tributario de su país)."}
+                          : "La empresa vinculada extranjera se identifica con RUT / No domiciliado (identificador tributario de su país)."}
+                      </p>
+                    ) : vinculoAdmiteEmpresa(beneficiario.tipoVinculoPersona) ? (
+                      <p className="mt-1 text-[10px] text-muted-foreground">
+                        {esVinculoDeclaradoEmpresa(beneficiario)
+                          ? "Se registrará como empresa (persona jurídica)."
+                          : esPaisPeru(beneficiario.nacionalidad) || !beneficiario.nacionalidad
+                            ? "Si el socio es una empresa peruana, elija RUC."
+                            : "Si el socio es una empresa extranjera, elija RUT / No domiciliado."}
                       </p>
                     ) : null}
                   </div>
@@ -345,7 +352,7 @@ export function DdWizardPaso3({
                             : beneficiario.tipoDocumento === DD_TIPOS_DOCUMENTO_VINCULO.DNI
                               ? "DNI de 8 dígitos"
                               : beneficiario.tipoDocumento === DD_TIPOS_DOCUMENTO_VINCULO.RUT
-                                ? "RUT / identificador tributario"
+                                ? "RUT / identificador tributario del país"
                                 : "N.º de documento"
                         }
                         inputMode={

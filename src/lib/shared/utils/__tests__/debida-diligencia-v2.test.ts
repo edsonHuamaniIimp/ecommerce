@@ -9,7 +9,12 @@ import {
   calcularVigenciaHasta,
   empresaBloqueadaPorRelaciones,
   esEmpresaVinculada,
+  esRucPersonaJuridica,
+  esVinculoDeclaradoEmpresa,
+  etiquetaTipoDocumentoVinculo,
   normalizarTipoDocumentoVinculo,
+  tiposDocumentoVinculo,
+  validarDocumentoVinculo,
   porcentajeParticipacionValido,
   requierePorcentajeParticipacion,
   tipoDocumentoPredeterminadoVinculo,
@@ -213,5 +218,70 @@ describe("empresa vinculada: RUC (Peru) o RUT (extranjera)", () => {
   it("extranjera usa RUT aunque llegue RUC", () => {
     expect(normalizarTipoDocumentoVinculo(EV, "RUC", "Alemania")).toBe(DD_TIPOS_DOCUMENTO_VINCULO.RUT);
     expect(tipoDocumentoPredeterminadoVinculo(EV, "Chile")).toBe(DD_TIPOS_DOCUMENTO_VINCULO.RUT);
+  });
+});
+
+describe("socio o accionista persona natural o empresa; RUC de personas peruanas", () => {
+  const T = DD_TIPOS_DOCUMENTO_VINCULO;
+  const V = DD_TIPOS_VINCULO_PERSONA;
+
+  it("ofrece RUC a personas peruanas y RUT / No domiciliado solo al socio extranjero", () => {
+    expect(tiposDocumentoVinculo(V.GERENTE, "Perú")).toEqual([T.DNI, T.CARNE_EXTRANJERIA, T.PASAPORTE, T.RUC]);
+    expect(tiposDocumentoVinculo(V.GERENTE, "Chile")).toEqual([T.DNI, T.CARNE_EXTRANJERIA, T.PASAPORTE]);
+    expect(tiposDocumentoVinculo(V.SOCIO_10, "Perú")).toEqual([T.DNI, T.CARNE_EXTRANJERIA, T.PASAPORTE, T.RUC]);
+    expect(tiposDocumentoVinculo(V.SOCIO_10, "Chile")).toEqual([T.DNI, T.CARNE_EXTRANJERIA, T.PASAPORTE, T.RUT]);
+    expect(tiposDocumentoVinculo(V.SOCIO_10, "")).toContain(T.RUC);
+    expect(tiposDocumentoVinculo(V.EMPRESA_VINCULADA, "Chile")).toEqual([T.RUT]);
+    expect(tiposDocumentoVinculo(V.EMPRESA_VINCULADA, "Perú")).toEqual([T.RUC]);
+  });
+
+  it("muestra RUT como RUT / No domiciliado sin cambiar el valor guardado", () => {
+    expect(etiquetaTipoDocumentoVinculo(T.RUT)).toBe("RUT / No domiciliado");
+    expect(etiquetaTipoDocumentoVinculo(T.DNI)).toBe("DNI");
+    expect(etiquetaTipoDocumentoVinculo(null)).toBe("");
+  });
+
+  it("conserva RUT solo en el socio o accionista", () => {
+    expect(normalizarTipoDocumentoVinculo(V.SOCIO_10, T.RUT, "Chile")).toBe(T.RUT);
+    expect(normalizarTipoDocumentoVinculo(V.GERENTE, T.RUT, "Chile")).toBe(T.PASAPORTE);
+  });
+
+  it("consulta SUNAT el RUC de cualquier vínculo", () => {
+    expect(tipoDocumentoVinculoConConsulta(V.SOCIO_10, T.RUC)).toBe("RUC");
+    expect(tipoDocumentoVinculoConConsulta(V.GERENTE, T.RUC)).toBe("RUC");
+    expect(tipoDocumentoVinculoConConsulta(V.SOCIO_10, T.RUT)).toBeNull();
+  });
+
+  it("el socio con RUC 20 o RUT es empresa; con RUC 10 es persona natural", () => {
+    expect(esRucPersonaJuridica("20123456789")).toBe(true);
+    expect(esRucPersonaJuridica("10123456789")).toBe(false);
+    expect(esRucPersonaJuridica("2012345678")).toBe(false);
+    expect(esVinculoDeclaradoEmpresa({ tipoVinculoPersona: V.SOCIO_10, tipoDocumento: T.RUC, documento: "20123456789" })).toBe(true);
+    expect(esVinculoDeclaradoEmpresa({ tipoVinculoPersona: V.SOCIO_10, tipoDocumento: T.RUT, documento: "76999002K" })).toBe(true);
+    expect(esVinculoDeclaradoEmpresa({ tipoVinculoPersona: V.SOCIO_10, tipoDocumento: T.RUC, documento: "10123456789" })).toBe(false);
+    expect(esVinculoDeclaradoEmpresa({ tipoVinculoPersona: V.SOCIO_10, tipoDocumento: T.PASAPORTE, documento: "X1" })).toBe(false);
+    expect(esVinculoDeclaradoEmpresa({ tipoVinculoPersona: V.EMPRESA_VINCULADA, tipoDocumento: T.RUC, documento: "" })).toBe(true);
+    /* Los datos antiguos sin rol no cambian: un RUC 20 sin rol sigue como persona en la matriz. */
+    expect(esVinculoDeclaradoEmpresa({ tipoVinculoPersona: null, tipoDocumento: T.RUC, documento: "20123456789" })).toBe(false);
+  });
+
+  it("valida tipo y número del documento según el rol", () => {
+    const ok = (datos: Parameters<typeof validarDocumentoVinculo>[0]) => expect(validarDocumentoVinculo(datos)).toBeNull();
+    ok({ tipoVinculoPersona: V.SOCIO_10, tipoDocumento: T.RUC, documento: "20123456789", nacionalidad: "Perú" });
+    ok({ tipoVinculoPersona: V.SOCIO_10, tipoDocumento: T.RUT, documento: "76999002-K", nacionalidad: "Chile" });
+    ok({ tipoVinculoPersona: V.DIRECTOR, tipoDocumento: T.RUC, documento: "10456789012", nacionalidad: "Perú" });
+    ok({ tipoVinculoPersona: V.EMPRESA_VINCULADA, tipoDocumento: T.RUT, documento: "ABC123", nacionalidad: "Alemania" });
+    expect(validarDocumentoVinculo({ tipoVinculoPersona: V.DIRECTOR, tipoDocumento: T.RUC, documento: "20123456789", nacionalidad: "Perú" }))
+      .toContain("empieza con 20 es de una empresa");
+    expect(validarDocumentoVinculo({ tipoVinculoPersona: V.SOCIO_10, tipoDocumento: T.RUC, documento: "123", nacionalidad: "Perú" }))
+      .toBe("El RUC debe tener 11 dígitos.");
+    expect(validarDocumentoVinculo({ tipoVinculoPersona: V.SOCIO_10, tipoDocumento: T.RUC, documento: "20123456789", nacionalidad: "Chile" }))
+      .toContain("nacionalidad peruana");
+    expect(validarDocumentoVinculo({ tipoVinculoPersona: V.APODERADO, tipoDocumento: T.RUT, documento: "76999002", nacionalidad: "Chile" }))
+      .toContain("RUT / No domiciliado solo aplica");
+    expect(validarDocumentoVinculo({ tipoVinculoPersona: V.EMPRESA_VINCULADA, tipoDocumento: T.RUC, documento: "20123456789", nacionalidad: "Chile" }))
+      .toBe("La empresa vinculada debe identificarse con RUT / No domiciliado.");
+    expect(validarDocumentoVinculo({ tipoVinculoPersona: V.GERENTE, tipoDocumento: T.DNI, documento: "1234", nacionalidad: "Perú" }))
+      .toBe("El DNI debe tener 8 dígitos.");
   });
 });
