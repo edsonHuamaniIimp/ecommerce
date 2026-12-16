@@ -35,6 +35,7 @@ import {
   DD_RUTAS,
 } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
+import { etiquetaTipoDocumentoVinculo } from "@/lib/shared/utils/debida-diligencia-v2";
 import {
   COLUMNAS_MATRIZ_CSV,
   COLUMNAS_MATRIZ_EXCEL,
@@ -372,7 +373,7 @@ export function DdMatrizExcel() {
               </thead>
               <tbody>
                 {filasPagina.map((fila, indice) => {
-                  const documento = [fila.vinculo.tipoDocumento, fila.vinculo.documento].filter(Boolean).join(" ");
+                  const documento = [etiquetaTipoDocumentoVinculo(fila.vinculo.tipoDocumento), fila.vinculo.documento].filter(Boolean).join(" ");
                   return (
                     <tr key={`${fila.expedienteCodigo}-${fila.vinculo.id}-${indice}`} className="hover:bg-primary/[0.03]">
                       <td className="border-r border-b border-border bg-card px-2 py-2 align-top" style={{ width: `${ANCHOS_CONTEXTO[0]}px` }}>

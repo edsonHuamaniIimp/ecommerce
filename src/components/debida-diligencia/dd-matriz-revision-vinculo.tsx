@@ -1,6 +1,7 @@
 "use client";
 
 import { etiquetaTipoVinculo } from "@/lib/shared/utils/dd-matriz-vinculo-vista";
+import { etiquetaTipoDocumentoVinculo } from "@/lib/shared/utils/debida-diligencia-v2";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -275,7 +276,7 @@ export function DdMatrizRevisionVinculo({ id, onEditar }: Props) {
             <TituloSeccion icono={<UserRound className="h-4 w-4" />}>2. Persona o entidad vinculada</TituloSeccion>
             <CardContent className="grid gap-x-4 gap-y-3 pt-4 sm:grid-cols-2">
               <Dato etiqueta="Nombre completo" ancho>{valor(detalle.nombre)}</Dato>
-              <Dato etiqueta="Tipo de documento">{valor(detalle.tipoDocumento)}</Dato>
+              <Dato etiqueta="Tipo de documento">{valor(etiquetaTipoDocumentoVinculo(detalle.tipoDocumento))}</Dato>
               <Dato etiqueta="Número de documento">{valor(detalle.documento)}</Dato>
               <Dato etiqueta="Nacionalidad">{valor(detalle.nacionalidad)}</Dato>
               <Dato etiqueta="Cargo principal">{valor(detalle.cargo)}</Dato>

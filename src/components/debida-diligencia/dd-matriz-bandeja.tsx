@@ -1,6 +1,7 @@
 "use client";
 
 import { esVinculoEmpresa, etiquetaTipoVinculo } from "@/lib/shared/utils/dd-matriz-vinculo-vista";
+import { etiquetaTipoDocumentoVinculo } from "@/lib/shared/utils/debida-diligencia-v2";
 import { pendientesPorExpediente } from "@/lib/shared/utils/dd-matriz-conclusiones";
 import type { DdVinculoSinConclusion } from "@/lib/shared/utils/dd-matriz-conclusiones";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
@@ -1222,7 +1223,7 @@ export function DdMatrizBandeja() {
                             <div className="grid grid-cols-2 gap-2 text-[10px]">
                               <div>
                                 <p className="font-semibold uppercase tracking-wide text-muted-foreground">Documento</p>
-                                <p className="mt-0.5 font-mono text-foreground">{[fila.tipoDocumento, fila.documento].filter(Boolean).join(" ") || "Sin documento"}</p>
+                                <p className="mt-0.5 font-mono text-foreground">{[etiquetaTipoDocumentoVinculo(fila.tipoDocumento), fila.documento].filter(Boolean).join(" ") || "Sin documento"}</p>
                               </div>
                               <div>
                                 <p className="font-semibold uppercase tracking-wide text-muted-foreground">% Particip.</p>
@@ -1387,7 +1388,7 @@ export function DdMatrizBandeja() {
                             </TableCell>
                             <TableCell className="align-top">
                               <p className="font-mono text-[11px] text-foreground">
-                                {[fila.tipoDocumento, fila.documento].filter(Boolean).join(" ") || "Sin documento"}
+                                {[etiquetaTipoDocumentoVinculo(fila.tipoDocumento), fila.documento].filter(Boolean).join(" ") || "Sin documento"}
                               </p>
                               <p className="text-[10px] text-muted-foreground">
                                 {fila.pais ? nombrePais(fila.pais) : "Sin país"}
