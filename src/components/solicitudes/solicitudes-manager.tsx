@@ -354,6 +354,9 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
       /* Descarta respuestas viejas cuando busqueda/filtros cambian rapido. */
       if (seq !== loadSeqRef.current) return;
       setRows(data.data?.filter((r) => r.flgActivo !== false) ?? []);
+      /* El detalle abierto toma la fila recargada: p. ej. tras cambiar el titular, Documentos y Revisar
+         muestran el contrato regenerado y no el de la copia con la que se abrio el panel. */
+      setDetailRow((actual) => (actual ? (data.data?.find((r) => r.id === actual.id) ?? actual) : actual));
       setPagination({ page: data.page, total: data.total, totalPages: data.totalPages });
       void loadResumen();
       void loadDdResumen();
