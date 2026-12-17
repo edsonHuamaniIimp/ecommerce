@@ -1723,3 +1723,197 @@ describe("ContratoApplicationService.generar — cuotas por monto sin IGV (stand
     }
   });
 });
+
+describe("ContratoApplicationService: titular del contrato (caso especial)", () => {
+  const ID = "11111111-1111-4111-8111-111111111111";
+  const datosFacturacionPagador = {
+    razonSocial: "BINARIX S.A.C.",
+    tipoDocumento: "6",
+    numeroDocumento: "20547481675",
+    direccion: "Cal. Contralmirante Montero 411",
+    contacto: "ANDREA CORNEJO",
+    email: "pagos@cliente.pe",
+    telefono: null,
+    tipoComprobante: "01",
+  };
+
+  function conFacturacion(solicitudes: ISolicitudesRepository) {
+    (solicitudes as unknown as { datosReservaIImp: ReturnType<typeof vi.fn> }).datosReservaIImp = vi.fn(async () => ({
+      datosFacturacion: datosFacturacionPagador,
+    }));
+  }
+
+  it("por defecto el contrato sale a nombre de la empresa de facturacion y sin tercero pagador", async () => {
+    const { svc, storage, solicitudes } = build();
+    conFacturacion(solicitudes);
+
+    await svc.generar({ solicitudId: ID, cuotas: cuotasFijas(1), userSub: "admin", userPermissions: [PERMISSIONS.ADMIN_FULL] });
+
+    const texto = textoDocx(vi.mocked(storage.upload).mock.calls[0]?.[0] as Buffer);
+    expect(texto).toContain("BINARIX S.A.C.");
+    expect(texto).not.toContain("no es parte del presente Contrato");
+    expect(texto).not.toContain("{#tercero_pagador}");
+  });
+
+  it("titular solicitante: usa la empresa de la cuenta y menciona a la de facturacion como tercero pagador", async () => {
+    const { svc, storage, solicitudes } = build({ detalle: { contratoTitular: "solicitante" } });
+    conFacturacion(solicitudes);
+
+    await svc.generar({ solicitudId: ID, cuotas: cuotasFijas(1), userSub: "admin", userPermissions: [PERMISSIONS.ADMIN_FULL] });
+
+    const texto = textoDocx(vi.mocked(storage.upload).mock.calls[0]?.[0] as Buffer);
+    expect(texto).toContain("MINERA CORDILLERA S.A.C.");
+    expect(texto).toContain("20601234567");
+    expect(texto).toContain("Av. Los Ingenieros 245, Lima");
+    expect(texto).toContain("JORGE QUISPE RAMOS");
+    expect(texto).toContain(
+      "el pago de la contraprestación será efectuado por BINARIX S.A.C., con RUC/RUT/TaxID, o equivalente N° 20547481675, con domicilio fiscal en Cal. Contralmirante Montero 411",
+    );
+    expect(texto).toContain("BINARIX S.A.C. no es parte del presente Contrato");
+    /* BINARIX solo aparece en el parrafo del tercero pagador (dos menciones). */
+    expect(texto.split("BINARIX S.A.C.").length - 1).toBe(2);
+  });
+
+  it("titular solicitante sin datos completos en el perfil: 409 indicando que completar", async () => {
+    const { svc, solicitudes } = build({
+      detalle: { contratoTitular: "solicitante" },
+      empresa: { direccionFiscal: null, representanteLegalDni: null },
+    });
+    conFacturacion(solicitudes);
+
+    await expect(
+      svc.generar({ solicitudId: ID, cuotas: cuotasFijas(1), userSub: "admin", userPermissions: [PERMISSIONS.ADMIN_FULL] }),
+    ).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("Perfil > Empresa y representante"),
+    });
+  });
+
+  it("consultarTitular: lista ambas empresas y permite elegir la solicitante", async () => {
+    const { svc, solicitudes } = build();
+    conFacturacion(solicitudes);
+
+    const info = await svc.consultarTitular({ solicitudId: ID, userPermissions: [PERMISSIONS.ADMIN_FULL] });
+
+    expect(info).toMatchObject({
+      titular: "facturacion",
+      facturacion: { razonSocial: "BINARIX S.A.C.", ruc: "20547481675" },
+      solicitante: { razonSocial: "MINERA CORDILLERA S.A.C.", ruc: "20601234567", faltantes: [] },
+      motivoNoEditable: null,
+      motivoNoSolicitante: null,
+    });
+  });
+
+  it("consultarTitular: misma empresa (mismo RUC) no permite elegir la solicitante", async () => {
+    const { svc, solicitudes } = build();
+    (solicitudes as unknown as { datosReservaIImp: ReturnType<typeof vi.fn> }).datosReservaIImp = vi.fn(async () => ({
+      datosFacturacion: { ...datosFacturacionPagador, numeroDocumento: "20601234567" },
+    }));
+
+    const info = await svc.consultarTitular({ solicitudId: ID, userPermissions: [PERMISSIONS.ADMIN_FULL] });
+
+    expect(info.motivoNoSolicitante).toBe("misma_empresa");
+  });
+
+  it("cambiarTitular: solo administrador", async () => {
+    const { svc } = build();
+
+    await expect(
+      svc.cambiarTitular({ solicitudId: ID, titular: "solicitante", actor: "x", userSub: "u", userPermissions: [] }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("cambiarTitular: guarda el titular y regenera el contrato a nombre de la solicitante", async () => {
+    /* Regenera con el plan de cuotas ya guardado (sin enviar cuotas). */
+    const planCuotas = {
+      modalidad: "personalizado",
+      cuotas: [{ numero: 1, porcentaje: 100, monto: 2360, fechaVencimiento: "2099-01-01" }],
+    } as unknown as SolicitudRow["planCuotas"];
+    const { svc, solicitudes, storage } = build({ detalle: { planCuotas } });
+    conFacturacion(solicitudes);
+    (solicitudes as unknown as { guardarContratoTitular: ReturnType<typeof vi.fn> }).guardarContratoTitular = vi.fn(
+      async (_id: string, titular: string | null) => {
+        vi.mocked(solicitudes.detalle).mockResolvedValue({ ...solicitudRow(), planCuotas, contratoTitular: titular } as SolicitudRow);
+      },
+    );
+
+    const resultado = await svc.cambiarTitular({
+      solicitudId: ID,
+      titular: "solicitante",
+      actor: "admin@iimp.org.pe",
+      userSub: "admin",
+      userPermissions: [PERMISSIONS.ADMIN_FULL],
+    });
+
+    expect(solicitudes.guardarContratoTitular).toHaveBeenCalledWith(ID, "solicitante", "admin@iimp.org.pe");
+    expect(resultado.titular).toBe("solicitante");
+    expect(resultado.contrato?.docxUrl).toMatch(/\.docx$/);
+    const texto = textoDocx(vi.mocked(storage.upload).mock.calls[0]?.[0] as Buffer);
+    expect(texto).toContain("BINARIX S.A.C. no es parte del presente Contrato");
+  });
+
+  it("cambiarTitular: si la regeneracion falla, vuelve al titular anterior", async () => {
+    const { svc, solicitudes } = build({ empresa: { partidaElectronica: null } });
+    conFacturacion(solicitudes);
+    const guardar = vi.fn(async (_id: string, titular: string | null) => {
+      vi.mocked(solicitudes.detalle).mockResolvedValue({ ...solicitudRow(), contratoTitular: titular } as SolicitudRow);
+    });
+    (solicitudes as unknown as { guardarContratoTitular: ReturnType<typeof vi.fn> }).guardarContratoTitular = guardar;
+    vi.spyOn(svc, "generar").mockRejectedValueOnce(new Error("fallo de plantilla"));
+
+    await expect(
+      svc.cambiarTitular({ solicitudId: ID, titular: "solicitante", actor: "a", userSub: "u", userPermissions: [PERMISSIONS.ADMIN_FULL] }),
+    ).rejects.toThrow("fallo de plantilla");
+    expect(guardar).toHaveBeenNthCalledWith(1, ID, "solicitante", "a");
+    expect(guardar).toHaveBeenNthCalledWith(2, ID, null, "a");
+  });
+
+  it("cambiarTitular: con el contrato firmado no se puede cambiar", async () => {
+    const { svc, solicitudes } = build({
+      detalle: {
+        docsAdjuntos: [
+          { id: "d0", url: "/c.pdf", nombre: "contrato.pdf", categoria: "contrato", estado: "activo", userId: null, createdAt: "2026-12-01T10:00:00Z", origen: "generado" },
+          { id: "d1", url: "/f.pdf", nombre: "firmado.pdf", categoria: "contrato_firmado", estado: "activo", userId: "user-1", createdAt: "2026-12-02T10:00:00Z", origen: "cliente" },
+        ] as unknown as SolicitudRow["docsAdjuntos"],
+      },
+    });
+    conFacturacion(solicitudes);
+
+    await expect(
+      svc.cambiarTitular({ solicitudId: ID, titular: "solicitante", actor: "a", userSub: "u", userPermissions: [PERMISSIONS.ADMIN_FULL] }),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe("ContratoApplicationService: tercero pagador en ingles", () => {
+  it("el contrato en ingles menciona al tercero pagador", async () => {
+    const { svc, storage, solicitudes } = build({ detalle: { contratoTitular: "solicitante" } });
+    (solicitudes as unknown as { datosReservaIImp: ReturnType<typeof vi.fn> }).datosReservaIImp = vi.fn(async () => ({
+      datosFacturacion: {
+        razonSocial: "BINARIX S.A.C.",
+        tipoDocumento: "6",
+        numeroDocumento: "20547481675",
+        direccion: "Cal. Contralmirante Montero 411",
+        contacto: "ANDREA CORNEJO",
+        email: "pagos@cliente.pe",
+        telefono: null,
+        tipoComprobante: "01",
+      },
+    }));
+
+    await svc.generar({
+      solicitudId: "11111111-1111-4111-8111-111111111111",
+      cuotas: cuotasFijas(1),
+      idioma: "en",
+      userSub: "admin",
+      userPermissions: [PERMISSIONS.ADMIN_FULL],
+    });
+
+    const texto = textoDocx(vi.mocked(storage.upload).mock.calls[0]?.[0] as Buffer);
+    expect(texto).toContain("MINERA CORDILLERA S.A.C.");
+    expect(texto).toContain(
+      "the payment of the consideration shall be made by BINARIX S.A.C., with RUC/RUT/TaxID or equivalent No. 20547481675, with fiscal address at Cal. Contralmirante Montero 411",
+    );
+    expect(texto).toContain("BINARIX S.A.C. is not a party to this Contract");
+  });
+});

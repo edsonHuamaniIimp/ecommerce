@@ -135,6 +135,10 @@ export interface SolicitudDTO {
   /** Paso a Facturacion antes de la aprobacion del SGC (solo alquiler regular); null = flujo normal. */
   facturacionAnticipadaAt?: string | null;
   facturacionAnticipadaPor?: string | null;
+  /** Titular del contrato (CONTRATO_TITULARES); null = empresa de facturacion (por defecto). */
+  contratoTitular?: string | null;
+  /** RUC de la empresa vinculada a la cuenta del cliente. */
+  rucCuenta?: string | null;
   /** Estado del expediente en el SGC (null = no aplica / aun sin expediente). */
   sgcEstadoEnvio: string | null;
   sgcLifecycleStatus: string | null;

@@ -7,6 +7,8 @@ import type { ExpedienteSgcVinculadoDTO } from "@/types/dto/sgc/expediente-sgc-v
 import type { SolicitudesEstadisticasDTO } from "@/types/dto/solicitudes/solicitudes-estadisticas.dto";
 import type { FacturacionAnticipadaRequestDTO } from "@/types/dto/solicitudes/facturacion-anticipada-request.dto";
 import type { FacturacionAnticipadaResultDTO } from "@/types/dto/solicitudes/facturacion-anticipada-result.dto";
+import type { ContratoTitularRequestDTO } from "@/types/dto/solicitudes/contrato-titular-request.dto";
+import type { ContratoTitularCambioDTO, ContratoTitularDTO } from "@/types/dto/solicitudes/contrato-titular.dto";
 import type { MonedaContrato } from "@/lib/shared/utils/moneda";
 import type { SolicitudesFiltroTipo } from "@/lib/shared/constants";
 
@@ -172,6 +174,16 @@ export const solicitudesService = {
   },
 
   /** Habilitador del revisor: muestra al cliente la firma del contrato posterior. */
+  /** Titular del contrato y empresas elegibles (solo administrador). */
+  contratoTitular(id: string) {
+    return internalApi.get<ContratoTitularDTO>(`/api/solicitudes/contrato-titular?id=${encodeURIComponent(id)}`);
+  },
+
+  /** Elige el titular del contrato y regenera el contrato del administrador. */
+  cambiarContratoTitular(body: ContratoTitularRequestDTO) {
+    return internalApi.post<ContratoTitularCambioDTO>(`/api/solicitudes/contrato-titular`, body);
+  },
+
   habilitarContrato(body: { solicitudId: string }) {
     return internalApi.post<{ contratoHabilitado: boolean }>(`/api/solicitudes/habilitar-contrato`, body);
   },

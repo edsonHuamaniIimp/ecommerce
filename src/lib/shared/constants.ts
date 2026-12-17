@@ -1717,6 +1717,79 @@ export const TIPOS_CONTRATO_LABELS: Record<TipoContrato, string> = {
   [TIPOS_CONTRATO.OPERADOR_AUSPICIOS]: "Contrato de stands y auspicios",
 };
 
+/**
+ * Titular del contrato de una solicitud (`solicitud.contrato_titular`; NULL = FACTURACION).
+ * Por defecto el contrato sale a nombre de la empresa de facturacion. En casos especiales
+ * (la empresa solicitante paga por medio de otra) el admin elige la empresa de la cuenta:
+ * el contrato sale a su nombre (datos de Perfil > Empresa y representante) y la empresa de
+ * facturacion figura solo como tercero pagador. La factura sigue saliendo a la de facturacion.
+ */
+export const CONTRATO_TITULARES = {
+  FACTURACION: "facturacion",
+  SOLICITANTE: "solicitante",
+} as const;
+
+export type ContratoTitular = (typeof CONTRATO_TITULARES)[keyof typeof CONTRATO_TITULARES];
+
+export const CONTRATO_TITULARES_VALORES = Object.values(CONTRATO_TITULARES) as [ContratoTitular, ...ContratoTitular[]];
+
+export const CONTRATO_TITULAR_LABELS: Record<ContratoTitular, string> = {
+  [CONTRATO_TITULARES.FACTURACION]: "Empresa de facturación (por defecto)",
+  [CONTRATO_TITULARES.SOLICITANTE]: "Empresa solicitante (cuenta)",
+};
+
+/** Por que no se puede cambiar el titular del contrato de una solicitud. */
+export const MOTIVOS_CONTRATO_TITULAR = {
+  DADA_DE_BAJA: "dada_de_baja",
+  PLANTILLA_NO_ESTANDAR: "plantilla_no_estandar",
+  SIN_DATOS_FACTURACION: "sin_datos_facturacion",
+  SIN_EMPRESA_CUENTA: "sin_empresa_cuenta",
+  MISMA_EMPRESA: "misma_empresa",
+  CONTRATO_FIRMADO: "contrato_firmado",
+  CONTRATO_EN_SGC: "contrato_en_sgc",
+} as const;
+
+export type MotivoContratoTitular = (typeof MOTIVOS_CONTRATO_TITULAR)[keyof typeof MOTIVOS_CONTRATO_TITULAR];
+
+export const MOTIVOS_CONTRATO_TITULAR_MENSAJES: Record<MotivoContratoTitular, string> = {
+  [MOTIVOS_CONTRATO_TITULAR.DADA_DE_BAJA]: "La solicitud está dada de baja.",
+  [MOTIVOS_CONTRATO_TITULAR.PLANTILLA_NO_ESTANDAR]: "Solo aplica al contrato estándar de alquiler de stands.",
+  [MOTIVOS_CONTRATO_TITULAR.SIN_DATOS_FACTURACION]: "La solicitud no tiene datos de facturación.",
+  [MOTIVOS_CONTRATO_TITULAR.SIN_EMPRESA_CUENTA]: "La cuenta del cliente no tiene una empresa vinculada.",
+  [MOTIVOS_CONTRATO_TITULAR.MISMA_EMPRESA]: "La empresa solicitante y la de facturación son la misma (mismo RUC).",
+  [MOTIVOS_CONTRATO_TITULAR.CONTRATO_FIRMADO]:
+    "El cliente ya firmó el contrato vigente. Observa la firma antes de cambiar el titular: deberá firmar de nuevo.",
+  [MOTIVOS_CONTRATO_TITULAR.CONTRATO_EN_SGC]: "El contrato ya se envió al SGC; solo se puede cambiar si el SGC lo observa o rechaza.",
+};
+
+/** Datos de la empresa solicitante que el contrato necesita (Perfil > Empresa y representante). */
+export const CAMPOS_EMPRESA_TITULAR_LABELS = {
+  razonSocial: "Razón social",
+  ruc: "RUC",
+  direccionFiscal: "Dirección fiscal",
+  representanteLegalNombre: "Representante legal",
+  representanteLegalDni: "Documento del representante legal",
+} as const;
+
+export type CampoEmpresaTitular = keyof typeof CAMPOS_EMPRESA_TITULAR_LABELS;
+
+export const CONTRATO_TITULAR_TEXTOS = {
+  TITULO: "Titular del contrato",
+  DESCRIPCION:
+    "Por defecto el contrato sale a nombre de la empresa de facturación. En casos especiales puede salir a nombre de la empresa solicitante; la de facturación figura solo como pagador y recibe las facturas.",
+  PAGADOR: "Paga y recibe las facturas",
+  ACCION: "Aplicar y regenerar contrato",
+  CONFIRMAR_TITULO: "Cambiar el titular del contrato",
+  CONFIRMAR_DESCRIPCION:
+    "Se regenerará el contrato con el nuevo titular y quedará como la versión vigente del administrador. ¿Continuar?",
+  FALTAN_DATOS:
+    "Faltan datos de la empresa solicitante. El cliente los completa en Perfil > Empresa y representante:",
+  EXITO: "Titular actualizado y contrato regenerado.",
+  ERROR: "No se pudo cambiar el titular del contrato.",
+  CARGANDO: "Cargando el titular del contrato...",
+  ERROR_CARGA: "No se pudo cargar el titular del contrato.",
+} as const;
+
 /** Estados de la solicitud de factura programada (solicitudes internas). */
 export const ESTADOS_FACTURACION_PROGRAMADA = {
   PENDIENTE: "pendiente",

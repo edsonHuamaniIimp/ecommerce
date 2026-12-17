@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ESTADOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD, MAX_FACTURACION_ANTICIPADA_LOTE, MODOS_NOTIFICACION, MONEDAS, MONEDAS_SOLICITUD, REVISION_AREAS, RESULTADOS_APROBACION, REGEX_PAIS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_DD, SOLICITUDES_FILTRO_TIPO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_ORDEN } from "@/lib/shared/constants";
+import { CONTRATO_TITULARES_VALORES, ESTADOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD, MAX_FACTURACION_ANTICIPADA_LOTE, MODOS_NOTIFICACION, MONEDAS, MONEDAS_SOLICITUD, REVISION_AREAS, RESULTADOS_APROBACION, REGEX_PAIS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_DD, SOLICITUDES_FILTRO_TIPO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_ORDEN } from "@/lib/shared/constants";
 
 export const solicitudesListarSchema = z.object({
   eventoId: z.string().uuid(),
@@ -65,6 +65,12 @@ export const solicitudesReenviarObservacionSchema = z.object({
 /** Habilitador del revisor para mostrar la firma del contrato posterior. */
 export const solicitudesHabilitarContratoSchema = z.object({
   solicitudId: z.string().uuid(),
+});
+
+/** Titular del contrato (caso especial): empresa de facturacion (por defecto) o empresa solicitante. */
+export const solicitudesContratoTitularSchema = z.object({
+  solicitudId: z.string().uuid(),
+  titular: z.enum(CONTRATO_TITULARES_VALORES),
 });
 
 /** Facturacion anticipada: una o varias solicitudes regulares (accion individual o masiva de la bandeja). */

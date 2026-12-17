@@ -1299,6 +1299,10 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
         documentoEstadoLabels={documentoEstadoLabels}
         estadoLabels={solicitudEstadoLabels}
         onVerImagenes={(images, idx) => setImgCarousel({ images, idx })}
+        puedeElegirTitularContrato={
+          userPermissions.includes(PERMISSIONS.ADMIN_FULL) || userPermissions.includes(PERMISSIONS.SOLICITUDES_UPLOAD)
+        }
+        onContratoActualizado={() => { void load(); }}
         onIrARevision={
           hasViewPerm &&
           detailRow &&

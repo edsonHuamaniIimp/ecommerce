@@ -1,7 +1,7 @@
 import type { SolicitudRow, RevisionEntity, RevisionHistorialEntity, ReevaluacionEntity, PlanCuotasSolicitud, DatosFacturacionSolicitud } from "../models/entities";
 import type { SolicitudAuspicioEntity, SolicitudAuspicioInput } from "../models/solicitud-auspicio";
 import type { AlertaClave, AlertaDatos } from "@/lib/shared/alert-templates";
-import type { SolicitudesFiltroTipo } from "@/lib/shared/constants";
+import type { ContratoTitular, SolicitudesFiltroTipo } from "@/lib/shared/constants";
 
 export interface PaisConteo {
   /** Pais ISO alpha-2; null cuando la empresa no tiene pais. */
@@ -137,6 +137,8 @@ export interface ISolicitudesRepository {
   guardarRecortePlano(solicitudId: string, url: string): Promise<void>;
   /** Habilita la firma del contrato posterior sin generar ni modificar documentos. */
   habilitarContrato(solicitudId: string): Promise<void>;
+  /** Titular del contrato (null = empresa de facturacion, por defecto) y quien lo eligio. */
+  guardarContratoTitular(solicitudId: string, titular: ContratoTitular | null, actor: string | null): Promise<void>;
   /** RF-10/11: persiste el plan de cuotas configurado por el cliente (snapshot). */
   guardarPlanCuotas(solicitudId: string, plan: PlanCuotasSolicitud): Promise<void>;
   /**

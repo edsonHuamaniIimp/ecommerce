@@ -6,7 +6,8 @@ import { CUOTA_CON_MOVIMIENTO } from "@/infrastructure/persistence/facturacion-m
 import type { SolicitudRow, RevisionEntity, RevisionHistorialEntity, ReevaluacionEntity, PlanCuotasSolicitud, DatosFacturacionSolicitud } from "@/domain/models/entities";
 import type { SolicitudAuspicioEntity, SolicitudAuspicioInput } from "@/domain/models/solicitud-auspicio";
 import { DomainError } from "@/domain/errors/domain-error";
-import { ACCIONES_FACTURACION, ADMIN_USER_ID, API_ERROR_CODES, MENSAJE_ORDEN_PAGO_SOLICITUD_DADA_DE_BAJA,REVISION_AREAS, RESULTADOS_APROBACION, ESTADOS_SOLICITUD, ESTADOS_REVISION, ESTADOS_REEVALUACION, ESTADOS_CUOTA, ESTADOS_STAND, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_FACTURACION, IDIOMAS, IIMP_NUMERO_SOLICITUD_PREFIJO, MODOS_PAGO, TIPOS_FACTURACION, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ORIGENES_DOCUMENTO, MONEDAS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_TIPO, normalizarCategorias, type SolicitudesFiltroTipo } from "@/lib/shared/constants";
+import { ACCIONES_FACTURACION, ADMIN_USER_ID, API_ERROR_CODES, MENSAJE_ORDEN_PAGO_SOLICITUD_DADA_DE_BAJA,REVISION_AREAS, RESULTADOS_APROBACION, ESTADOS_SOLICITUD, ESTADOS_REVISION, ESTADOS_REEVALUACION, ESTADOS_CUOTA, ESTADOS_STAND, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_FACTURACION, IDIOMAS, IIMP_NUMERO_SOLICITUD_PREFIJO, MODOS_PAGO, TIPOS_FACTURACION, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ORIGENES_DOCUMENTO, MONEDAS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_TIPO, normalizarCategorias, type ContratoTitular, type SolicitudesFiltroTipo } from "@/lib/shared/constants";
+import { esContratoTitular } from "@/lib/shared/utils/contrato-titular";
 import { getAppUrl } from "@/lib/server/app-url";
 import { getAlertaPlantilla } from "@/lib/shared/alert-templates";
 import { observadaPorArea } from "@/lib/shared/utils/revision-areas";
@@ -367,6 +368,7 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
     const solicitudUserId = row.userId;
     let nombreUsuario: string | null = null;
     let paisEmpresa: string | null = null;
+    let rucCuenta: string | null = null;
     let ruc: string | null = (row.datosFacturacion as { numeroDocumento?: string | null } | null)?.numeroDocumento?.trim() || null;
     if (solicitudUserId) {
       const userRole = await prisma.userRole.findFirst({
@@ -380,6 +382,7 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
           select: { pais: true, ruc: true },
         });
         paisEmpresa = empresaVinculada?.pais ?? null;
+        rucCuenta = empresaVinculada?.ruc?.trim() || null;
         if (!ruc) ruc = empresaVinculada?.ruc?.trim() || null;
       }
       nombreUsuario = nombreCompleto(userRole?.nombre, userRole?.apellidos);
@@ -475,6 +478,8 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
     facturacionId: row.facturaciones[0]?.id ?? null,
     facturacionAnticipadaAt: row.facturacionAnticipadaAt ?? null,
     facturacionAnticipadaPor: row.facturacionAnticipadaPor ?? null,
+    contratoTitular: esContratoTitular(row.contratoTitular) ? row.contratoTitular : null,
+    rucCuenta,
     sgcEstadoEnvio: row.sgcExpediente?.estadoEnvio ?? null,
     sgcLifecycleStatus: row.sgcExpediente?.lifecycleStatus ?? null,
     sgcStage: row.sgcExpediente?.stage ?? null,
@@ -1569,6 +1574,14 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
     await prisma.solicitud.update({
       where: { id: solicitudId },
       data: { contratoHabilitado: true },
+    });
+  }
+
+  /** Titular del contrato (null = empresa de facturacion, por defecto) y quien lo eligio. */
+  async guardarContratoTitular(solicitudId: string, titular: ContratoTitular | null, actor: string | null): Promise<void> {
+    await prisma.solicitud.update({
+      where: { id: solicitudId },
+      data: { contratoTitular: titular, contratoTitularPor: actor, contratoTitularAt: new Date() },
     });
   }
 

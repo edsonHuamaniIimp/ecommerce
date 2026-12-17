@@ -3,7 +3,7 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { Badge, Button, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Tabs, TabsContent, TabsList, TabsTrigger } from "@nrivera-iimp/ui-kit-iimp";
-import { Building2, CalendarDays, Eye, FileText, FolderOpen, History, Layers, LayoutList, ShieldCheck, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { Building2, CalendarDays, Eye, FileSignature, FileText, FolderOpen, History, Layers, LayoutList, ShieldCheck, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import {
   BADGE_STYLES,
   ESTADOS_DOCUMENTO_SOLICITUD,
@@ -31,11 +31,12 @@ import { DdPaisBandera } from "@/components/debida-diligencia/dd-pais-bandera";
 import { SgcExpedientePanel } from "@/components/sgc/sgc-expediente-panel";
 import { EtapaSolicitudBadge } from "./etapa-solicitud-badge";
 import { HistorialModal } from "./historial-modal";
+import { ContratoTitularCard } from "./contrato-titular-card";
 import type { SolicitudDTO } from "@/types/dto/solicitudes/solicitudes-response.dto";
 
 type DocumentoAdjunto = SolicitudDTO["docsAdjuntos"][number];
 
-const PESTANAS = { RESUMEN: "resumen", DOCUMENTOS: "documentos", REVISION: "revision", HISTORIAL: "historial" } as const;
+const PESTANAS = { RESUMEN: "resumen", DOCUMENTOS: "documentos", REVISION: "revision", CONTRATO: "contrato", HISTORIAL: "historial" } as const;
 type Pestana = (typeof PESTANAS)[keyof typeof PESTANAS];
 
 /** Etiqueta completa (desde sm) y corta (celular) de cada pestana del panel. */
@@ -43,6 +44,7 @@ const PESTANAS_CONFIG: ReadonlyArray<{ valor: Pestana; etiqueta: string; corta: 
   { valor: PESTANAS.RESUMEN, etiqueta: "Resumen", corta: "Resumen", icono: LayoutList },
   { valor: PESTANAS.DOCUMENTOS, etiqueta: "Documentos", corta: "Docs", icono: FolderOpen },
   { valor: PESTANAS.REVISION, etiqueta: "Revisión y SGC", corta: "Revisión", icono: ShieldCheck },
+  { valor: PESTANAS.CONTRATO, etiqueta: "Contrato", corta: "Contrato", icono: FileSignature },
   { valor: PESTANAS.HISTORIAL, etiqueta: "Historial", corta: "Historial", icono: History },
 ];
 
@@ -79,6 +81,10 @@ export interface SolicitudDetallePanelProps {
   onVerImagenes: (imagenes: string[], indice: number) => void;
   /** null si el usuario no puede pasar a la revision desde el detalle. */
   onIrARevision: (() => void) | null;
+  /** true = muestra la pestana Contrato (titular del contrato; solo administrador). */
+  puedeElegirTitularContrato?: boolean;
+  /** Refresca la bandeja tras regenerar el contrato con otro titular. */
+  onContratoActualizado?: () => void;
 }
 
 function Dato({ etiqueta, children, ancho = false }: { etiqueta: string; children: ReactNode; ancho?: boolean }) {
@@ -135,7 +141,7 @@ function ListaDocumentos({ titulo, documentos, tono, etiquetas }: { titulo: stri
 }
 
 /** Detalle de una solicitud en un panel lateral con pestanas (en celular ocupa toda la pantalla). */
-export function SolicitudDetallePanel({ row, open, onOpenChange, documentoEstadoLabels, estadoLabels, onVerImagenes, onIrARevision }: SolicitudDetallePanelProps) {
+export function SolicitudDetallePanel({ row, open, onOpenChange, documentoEstadoLabels, estadoLabels, onVerImagenes, onIrARevision, puedeElegirTitularContrato = false, onContratoActualizado }: SolicitudDetallePanelProps) {
   const etapa = row ? etapaSeguimientoSolicitud(row) : null;
   const responsable = etapa ? RESPONSABLE_SEGUIMIENTO_LABELS[etapa] : "";
   const documentosLegacy = (row?.documentos as string[] | undefined) ?? [];
@@ -149,6 +155,8 @@ export function SolicitudDetallePanel({ row, open, onOpenChange, documentoEstado
   const docsObservados = adjuntos.filter((doc) => doc.estado === ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO).length;
   const contadores: Partial<Record<Pestana, number>> = { [PESTANAS.DOCUMENTOS]: totalDocumentos };
   const alertas: Partial<Record<Pestana, string>> = docsObservados > 0 ? { [PESTANAS.DOCUMENTOS]: `${docsObservados} documento(s) observado(s)` } : {};
+  /* La pestana Contrato solo la ve el administrador (titular del contrato en casos especiales). */
+  const pestanas = PESTANAS_CONFIG.filter(({ valor }) => valor !== PESTANAS.CONTRATO || puedeElegirTitularContrato);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -186,8 +194,8 @@ export function SolicitudDetallePanel({ row, open, onOpenChange, documentoEstado
 
             <Tabs defaultValue={PESTANAS.RESUMEN} className="flex min-h-0 flex-1 flex-col">
               <div className="shrink-0 border-b border-border bg-background px-2 sm:px-3">
-                <TabsList className="grid h-auto w-full grid-cols-4 gap-0 rounded-none bg-transparent p-0">
-                  {PESTANAS_CONFIG.map(({ valor, etiqueta, corta, icono: Icono }) => {
+                <TabsList className={`grid h-auto w-full gap-0 rounded-none bg-transparent p-0 ${pestanas.length > 4 ? "grid-cols-5" : "grid-cols-4"}`}>
+                  {pestanas.map(({ valor, etiqueta, corta, icono: Icono }) => {
                     const contador = contadores[valor];
                     const alerta = alertas[valor];
                     return (
@@ -359,6 +367,17 @@ export function SolicitudDetallePanel({ row, open, onOpenChange, documentoEstado
                     />
                   </Seccion>
                 </TabsContent>
+
+                {puedeElegirTitularContrato && (
+                  <TabsContent value={PESTANAS.CONTRATO} className="mt-0 space-y-5">
+                    <ContratoTitularCard
+                      solicitudId={row.id}
+                      titularFila={row.contratoTitular}
+                      siempreVisible
+                      onChanged={() => onContratoActualizado?.()}
+                    />
+                  </TabsContent>
+                )}
 
                 <TabsContent value={PESTANAS.HISTORIAL} className="mt-0">
                   <HistorialModal solicitudId={row.id} />

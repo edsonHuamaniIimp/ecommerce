@@ -19,6 +19,7 @@ import {
   type SgcVinculoAccion,
 } from "@/lib/shared/constants";
 import { normalizarDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
+import { rucTitularContrato } from "@/lib/shared/utils/contrato-titular";
 import { esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
 import { codigoSolicitud } from "@/lib/shared/utils/codigo-solicitud";
 import {
@@ -207,11 +208,11 @@ export class SgcVinculoApplicationService {
     return { detalle, vinculo: detalle.sgcVinculo };
   }
 
-  /** El RUC de la contraparte en el SGC debe existir y coincidir con el de la solicitud. */
+  /** El RUC de la contraparte en el SGC debe existir y coincidir con el del titular del contrato. */
   private validarRuc(expediente: SgcExpedienteDetalle, detalle: SolicitudRow): void {
     const rucSgc = normalizarDocumentoEmpresa(expediente.counterpartyTaxIdentifier);
     if (!rucSgc) throw new DomainError(SGC_VINCULO_MENSAJES.EXPEDIENTE_SIN_RUC, API_ERROR_CODES.VALIDATION, 422);
-    const rucSolicitud = normalizarDocumentoEmpresa(detalle.ruc);
+    const rucSolicitud = normalizarDocumentoEmpresa(rucTitularContrato(detalle));
     if (!rucSolicitud) throw new DomainError(SGC_VINCULO_MENSAJES.SOLICITUD_SIN_RUC, API_ERROR_CODES.CONFLICT, 409);
     if (rucSgc !== rucSolicitud) throw new DomainError(SGC_VINCULO_MENSAJES.RUC_NO_COINCIDE, API_ERROR_CODES.CONFLICT, 409);
   }

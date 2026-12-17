@@ -2190,6 +2190,90 @@ paths:
           description: No autorizado
         "403":
           description: Sin permiso o sin acceso a la bandeja de la solicitud
+  /solicitudes/contrato-titular:
+    get:
+      tags: [Solicitudes]
+      summary: Titular del contrato y empresas elegibles (caso especial)
+      description: >-
+        Por defecto el contrato sale a nombre de la empresa de facturación (snapshot de la solicitud). En casos
+        especiales aprobados por Legal, el administrador puede elegir la empresa solicitante (empresa de la cuenta):
+        el contrato usa sus datos de Perfil > Empresa y representante y menciona a la empresa de facturación como
+        tercero pagador (Anexo 2). Devuelve el titular actual, ambas empresas, los datos que le faltan a la
+        solicitante y por qué no se puede cambiar. Permisos: `admin:full` o `solicitudes:upload`.
+      parameters:
+        - in: query
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Titular del contrato
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/ContratoTitular" }
+        "401":
+          description: No autorizado
+        "403":
+          description: Sin permiso o sin acceso a la bandeja de la solicitud
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Solicitudes]
+      summary: Elige el titular del contrato y regenera el contrato del administrador
+      description: >-
+        Guarda el titular (`contrato_titular`; NULL = empresa de facturación) y regenera el contrato desde la
+        plantilla como nueva versión; la firma del cliente en el sistema usa siempre ese titular. Si la regeneración
+        falla, el titular vuelve al anterior. No se puede cambiar con el contrato ya firmado, con el contrato en el
+        SGC (salvo observado/rechazado), en contratos no estándar ni en solicitudes dadas de baja. Para la empresa
+        solicitante exige datos de facturación, empresa de la cuenta con otro RUC y sus datos completos (razón
+        social, RUC, dirección fiscal, representante legal y su documento). Si el titular no cambia, no regenera
+        (`contrato: null`). Permisos: `admin:full` o `solicitudes:upload`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [solicitudId, titular]
+              properties:
+                solicitudId: { type: string, format: uuid }
+                titular: { type: string, enum: [facturacion, solicitante] }
+      responses:
+        "200":
+          description: Titular aplicado y contrato regenerado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    allOf:
+                      - $ref: "#/components/schemas/ContratoTitular"
+                      - type: object
+                        properties:
+                          contrato:
+                            type: object
+                            nullable: true
+                            properties:
+                              docxUrl: { type: string }
+                              pdfUrl: { type: string, nullable: true }
+                              nombre: { type: string }
+                              pdfDisponible: { type: boolean }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          description: No autorizado
+        "403":
+          description: Sin permiso o sin acceso a la bandeja de la solicitud
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: No se puede cambiar el titular (motivo en el mensaje) o faltan datos de la empresa solicitante
   /solicitudes/contrato-sgc:
     get:
       tags: [Solicitudes]
@@ -4147,6 +4231,37 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   schemas:
+    ContratoTitular:
+      type: object
+      properties:
+        solicitudId: { type: string, format: uuid }
+        titular: { type: string, enum: [facturacion, solicitante], description: Titular efectivo (por defecto la empresa de facturación) }
+        facturacion:
+          type: object
+          nullable: true
+          description: Empresa de facturación (snapshot); null sin datos de facturación
+          properties:
+            razonSocial: { type: string }
+            ruc: { type: string }
+        solicitante:
+          type: object
+          nullable: true
+          description: Empresa de la cuenta del cliente
+          properties:
+            razonSocial: { type: string }
+            ruc: { type: string }
+            faltantes:
+              type: array
+              description: Datos que el cliente debe completar en Perfil > Empresa y representante
+              items: { type: string, enum: [razonSocial, ruc, direccionFiscal, representanteLegalNombre, representanteLegalDni] }
+        motivoNoEditable:
+          type: string
+          nullable: true
+          enum: [dada_de_baja, plantilla_no_estandar, contrato_firmado, contrato_en_sgc, null]
+        motivoNoSolicitante:
+          type: string
+          nullable: true
+          enum: [sin_datos_facturacion, sin_empresa_cuenta, misma_empresa, null]
     DdDerivarComunicacionesGrupo:
       type: object
       required: [expedienteId]

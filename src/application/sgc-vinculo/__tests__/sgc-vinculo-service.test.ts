@@ -341,6 +341,14 @@ describe("SgcVinculoApplicationService.vincular (API 2)", () => {
       expect(ctx.vinculos.guardar).not.toHaveBeenCalled();
     });
 
+    it("titular del contrato = empresa solicitante: valida contra el RUC de la cuenta", async () => {
+      const ctx = escenario(
+        solicitud({ contratoTitular: "solicitante", ruc: "20547481675", rucCuenta: RUC }),
+      );
+      const res = await ctx.service.vincular({ solicitudId: SOL_ID, contractId: "c-1" });
+      expect(res.accion).toBe(SGC_VINCULO_ACCIONES.VINCULAR);
+    });
+
     it("RUC con formato distinto pero mismo numero -> vincula", async () => {
       const ctx = escenario(solicitud(), { expediente: expedienteSgc({ counterpartyTaxIdentifier: "20100-100100" }) });
       const res = await ctx.service.vincular({ solicitudId: SOL_ID, contractId: "c-1" });

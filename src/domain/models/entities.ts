@@ -1,4 +1,4 @@
-import type { EtapaSeguimientoSolicitud, ModoCuotas, Rol, TipoDescuento, TipoDescuentoGlobal } from "@/lib/shared/constants";
+import type { ContratoTitular, EtapaSeguimientoSolicitud, ModoCuotas, Rol, TipoDescuento, TipoDescuentoGlobal } from "@/lib/shared/constants";
 import type { SolicitudAuspicioEntity } from "./solicitud-auspicio";
 import type { SgcVinculoSolicitud } from "./sgc-vinculo";
 
@@ -332,6 +332,10 @@ export interface SolicitudRow {
   /** Paso a Facturacion antes de la aprobacion del SGC (solo alquiler regular); null = flujo normal. */
   facturacionAnticipadaAt?: Date | null;
   facturacionAnticipadaPor?: string | null;
+  /** Titular del contrato (CONTRATO_TITULARES); null = empresa de facturacion (por defecto). */
+  contratoTitular?: ContratoTitular | null;
+  /** RUC de la empresa vinculada a la cuenta del cliente (titular "solicitante"). */
+  rucCuenta?: string | null;
   /** Estado del expediente en el SGC (null = no aplica / aun sin expediente). */
   sgcEstadoEnvio: string | null;
   sgcLifecycleStatus: string | null;

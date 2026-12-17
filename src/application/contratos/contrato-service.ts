@@ -20,12 +20,13 @@ import type { IAuthRepository } from "@/domain/ports/auth-repository";
 import type { IGessRepository } from "@/domain/ports/gess-repository";
 import type { IEventoRepository } from "@/domain/ports/evento-repository";
 import type { PlanoEntity } from "@/domain/models/plano-entities";
-import type { EmpresaRepresentanteAdicionalEntity } from "@/domain/models/empresa";
-import type { DatosContrato, PlanCuotasSolicitud } from "@/domain/models/entities";
+import type { EmpresaEntity, EmpresaRepresentanteAdicionalEntity } from "@/domain/models/empresa";
+import type { DatosContrato, DatosFacturacionSolicitud, PlanCuotasSolicitud, SolicitudRow } from "@/domain/models/entities";
+import type { ContratoTitularInfo, TerceroPagadorContrato } from "@/domain/models/contrato-titular";
 import type { PlanoItem } from "@/lib/shared/planos/registry";
 import type { StorageAdapter } from "@/lib/server/storage";
 import { DomainError } from "@/lib/server/router";
-import { API_ERROR_CODES, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR, CUOTA_MONTO_MINIMO, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD, IDIOMAS, MAX_CUOTAS_PAGO, MAX_CUOTAS_PERSONALIZADAS, MODOS_CUOTAS, MODOS_PAGO, ORIGENES_DOCUMENTO, PERMISSIONS, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_PERSONA, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_CONTRATO, TIPOS_DOCUMENTO_SOLICITUD, type Idioma, type ModoCuotas, type TipoContrato, type TipoDescuentoGlobal } from "@/lib/shared/constants";
+import { API_ERROR_CODES, CONTRATO_TITULARES, MOTIVOS_CONTRATO_TITULAR, MOTIVOS_CONTRATO_TITULAR_MENSAJES, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR, CUOTA_MONTO_MINIMO, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD, IDIOMAS, MAX_CUOTAS_PAGO, MAX_CUOTAS_PERSONALIZADAS, MODOS_CUOTAS, MODOS_PAGO, ORIGENES_DOCUMENTO, PERMISSIONS, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_PERSONA, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_CONTRATO, TIPOS_DOCUMENTO_SOLICITUD, type ContratoTitular, type Idioma, type ModoCuotas, type TipoContrato, type TipoDescuentoGlobal } from "@/lib/shared/constants";
 import { esContratoOperador, resolverTipoContrato } from "@/lib/shared/utils/tipo-contrato";
 import { modoCuotasSolicitado, planPorMontoValidado, type CuotaSolicitada } from "@/application/contratos/cuotas-por-monto";
 import { ALERTA_CLAVES } from "@/lib/shared/alert-templates";
@@ -42,6 +43,8 @@ import { areaComercialStand, labelTipoStand } from "@/lib/shared/utils/tipo-stan
 import { codigoComercialStand } from "@/lib/shared/utils/stand-codigo";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { puedeClienteSubirDocumentos } from "@/lib/shared/utils/solicitud-documentos";
+import { camposFaltantesEmpresaTitular, esContratoTitular, mensajeFaltantesEmpresaTitular, motivoNoCambiarTitular, titularEfectivo, titularEsSolicitante } from "@/lib/shared/utils/contrato-titular";
+import { normalizarDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 
 /** Limite de espera de la conversion DOCX -> PDF (LibreOffice/Word headless). */
 const CONVERSION_PDF_TIMEOUT_MS = 90_000;
@@ -330,7 +333,8 @@ export class ContratoApplicationService {
       ? (detalle.email ?? input.userEmail)
       : (input.userEmail ?? detalle.email);
     const empresaId = emailPropietario ? await this.auth.findEmpresaIdDeUsuario(emailPropietario) : null;
-    let empresa = empresaId ? await this.empresas.findById(empresaId) : null;
+    const empresaCuenta = empresaId ? await this.empresas.findById(empresaId) : null;
+    let empresa = empresaCuenta;
     const datosReserva = typeof this.solicitudes.datosReservaIImp === "function"
       ? await this.solicitudes.datosReservaIImp(input.solicitudId).catch(() => null)
       : null;
@@ -364,6 +368,14 @@ export class ContratoApplicationService {
           partidaElectronica: empresa?.partidaElectronica ?? undefined,
           correoContacto: snapshotFacturacion.email?.trim() || undefined,
         }
+      : null;
+    /*
+     * Titular del contrato (caso especial elegido por el admin): la empresa de la cuenta es
+     * EL EXHIBIDOR con sus datos de Perfil > Empresa y representante, y la de facturacion
+     * figura solo como tercero pagador. Rige en toda (re)generacion, tambien al firmar.
+     */
+    const titular = titularEsSolicitante(detalle)
+      ? this.titularSolicitante(empresaCuenta, snapshotFacturacion)
       : null;
 
     /* Idioma del contrato: el elegido por quien lo genera (UI) o el del cliente (perfil/cookie). */
@@ -583,9 +595,12 @@ export class ContratoApplicationService {
       moneda,
       tipoContrato,
       /* El contacto comercial de la reserva se conserva aunque quien regenera envie sus propios datos. */
-      contrato: input.contrato
-        ? { ...input.contrato, correoContacto: input.contrato.correoContacto?.trim() || contratoSnapshot?.correoContacto }
-        : contratoSnapshot,
+      contrato: titular
+        ? { ...titular.datos, correoContacto: input.contrato?.correoContacto?.trim() || contratoSnapshot?.correoContacto }
+        : input.contrato
+          ? { ...input.contrato, correoContacto: input.contrato.correoContacto?.trim() || contratoSnapshot?.correoContacto }
+          : contratoSnapshot,
+      terceroPagador: titular?.pagador ?? null,
       pais: detalle.pais ?? null,
       tablaEconomica,
       auspicios: auspiciosContrato,
@@ -612,6 +627,136 @@ export class ContratoApplicationService {
     }
 
     return generado;
+  }
+
+  /** Titular del contrato de la solicitud y las empresas entre las que el admin puede elegir. */
+  async consultarTitular(input: { solicitudId: string; userPermissions: string[] }): Promise<ContratoTitularInfo> {
+    this.exigirAdminTitular(input.userPermissions);
+    const detalle = await this.solicitudes.detalle(input.solicitudId);
+    if (!detalle) throw new DomainError("Solicitud no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
+    return this.infoTitular(detalle);
+  }
+
+  /**
+   * Cambia el titular del contrato (caso especial) y regenera el contrato del administrador.
+   * Si la regeneracion falla, el titular vuelve al anterior para no dejar la solicitud a medias.
+   */
+  async cambiarTitular(input: {
+    solicitudId: string;
+    titular: ContratoTitular;
+    actor: string | null;
+    userEmail?: string;
+    userSub: string;
+    userPermissions: string[];
+  }): Promise<ContratoTitularInfo & { contrato: ContratoGenerado | null }> {
+    this.exigirAdminTitular(input.userPermissions);
+    const detalle = await this.solicitudes.detalle(input.solicitudId);
+    if (!detalle) throw new DomainError("Solicitud no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
+    const info = await this.infoTitular(detalle);
+    if (info.titular === input.titular) return { ...info, contrato: null };
+    if (info.motivoNoEditable) {
+      throw new DomainError(MOTIVOS_CONTRATO_TITULAR_MENSAJES[info.motivoNoEditable], API_ERROR_CODES.CONFLICT, 409);
+    }
+    if (input.titular === CONTRATO_TITULARES.SOLICITANTE) {
+      if (info.motivoNoSolicitante) {
+        throw new DomainError(MOTIVOS_CONTRATO_TITULAR_MENSAJES[info.motivoNoSolicitante], API_ERROR_CODES.CONFLICT, 409);
+      }
+      if (info.solicitante?.faltantes.length) {
+        throw new DomainError(mensajeFaltantesEmpresaTitular(info.solicitante.faltantes), API_ERROR_CODES.CONFLICT, 409);
+      }
+    }
+
+    const anterior = esContratoTitular(detalle.contratoTitular) ? detalle.contratoTitular : null;
+    const nuevo = input.titular === CONTRATO_TITULARES.SOLICITANTE ? CONTRATO_TITULARES.SOLICITANTE : null;
+    await this.solicitudes.guardarContratoTitular(input.solicitudId, nuevo, input.actor);
+    try {
+      const contrato = await this.generar({
+        solicitudId: input.solicitudId,
+        userEmail: input.userEmail,
+        userSub: input.userSub,
+        userPermissions: input.userPermissions,
+      });
+      return { ...info, titular: input.titular, contrato };
+    } catch (err) {
+      await this.solicitudes.guardarContratoTitular(input.solicitudId, anterior, input.actor).catch(() => {});
+      throw err;
+    }
+  }
+
+  /** Solo el administrador elige el titular del contrato. */
+  private exigirAdminTitular(permisos: string[]): void {
+    const isAdmin = permisos.includes(PERMISSIONS.ADMIN_FULL) || permisos.includes(PERMISSIONS.SOLICITUDES_UPLOAD);
+    if (!isAdmin) {
+      throw new DomainError("Solo un administrador puede elegir el titular del contrato.", API_ERROR_CODES.FORBIDDEN, 403);
+    }
+  }
+
+  /** Empresa de facturacion (snapshot) y empresa de la cuenta del cliente, con lo que impide elegir cada una. */
+  private async infoTitular(detalle: SolicitudRow): Promise<ContratoTitularInfo> {
+    const datosReserva = typeof this.solicitudes.datosReservaIImp === "function"
+      ? await this.solicitudes.datosReservaIImp(detalle.id).catch(() => null)
+      : null;
+    const df = datosReserva?.datosFacturacion ?? null;
+    const facturacion = df?.razonSocial?.trim() && df.numeroDocumento?.trim()
+      ? { razonSocial: df.razonSocial.trim(), ruc: df.numeroDocumento.trim() }
+      : null;
+    const empresaId = detalle.email ? await this.auth.findEmpresaIdDeUsuario(detalle.email).catch(() => null) : null;
+    const empresa = empresaId ? await this.empresas.findById(empresaId).catch(() => null) : null;
+    const solicitante = empresa
+      ? { razonSocial: empresa.razonSocial, ruc: empresa.ruc, faltantes: camposFaltantesEmpresaTitular(empresa) }
+      : null;
+    const motivoNoSolicitante = !facturacion
+      ? MOTIVOS_CONTRATO_TITULAR.SIN_DATOS_FACTURACION
+      : !solicitante
+        ? MOTIVOS_CONTRATO_TITULAR.SIN_EMPRESA_CUENTA
+        : normalizarDocumentoEmpresa(solicitante.ruc) === normalizarDocumentoEmpresa(facturacion.ruc)
+          ? MOTIVOS_CONTRATO_TITULAR.MISMA_EMPRESA
+          : null;
+    return {
+      solicitudId: detalle.id,
+      titular: titularEfectivo(detalle),
+      facturacion,
+      solicitante,
+      motivoNoEditable: motivoNoCambiarTitular(detalle),
+      motivoNoSolicitante,
+    };
+  }
+
+  /**
+   * Datos del contrato cuando la empresa de la cuenta es la titular: sus datos de Perfil >
+   * Empresa y representante, y la empresa de facturacion como tercero pagador.
+   */
+  private titularSolicitante(
+    empresaCuenta: EmpresaEntity | null,
+    facturacion: DatosFacturacionSolicitud | null,
+  ): { datos: DatosContrato; pagador: TerceroPagadorContrato | null } {
+    if (!empresaCuenta) {
+      throw new DomainError(
+        MOTIVOS_CONTRATO_TITULAR_MENSAJES[MOTIVOS_CONTRATO_TITULAR.SIN_EMPRESA_CUENTA],
+        API_ERROR_CODES.CONFLICT,
+        409,
+      );
+    }
+    const faltantes = camposFaltantesEmpresaTitular(empresaCuenta);
+    if (faltantes.length > 0) {
+      throw new DomainError(mensajeFaltantesEmpresaTitular(faltantes), API_ERROR_CODES.CONFLICT, 409);
+    }
+    const razonSocialPagador = facturacion?.razonSocial?.trim();
+    const rucPagador = facturacion?.numeroDocumento?.trim();
+    return {
+      datos: {
+        razonSocial: empresaCuenta.razonSocial,
+        ruc: empresaCuenta.ruc,
+        direccion: empresaCuenta.direccionFiscal ?? undefined,
+        representante: empresaCuenta.representanteLegalNombre ?? undefined,
+        tipoDocumentoRepresentante: empresaCuenta.representanteLegalTipoDocumento,
+        representanteDni: empresaCuenta.representanteLegalDni ?? undefined,
+        partidaElectronica: empresaCuenta.partidaElectronica ?? undefined,
+      },
+      pagador: razonSocialPagador && rucPagador
+        ? { razonSocial: razonSocialPagador, ruc: rucPagador, domicilio: facturacion?.direccion?.trim() || null }
+        : null,
+    };
   }
 
   /**
@@ -1036,6 +1181,8 @@ export class ContratoApplicationService {
     firmaExhibidorBase64?: string;
     /** Datos del exhibidor capturados en el wizard (prioridad sobre la empresa local). */
     contrato?: DatosContrato | null;
+    /** Empresa de facturacion que paga cuando el titular es la empresa solicitante (Anexo 2). */
+    terceroPagador?: TerceroPagadorContrato | null;
     /** Sellos vectoriales (uno por firmante, principal primero). */
     sellosFirmantes?: SelloVectorialFirma[];
     /** true = estampar imagenes reales de firma (solo al firmar). */
@@ -1308,6 +1455,13 @@ export class ContratoApplicationService {
       razon_social: razonSocial,
       ruc,
       domicilio_fiscal: domicilioFiscal,
+      /* Tercero pagador (Anexo 2, punto 5): solo cuando el titular es la empresa solicitante. */
+      tercero_pagador: Boolean(params.terceroPagador),
+      pagador_razon_social: params.terceroPagador?.razonSocial ?? "",
+      pagador_ruc: params.terceroPagador?.ruc ?? "",
+      pagador_domicilio_texto: params.terceroPagador?.domicilio
+        ? `${esContratoEn ? ", with fiscal address at" : ", con domicilio fiscal en"} ${params.terceroPagador.domicilio}`
+        : "",
       representante_legal: representanteLegal,
       tipo_documento_representante: tipoDocumentoRepresentante,
       dni_representante: dniRepresentante,

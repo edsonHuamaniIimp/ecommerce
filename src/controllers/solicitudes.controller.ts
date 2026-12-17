@@ -4,15 +4,17 @@ import { services } from "@/lib/server/services";
 import { success, error } from "@/lib/server/api-response";
 import { respuestaContratoFirmadoSgc } from "@/lib/server/contrato-firmado-sgc";
 import { MENSAJE_CONTRATO_FIRMADO_NO_DISPONIBLE } from "@/lib/shared/constants";
-import { API_ERROR_CODES, TIPOS_DOCUMENTO_EDICION_CUOTAS_LABELS } from "@/lib/shared/constants";
+import { API_ERROR_CODES, CONTRATO_TITULAR_LABELS, TIPOS_DOCUMENTO_EDICION_CUOTAS_LABELS } from "@/lib/shared/constants";
 import type { SolicitudesFiltroContrato, SolicitudesFiltroSgc, SolicitudesFiltroTipo, SolicitudesOrden } from "@/lib/shared/constants";
 import type { SolicitudRow } from "@/domain/models/entities";
 import type { SolicitudDdEstadoDTO } from "@/types/dto/solicitudes/solicitud-dd-estado.dto";
 import type { ExpedienteSgcVinculadoDTO } from "@/types/dto/sgc/expediente-sgc-vinculado.dto";
 import { sgcDocumentoVinculadoSchema, sgcExpedienteVinculadoSchema } from "@/validators/integracion-sgc.validator";
 import { getSession } from "@/lib/server/auth";
-import { solicitudesListarSchema, solicitudesEstadisticasSchema, solicitudesPaisesSchema, solicitudesDetalleSchema, solicitudesCambiarMonedaSchema, solicitudesRevisarSchema, solicitudesNotificarSchema, solicitudesReenviarObservacionSchema, solicitudesHabilitarContratoSchema, solicitudesFacturacionAnticipadaSchema, uploadDocumentoSchema, solicitudesRecortePlanoSchema } from "@/validators/solicitudes.validator";
+import { solicitudesListarSchema, solicitudesEstadisticasSchema, solicitudesPaisesSchema, solicitudesDetalleSchema, solicitudesCambiarMonedaSchema, solicitudesRevisarSchema, solicitudesNotificarSchema, solicitudesReenviarObservacionSchema, solicitudesHabilitarContratoSchema, solicitudesContratoTitularSchema, solicitudesFacturacionAnticipadaSchema, uploadDocumentoSchema, solicitudesRecortePlanoSchema } from "@/validators/solicitudes.validator";
 import type { FacturacionAnticipadaRequestDTO } from "@/types/dto/solicitudes/facturacion-anticipada-request.dto";
+import type { ContratoTitularRequestDTO } from "@/types/dto/solicitudes/contrato-titular-request.dto";
+import type { ContratoTitularCambioDTO, ContratoTitularDTO } from "@/types/dto/solicitudes/contrato-titular.dto";
 import type { FacturacionAnticipadaResultDTO } from "@/types/dto/solicitudes/facturacion-anticipada-result.dto";
 import { REVISION_AREA_LABELS, REVISION_AREA_PERMISSIONS, RESULTADOS_APROBACION, ESTADOS_REEVALUACION, ESTADOS_REVISION, PERMISSIONS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_DD_APTITUD, SOLICITUDES_DD_MENSAJES, SOLICITUDES_FILTRO_DD, VER_COMO } from "@/lib/shared/constants";
 import { areasRevisionLocal } from "@/lib/shared/utils/revision-areas";
@@ -789,6 +791,52 @@ export const solicitudesController = {
 
     items.sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
     return success(items);
+  },
+
+  /** Titular del contrato y empresas elegibles (caso especial; solo administrador). */
+  async contratoTitular(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+
+    const url = new URL(request.url);
+    const { id } = solicitudesDetalleSchema.parse({ id: url.searchParams.get("id") ?? "" });
+    const sinAcceso = await exigirAccesoABandejaPorId(session, id);
+    if (sinAcceso) return sinAcceso;
+
+    const result: ContratoTitularDTO = await services.contrato.consultarTitular({
+      solicitudId: id,
+      userPermissions: session.permissions,
+    });
+    return success(result);
+  },
+
+  /** @request ContratoTitularRequestDTO — elige el titular del contrato y regenera el contrato del administrador. */
+  async cambiarContratoTitular(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+
+    const dto: ContratoTitularRequestDTO = solicitudesContratoTitularSchema.parse(await request.json());
+    const sinAcceso = await exigirAccesoABandejaPorId(session, dto.solicitudId);
+    if (sinAcceso) return sinAcceso;
+
+    const result: ContratoTitularCambioDTO = await services.contrato.cambiarTitular({
+      ...dto,
+      actor: session.email,
+      userEmail: session.email,
+      userSub: session.sub,
+      userPermissions: session.permissions,
+    });
+    if (result.contrato) {
+      await auditarOperacion(
+        request,
+        session,
+        "contrato-titular",
+        dto.solicitudId,
+        `Cambió el titular del contrato a: ${CONTRATO_TITULAR_LABELS[dto.titular]}`,
+        { titular: dto.titular, contrato: result.contrato.nombre },
+      );
+    }
+    return success(result);
   },
 
   /** Habilita la firma del contrato posterior; no genera documento ni cambia el flujo. */
