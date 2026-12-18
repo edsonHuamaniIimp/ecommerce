@@ -51,6 +51,8 @@ export interface PagoRowDTO {
   iimpCuentaCorriente: string | null;
   /** Facturacion anticipada y el SGC aun no aprueba el contrato (solo informativo; se puede solicitar factura). */
   pendienteAprobacionLegal?: boolean;
+  /** Acuerdo PERUMIN 38: no mostrar al cliente las fechas de vencimiento de las cuotas (solo porcentaje y monto). */
+  ocultarFechasCuotas?: boolean;
   createdAt: string;
   cuotas: CuotaPagoDTO[];
 }

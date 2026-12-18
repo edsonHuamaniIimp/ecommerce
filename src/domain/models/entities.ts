@@ -336,6 +336,8 @@ export interface SolicitudRow {
   contratoTitular?: ContratoTitular | null;
   /** RUC de la empresa vinculada a la cuenta del cliente (titular "solicitante"). */
   rucCuenta?: string | null;
+  /** true = el cliente no ve las fechas de vencimiento de las cuotas (contrato y web); la administracion si. */
+  ocultarFechasCuotas?: boolean;
   /** Estado del expediente en el SGC (null = no aplica / aun sin expediente). */
   sgcEstadoEnvio: string | null;
   sgcLifecycleStatus: string | null;

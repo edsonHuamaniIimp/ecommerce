@@ -1503,6 +1503,18 @@ export const CUOTAS_DIAS_MIN_ENTRE = 1;
 /** Tope absoluto del cronograma de cuotas (fecha ISO yyyy-mm-dd). */
 export const CUOTAS_FECHA_MAXIMA = "2027-07-15";
 
+/**
+ * Acuerdo PERUMIN 38 (correo de Finanzas del 17-12-2026): las solicitudes hasta esta fecha (inclusive, hora Lima)
+ * pueden ir en 2 cuotas; desde el dia siguiente solo en 1 cuota.
+ */
+export const CUOTAS_FECHA_LIMITE_DOS_CUOTAS = "2027-05-15";
+
+/**
+ * Plazo (dias calendario desde la solicitud) de la primera cuota cuando ya no queda un hito fijo del cronograma.
+ * 2 cuotas: cuota 1 a este plazo y cuota 2 en `CUOTAS_FECHA_MAXIMA`; 1 cuota: este plazo, sin pasar el tope.
+ */
+export const CUOTAS_DIAS_PLAZO_RELATIVO = 30;
+
 /** Maximo de bytes para la foto de una persona en servicio-persona (5 MB). */
 export const FOTO_PERSONA_MAX_BYTES = 5 * 1024 * 1024;
 

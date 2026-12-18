@@ -22,6 +22,8 @@ interface Props {
   onAceptaRepresentanteChange: (v: boolean) => void;
   /** Eventos con contrato posterior: la nota final no debe mencionar contrato. */
   sinContrato?: boolean;
+  /** Acuerdo PERUMIN 38: el resumen muestra solo el porcentaje de cada cuota, sin su fecha de vencimiento. */
+  ocultarFechas?: boolean;
 }
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -48,7 +50,7 @@ function CardResumen({ titulo, icono, badge, children }: { titulo: string; icono
   );
 }
 
-export function StepConfirmacion({ datos, selectedLabels, selectedCount, docsCount, cuotasPago, confirmado, onConfirmadoChange, aceptaRepresentante, onAceptaRepresentanteChange, sinContrato = false }: Props) {
+export function StepConfirmacion({ datos, selectedLabels, selectedCount, docsCount, cuotasPago, confirmado, onConfirmadoChange, aceptaRepresentante, onAceptaRepresentanteChange, sinContrato = false, ocultarFechas = false }: Props) {
   const [termsOpen, setTermsOpen] = useState(false);
   const esFactura = datos.tipoComprobante === TIPOS_COMPROBANTE.FACTURA;
   const comprobante = esFactura ? "Factura" : datos.tipoComprobante === TIPOS_COMPROBANTE.BOLETA ? "Boleta" : "-";
@@ -94,7 +96,7 @@ export function StepConfirmacion({ datos, selectedLabels, selectedCount, docsCou
           <Row
             key={`${i}-${cuota.fecha}`}
             label={`Cuota ${i + 1}`}
-            value={`${cuota.porcentaje}% · ${dateUtils.format(cuota.fecha, { idioma: "es" })}`}
+            value={ocultarFechas ? `${cuota.porcentaje}%` : `${cuota.porcentaje}% · ${dateUtils.format(cuota.fecha, { idioma: "es" })}`}
           />
         ))}
       </CardResumen>

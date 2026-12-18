@@ -1,4 +1,4 @@
-import { CUOTAS_DIAS_MIN_ENTRE, CUOTAS_FECHA_MAXIMA, CUOTAS_MESES_MAX_POR_CUOTA, CUOTAS_PORCENTAJE_PASO, CUOTAS_PORCENTAJE_TOTAL, CUOTAS_PORCENTAJE_TOLERANCIA, HITOS_CUOTAS, MAX_CUOTAS_PERSONALIZADAS, MODALIDADES_CUOTAS, MODOS_CUOTAS, MODOS_PAGO, PORCENTAJES_POR_MODALIDAD, type ModalidadCuotas } from "@/lib/shared/constants";
+import { CUOTAS_DIAS_MIN_ENTRE, CUOTAS_DIAS_PLAZO_RELATIVO, CUOTAS_FECHA_LIMITE_DOS_CUOTAS, CUOTAS_FECHA_MAXIMA, CUOTAS_MESES_MAX_POR_CUOTA, CUOTAS_PORCENTAJE_PASO, CUOTAS_PORCENTAJE_TOTAL, CUOTAS_PORCENTAJE_TOLERANCIA, HITOS_CUOTAS, MAX_CUOTAS_PERSONALIZADAS, MODALIDADES_CUOTAS, MODOS_CUOTAS, MODOS_PAGO, PORCENTAJES_POR_MODALIDAD, type ModalidadCuotas } from "@/lib/shared/constants";
 import { dateUtils } from "./date";
 import { calcularImportes, redondear2, sumarMontos } from "./importes";
 
@@ -214,18 +214,41 @@ export function esModalidadCuotas(cantidad: number): cantidad is ModalidadCuotas
 }
 
 /**
- * Fechas del primer cronograma de la modalidad cuyas fechas son estrictamente
- * posteriores a `hoyISO`. Devuelve null si la modalidad no esta disponible
- * (todas sus fechas ya vencieron o la reserva cae en el primer hito).
+ * Fechas del primer cronograma fijo de la modalidad cuyas fechas son estrictamente
+ * posteriores a `hoyISO`; si ya no queda ninguno, el cronograma relativo a la solicitud.
+ * 2 cuotas solo hasta `CUOTAS_FECHA_LIMITE_DOS_CUOTAS`. Devuelve null si la modalidad no esta disponible.
  */
 export function cronogramaPredeterminado(
   cantidad: number,
   hoyISO: string = dateUtils.todayLimaInputValue(),
 ): string[] | null {
   if (!esModalidadCuotas(cantidad)) return null;
+  if (cantidad === MODALIDADES_CUOTAS.DOS && hoyISO > CUOTAS_FECHA_LIMITE_DOS_CUOTAS) return null;
   const opciones = CRONOGRAMAS[cantidad];
   const encontrado = opciones.find((fechas) => fechas.every((fecha) => fecha > hoyISO));
-  return encontrado ? [...encontrado] : null;
+  if (encontrado) return [...encontrado];
+  return cronogramaRelativo(cantidad, hoyISO);
+}
+
+/** Suma dias calendario a una fecha ISO (yyyy-mm-dd) sin depender de la zona horaria. */
+export function sumarDiasISO(fechaISO: string, dias: number): string {
+  const [anio, mes, dia] = fechaISO.split("-").map(Number);
+  const fecha = new Date(Date.UTC(anio ?? 1970, (mes ?? 1) - 1, (dia ?? 1) + dias));
+  return fecha.toISOString().slice(0, 10);
+}
+
+/**
+ * Cronograma cuando ya no queda un hito fijo (acuerdo PERUMIN 38 del 17-12-2026): la primera cuota vence a
+ * `CUOTAS_DIAS_PLAZO_RELATIVO` dias de la solicitud, sin pasar `CUOTAS_FECHA_MAXIMA`; en 2 cuotas la segunda vence
+ * en `CUOTAS_FECHA_MAXIMA`. 3 cuotas no tiene cronograma relativo (se cierra con su ultimo hito).
+ */
+function cronogramaRelativo(cantidad: ModalidadCuotas, hoyISO: string): string[] | null {
+  if (cantidad === MODALIDADES_CUOTAS.TRES) return null;
+  const aPlazo = sumarDiasISO(hoyISO, CUOTAS_DIAS_PLAZO_RELATIVO);
+  const primera = aPlazo < CUOTAS_FECHA_MAXIMA ? aPlazo : CUOTAS_FECHA_MAXIMA;
+  if (primera <= hoyISO) return null;
+  if (cantidad === MODALIDADES_CUOTAS.UNA) return [primera];
+  return primera < CUOTAS_FECHA_MAXIMA ? [primera, CUOTAS_FECHA_MAXIMA] : null;
 }
 
 /** Configuracion porcentaje/fecha por defecto para el wizard (sin montos). */

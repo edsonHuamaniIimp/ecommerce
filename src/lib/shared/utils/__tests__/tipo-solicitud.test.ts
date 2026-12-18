@@ -4,6 +4,7 @@ import {
   bandejaDeSolicitud,
   esSolicitudAdministrativa,
   esSolicitudConAuspicios,
+  ocultaFechasCuotasAlCrear,
   puedeAccederABandeja,
   rutaBandejaSolicitud,
 } from "../tipo-solicitud";
@@ -21,6 +22,13 @@ describe("tipo de solicitud", () => {
     expect(esSolicitudConAuspicios(TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO)).toBe(true);
     expect(esSolicitudConAuspicios(TIPOS_SOLICITUD.RESERVA_EMPRESA)).toBe(false);
     expect(esSolicitudConAuspicios(null)).toBe(false);
+  });
+
+  it("solo las solicitudes regulares nuevas ocultan al cliente las fechas de sus cuotas", () => {
+    expect(ocultaFechasCuotasAlCrear(null)).toBe(true);
+    expect(ocultaFechasCuotasAlCrear(undefined)).toBe(true);
+    expect(ocultaFechasCuotasAlCrear(TIPOS_SOLICITUD.RESERVA_EMPRESA)).toBe(false);
+    expect(ocultaFechasCuotasAlCrear(TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO)).toBe(false);
   });
 });
 

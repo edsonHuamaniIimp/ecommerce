@@ -35,6 +35,14 @@ export function cuotasConPorcentajeEntero(tipo: string | null | undefined): bool
   return !esSolicitudConAuspicios(tipo);
 }
 
+/**
+ * Acuerdo PERUMIN 38 (17-12-2026): las solicitudes regulares NUEVAS ocultan al cliente las fechas de vencimiento de
+ * sus cuotas (contrato y web). Las administrativas (pabellones, stands y auspicios) siguen mostrandolas.
+ */
+export function ocultaFechasCuotasAlCrear(tipo: string | null | undefined): boolean {
+  return !esSolicitudAdministrativa(tipo);
+}
+
 /** Bandeja (filtro) a la que pertenece una solicitud: sin tipo = regular. */
 export function bandejaDeSolicitud(tipo: string | null | undefined): SolicitudesFiltroTipo {
   if (tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA) return SOLICITUDES_FILTRO_TIPO.RESERVA_EMPRESA;

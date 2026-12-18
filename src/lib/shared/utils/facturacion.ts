@@ -21,13 +21,18 @@ export function solicitudFacturaHabilitada(
   return dias === null || dias <= 0;
 }
 
-/** Texto de disponibilidad para botones/tooltips. */
+/**
+ * Texto de disponibilidad para botones/tooltips. Con `ocultarFechas` (acuerdo PERUMIN 38) no se dice cuantos dias
+ * faltan: el conteo dejaria deducir la fecha de vencimiento de la cuota.
+ */
 export function textoSolicitudFactura(
   fechaCuota: string | null | undefined,
   numeroCuota?: number | null,
+  opciones?: { ocultarFechas?: boolean },
 ): string {
   if (numeroCuota === 1) return "Solicitar factura";
   const dias = diasParaHabilitarSolicitudFactura(fechaCuota);
   if (dias === null || dias <= 0) return "Solicitar factura";
+  if (opciones?.ocultarFechas) return "Solicitud aún no disponible para esta cuota";
   return `Solicitud disponible en ${dias} día${dias === 1 ? "" : "s"} (30 días antes de la cuota)`;
 }

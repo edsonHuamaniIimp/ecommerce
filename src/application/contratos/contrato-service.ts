@@ -28,6 +28,7 @@ import type { StorageAdapter } from "@/lib/server/storage";
 import { DomainError } from "@/lib/server/router";
 import { API_ERROR_CODES, CONTRATO_TITULARES, MOTIVOS_CONTRATO_TITULAR, MOTIVOS_CONTRATO_TITULAR_MENSAJES, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR, CUOTA_MONTO_MINIMO, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD, IDIOMAS, MAX_CUOTAS_PAGO, MAX_CUOTAS_PERSONALIZADAS, MODOS_CUOTAS, MODOS_PAGO, ORIGENES_DOCUMENTO, PERMISSIONS, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_PERSONA, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_CONTRATO, TIPOS_DOCUMENTO_SOLICITUD, type ContratoTitular, type Idioma, type ModoCuotas, type TipoContrato, type TipoDescuentoGlobal } from "@/lib/shared/constants";
 import { esContratoOperador, resolverTipoContrato } from "@/lib/shared/utils/tipo-contrato";
+import { ocultaFechasCuotasAlCrear } from "@/lib/shared/utils/tipo-solicitud";
 import { modoCuotasSolicitado, planPorMontoValidado, type CuotaSolicitada } from "@/application/contratos/cuotas-por-monto";
 import { ALERTA_CLAVES } from "@/lib/shared/alert-templates";
 import { resolverIdiomaDestinatario } from "@/application/idioma/resolver-idioma";
@@ -601,6 +602,7 @@ export class ContratoApplicationService {
           ? { ...input.contrato, correoContacto: input.contrato.correoContacto?.trim() || contratoSnapshot?.correoContacto }
           : contratoSnapshot,
       terceroPagador: titular?.pagador ?? null,
+      ocultarFechasCuotas: detalle.ocultarFechasCuotas === true,
       pais: detalle.pais ?? null,
       tablaEconomica,
       auspicios: auspiciosContrato,
@@ -889,6 +891,8 @@ export class ContratoApplicationService {
       moneda,
       firmaExhibidorBase64: input.firmaExhibidorBase64,
       contrato: input.contrato,
+      /* El borrador es de una solicitud regular nueva (wizard del mapa): ya nace sin fechas visibles. */
+      ocultarFechasCuotas: ocultaFechasCuotasAlCrear(null),
       estamparFirmas: Boolean(input.firmaExhibidorBase64),
       base,
     });
@@ -1183,6 +1187,8 @@ export class ContratoApplicationService {
     contrato?: DatosContrato | null;
     /** Empresa de facturacion que paga cuando el titular es la empresa solicitante (Anexo 2). */
     terceroPagador?: TerceroPagadorContrato | null;
+    /** true = el cronograma del Anexo 2 muestra solo porcentaje y monto de cada cuota, sin su fecha de vencimiento. */
+    ocultarFechasCuotas?: boolean;
     /** Sellos vectoriales (uno por firmante, principal primero). */
     sellosFirmantes?: SelloVectorialFirma[];
     /** true = estampar imagenes reales de firma (solo al firmar). */
@@ -1197,6 +1203,9 @@ export class ContratoApplicationService {
     const esTresCuotas = params.modalidad === MODOS_PAGO.TRES_CUOTAS;
     const esPersonalizado = params.modalidad === MODOS_PAGO.PERSONALIZADO;
     const fechaCorta = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
+    /* Acuerdo PERUMIN 38: en las solicitudes regulares nuevas el cliente no ve la fecha de vencimiento de cada cuota. */
+    const mostrarFechaCuota = params.ocultarFechasCuotas !== true;
+    const fechaCuota = (iso: string | null) => (mostrarFechaCuota ? fechaCorta(iso) : "");
 
     const hoy = dateUtils.now();
     const fechaFirma = `${String(hoy.getDate()).padStart(2, "0")}/${String(hoy.getMonth() + 1).padStart(2, "0")}/${hoy.getFullYear()}`;
@@ -1418,7 +1427,8 @@ export class ContratoApplicationService {
         numero: plan[indice]?.numero,
         porcentaje: porcentajeVisible(plan[indice]?.porcentaje ?? 0),
         monto: monto(cents / 100),
-        fecha: fechaCorta(plan[indice]?.fechaVencimiento ?? null),
+        fecha: fechaCuota(plan[indice]?.fechaVencimiento ?? null),
+        mostrar_fecha: mostrarFechaCuota,
         simbolo: simboloMoneda(params.moneda),
       }));
     const montoCents = (cents: number | undefined) => monto((cents ?? 0) / 100);
@@ -1503,7 +1513,8 @@ export class ContratoApplicationService {
         numero: c.numero,
         porcentaje: porcentajeVisible(c.porcentaje),
         monto: monto(c.monto),
-        fecha: fechaCorta(c.fechaVencimiento),
+        fecha: fechaCuota(c.fechaVencimiento),
+        mostrar_fecha: mostrarFechaCuota,
         simbolo: simboloMoneda(params.moneda),
       })),
       firmante_nombre_cargo: [

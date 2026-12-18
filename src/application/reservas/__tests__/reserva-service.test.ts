@@ -416,6 +416,7 @@ describe("ReservaApplicationService - moneda del contrato", () => {
       { moneda: "PEN", tipoCambio: 3.75 },
       undefined,
       null,
+      true, // solicitud regular nueva: el cliente no ve las fechas de sus cuotas (acuerdo PERUMIN 38)
     );
     expect(solicitudesRepo.guardarPlanCuotas).toHaveBeenCalledWith(
       "sol-1",

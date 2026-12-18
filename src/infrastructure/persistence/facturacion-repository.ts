@@ -66,6 +66,8 @@ interface FacturacionRaw {
     requisitosFacturacion: unknown | null;
     /** Facturacion anticipada (alquiler regular): cobra antes de la aprobacion del SGC. */
     facturacionAnticipadaAt: Date | null;
+    /** Acuerdo PERUMIN 38: el cliente no ve las fechas de vencimiento de las cuotas. */
+    ocultarFechasCuotas: boolean;
     sgcExpediente: { lifecycleStatus: string | null } | null;
     gessStand: { standCode: string; empresa: string | null } | null;
     stands: Array<{ gessStand: { standCode: string; empresa: string | null } | null }>;
@@ -89,6 +91,7 @@ const SOLICITUD_SELECT = {
   datosFacturacion: true,
   requisitosFacturacion: true,
   facturacionAnticipadaAt: true,
+  ocultarFechasCuotas: true,
   sgcExpediente: { select: { lifecycleStatus: true } },
   gessStand: { select: { standCode: true, empresa: true } },
   stands: { include: { gessStand: { select: { standCode: true, empresa: true } } } },
@@ -139,6 +142,7 @@ function toRow(r: FacturacionRaw, empresasPorUsuario: ReadonlyMap<string, string
     iimpContrato: r.solicitud.iimpContrato ?? null,
     iimpCuentaCorriente: r.solicitud.iimpCuentaCorriente ?? null,
     tipoSolicitud: r.solicitud.tipo ?? null,
+    ocultarFechasCuotas: r.solicitud.ocultarFechasCuotas === true,
     pendienteAprobacionLegal: pendienteAprobacionLegal({
       facturacionAnticipadaAt: r.solicitud.facturacionAnticipadaAt,
       sgcLifecycleStatus: r.solicitud.sgcExpediente?.lifecycleStatus ?? null,

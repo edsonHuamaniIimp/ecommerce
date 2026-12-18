@@ -6,6 +6,10 @@ import { useEffect, useState } from "react";
 import { ETAPAS_ENVIO_RESERVA, RESERVA_STEPS } from "@/lib/shared/constants";
 import type { EtapaEnvioReserva, ReservaStep } from "@/lib/shared/constants";
 import { codigoComercialStand } from "@/lib/shared/utils/stand-codigo";
+import { ocultaFechasCuotasAlCrear } from "@/lib/shared/utils/tipo-solicitud";
+
+/** El wizard del mapa crea solicitudes regulares nuevas: acuerdo PERUMIN 38, sin fechas de cuotas visibles al cliente. */
+const ocultarFechasCuotas = ocultaFechasCuotasAlCrear(null);
 import { StepIndicator } from "./step-indicator";
 import { StepDatos } from "./step-datos";
 import { StepContrato } from "./step-contrato";
@@ -223,6 +227,7 @@ export function ReservaModal(props: Props) {
                   configCuotas={configCuotas}
                   cuotas={cuotasPago}
                   onCuotasChange={onCuotasPagoChange}
+                  ocultarFechas={ocultarFechasCuotas}
                   contratoDatos={contratoDatos}
                   onContratoDatosChange={onContratoDatosChange}
                   contrato={contrato}
@@ -261,6 +266,7 @@ export function ReservaModal(props: Props) {
               aceptaRepresentante={aceptaRepresentante}
               onAceptaRepresentanteChange={onAceptaRepresentanteChange}
               sinContrato={sinContrato}
+              ocultarFechas={ocultarFechasCuotas}
                 />
               )}
             </>

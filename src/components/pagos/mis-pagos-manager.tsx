@@ -155,6 +155,8 @@ export function MisPagosManager({ empresaVerComoId }: { empresaVerComoId?: strin
   const totalPages = Math.max(1, Math.ceil(total / perPage));
 
   const renderCuotas = (row: PagoRowDTO) => {
+    /* Acuerdo PERUMIN 38: solicitudes nuevas sin fechas de vencimiento visibles (ni conteos que las delaten). */
+    const ocultarFechas = row.ocultarFechasCuotas === true;
     /* Cuota donde se sugiere registrar la reserva cuando la solicitud aun no se envio. */
     const cuotaSugerida = row.cuotas.find((c) => c.estado !== ESTADOS_CUOTA.PAGADO) ?? row.cuotas[0];
     /* Cuota de origen de la declaracion de requisitos (para completarla si quedo vacia). */
@@ -189,7 +191,9 @@ export function MisPagosManager({ empresaVerComoId }: { empresaVerComoId?: strin
             {cuotaSugerida && solicitudHabilitada
               ? ` Usa el ícono de solicitud de la cuota ${cuotaSugerida.numero}.`
               : diasParaSolicitud !== null && diasParaSolicitud > 0
-                ? ` Se habilita en ${diasParaSolicitud} día${diasParaSolicitud === 1 ? "" : "s"} (30 días antes de la fecha de la cuota).`
+                ? ocultarFechas
+                  ? " Se habilitará más adelante."
+                  : ` Se habilita en ${diasParaSolicitud} día${diasParaSolicitud === 1 ? "" : "s"} (30 días antes de la fecha de la cuota).`
                 : ""}
           </span>
         </div>
@@ -255,9 +259,11 @@ export function MisPagosManager({ empresaVerComoId }: { empresaVerComoId?: strin
                 {cuota.numero}
               </span>
                 <span className="font-semibold text-foreground">{numberUtils.monto(cuota.monto, row.moneda, { decimales: 2 })}</span>
-              <span className="text-muted-foreground">
-                Vence: {dateUtils.format(cuota.fechaVencimiento)}
-              </span>
+              {!ocultarFechas && (
+                <span className="text-muted-foreground">
+                  Vence: {dateUtils.format(cuota.fechaVencimiento)}
+                </span>
+              )}
               <span className="text-muted-foreground">
                 {(cuota.documentoSieFechaEmision ?? cuota.iimpDocumento?.fechaEmision)
                   ? `Factura emitida: ${dateUtils.format(cuota.documentoSieFechaEmision ?? cuota.iimpDocumento?.fechaEmision)}`
@@ -270,7 +276,9 @@ export function MisPagosManager({ empresaVerComoId }: { empresaVerComoId?: strin
                 <span className="text-[10px] font-semibold text-warning">
                   {solicitudFacturaHabilitada(cuota.fechaVencimiento, cuota.numero)
                     ? "Solicitar factura aquí"
-                    : `Disponible en ${diasParaHabilitarSolicitudFactura(cuota.fechaVencimiento)} día(s)`}
+                    : ocultarFechas
+                      ? "Aún no disponible"
+                      : `Disponible en ${diasParaHabilitarSolicitudFactura(cuota.fechaVencimiento)} día(s)`}
                 </span>
               )}
               {cuotaSeguimiento?.id === cuota.id && (
@@ -278,7 +286,7 @@ export function MisPagosManager({ empresaVerComoId }: { empresaVerComoId?: strin
                   {facturaEmitida
                     ? "Factura emitida · pendiente de pago"
                     : `Siguiente cuota${
-                        diasParaPendiente !== null
+                        !ocultarFechas && diasParaPendiente !== null
                           ? diasParaPendiente < 0
                             ? " · fecha de vencimiento pasada"
                             : diasParaPendiente === 0
@@ -378,7 +386,7 @@ export function MisPagosManager({ empresaVerComoId }: { empresaVerComoId?: strin
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent side="top">
-                      <span>{soloLectura ? `Solo lectura: ${textoSolicitudFactura(cuota.fechaVencimiento, cuota.numero)}` : textoSolicitudFactura(cuota.fechaVencimiento, cuota.numero)}</span>
+                      <span>{soloLectura ? `Solo lectura: ${textoSolicitudFactura(cuota.fechaVencimiento, cuota.numero, { ocultarFechas })}` : textoSolicitudFactura(cuota.fechaVencimiento, cuota.numero, { ocultarFechas })}</span>
                     </TooltipContent>
                   </Tooltip>
                 )}

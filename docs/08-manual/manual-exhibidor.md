@@ -303,7 +303,9 @@ Menú **"Mis pagos"**. Muestra el **plan de cuotas** de sus reservas aprobadas.
 
 ### 7.1 Cuotas
 
-- Cada cuota muestra: **número, monto, fecha de vencimiento, estado** y sus acciones.
+- Cada cuota muestra: **número, monto, estado** y sus acciones. Las reservas hechas
+  antes del 18/12/2026 también muestran su **fecha de vencimiento**; en las nuevas, el
+  IIMP coordina con usted la fecha de cada pago.
 - Las cuotas **no son editables** aquí: usted elige su plan al reservar y, después, solo
   el IIMP puede cambiar montos o fechas (con una adenda). En esta vista solo puede
   **adjuntar el voucher** y los documentos de pago.

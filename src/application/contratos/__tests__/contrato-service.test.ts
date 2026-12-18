@@ -1489,7 +1489,9 @@ describe("ContratoApplicationService.generar (RF-11)", () => {
     const texto = textoDocx(buffer);
     expect(texto).toContain("Modalidad 4 X:");
     expect(texto).toContain("Cuota 4: 25% del total");
-    expect(texto).toContain("30/04/2027");
+    /* El borrador es de una solicitud regular nueva: sin fechas de vencimiento visibles (acuerdo PERUMIN 38). */
+    expect(texto).not.toContain("30/04/2027");
+    expect(texto).not.toContain("- vence:");
   });
 });
 
@@ -1531,6 +1533,45 @@ describe("ContratoApplicationService.generar — el cliente no modifica cuotas",
       SOLICITUD,
       expect.objectContaining({ cuotas: [expect.objectContaining({ porcentaje: 100 })] }),
     );
+  });
+});
+
+describe("ContratoApplicationService.generar — fechas de cuotas ocultas al cliente (acuerdo PERUMIN 38)", () => {
+  const SOLICITUD = "11111111-1111-4111-8111-111111111111";
+  const planGuardado = {
+    modalidad: "cuotas",
+    cuotas: [
+      { numero: 1, porcentaje: 50, monto: 1180, fechaVencimiento: "2099-01-15" },
+      { numero: 2, porcentaje: 50, monto: 1180, fechaVencimiento: "2099-03-15" },
+    ],
+  };
+
+  it("la solicitud marcada muestra en el Anexo 2 solo porcentaje y monto de cada cuota", async () => {
+    const { svc, storage, solicitudes } = build({ detalle: { planCuotas: planGuardado, ocultarFechasCuotas: true } as never });
+
+    await svc.generar({ solicitudId: SOLICITUD, userSub: "user-1", userPermissions: [] });
+
+    const texto = textoDocx(vi.mocked(storage.upload).mock.calls[0]?.[0] as Buffer);
+    expect(texto).toContain("Cuota 1: 50% del total");
+    expect(texto).toContain("Cuota 2: 50% del total");
+    expect(texto).not.toContain("15/01/2099");
+    expect(texto).not.toContain("15/03/2099");
+    expect(texto).not.toContain("- vence:");
+    /* Las fechas se conservan para la administracion. */
+    expect(solicitudes.guardarPlanCuotas).toHaveBeenCalledWith(
+      SOLICITUD,
+      expect.objectContaining({ cuotas: [expect.objectContaining({ fechaVencimiento: "2099-01-15" }), expect.objectContaining({ fechaVencimiento: "2099-03-15" })] }),
+    );
+  });
+
+  it("las solicitudes anteriores (sin la marca) siguen mostrando la fecha de cada cuota", async () => {
+    const { svc, storage } = build({ detalle: { planCuotas: planGuardado } as never });
+
+    await svc.generar({ solicitudId: SOLICITUD, userSub: "user-1", userPermissions: [] });
+
+    const texto = textoDocx(vi.mocked(storage.upload).mock.calls[0]?.[0] as Buffer);
+    expect(texto).toContain("- vence: 15/01/2099");
+    expect(texto).toContain("- vence: 15/03/2099");
   });
 });
 

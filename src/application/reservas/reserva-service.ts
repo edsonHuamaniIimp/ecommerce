@@ -14,7 +14,7 @@ import { esEmpresaDuenaPreReserva } from "@/lib/shared/utils/estado-stand";
 import type { EmpresaViewer } from "@/lib/shared/utils/estado-stand";
 import { aplicarDescuentoMonto, aplicarDescuentoNeto, calcularImportes, descuentoMontoValido, descuentoPorcentajeValido, redondear2 } from "@/lib/shared/utils/importes";
 import { convertirImporteEntreMonedas, convertirNeto, esMonedaContrato, tipoCambioValido, type MonedaContrato } from "@/lib/shared/utils/moneda";
-import { esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
+import { esSolicitudConAuspicios, ocultaFechasCuotasAlCrear } from "@/lib/shared/utils/tipo-solicitud";
 import type { SolicitudAuspicioInput } from "@/domain/models/solicitud-auspicio";
 import { configCuotasValida, cuotasCoincidenConfig, fechasCuotasEstructuralmenteValidas, modalidadDeCuotas, porcentajesValidos, planCuotasConFechas } from "@/lib/shared/utils/cuotas";
 import { esStandComercialReservable, resolverPrecioStand } from "@/lib/shared/utils/precio-stand";
@@ -791,6 +791,7 @@ export class ReservaApplicationService {
           { moneda, tipoCambio },
           request.tipo,
           request.tipoContrato ?? null,
+          ocultaFechasCuotasAlCrear(request.tipo),
         );
         if (auspiciosPersistir.length > 0) await this.solicitudesRepo.guardarAuspicios(solicitudId, auspiciosPersistir);
         if (!request.omitirRevisiones) {

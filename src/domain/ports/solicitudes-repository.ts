@@ -97,6 +97,8 @@ export interface ISolicitudesRepository {
       moneda?: { moneda: string; tipoCambio: number | null },
       tipo?: string | null,
       tipoContrato?: string | null,
+      /** true = el cliente no ve las fechas de vencimiento de las cuotas (contrato y web). */
+      ocultarFechasCuotas?: boolean,
     ): Promise<string>;
   /** Pivote solicitud-auspicio: guarda las referencias y snapshots de los auspicios de la solicitud. */
   guardarAuspicios(solicitudId: string, auspicios: SolicitudAuspicioInput[]): Promise<void>;

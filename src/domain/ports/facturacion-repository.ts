@@ -53,6 +53,8 @@ export interface FacturacionRow {
   iimpCuentaCorriente: string | null;
   /** Tipo de solicitud: null = flujo regular; reserva_empresa = reserva administrativa. */
   tipoSolicitud: string | null;
+  /** Acuerdo PERUMIN 38: el cliente no ve las fechas de vencimiento de las cuotas (la administracion si). */
+  ocultarFechasCuotas?: boolean;
   /**
    * Facturacion anticipada (alquiler regular) y el SGC aun no aprueba el contrato. Solo informativo:
    * sus cuotas se facturan en el SIE como las de cualquier otra solicitud.

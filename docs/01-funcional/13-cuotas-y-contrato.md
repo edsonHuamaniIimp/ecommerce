@@ -56,6 +56,12 @@ La configuración personalizada se guarda por empresa en `empresa.config_cuotas`
 Se usa el primer cronograma cuyas fechas sean **estrictamente posteriores** a la fecha
 de reserva (hora `America/Lima`). Si la reserva cae en un hito, ese hito no se usa.
 
+**Acuerdo PERUMIN 38 (correo de Finanzas del 17-12-2026):** las solicitudes hasta el
+**15/05/2027** pueden ir en 2 cuotas; desde el **16/05/2027** solo en 1 cuota. Cuando ya
+no queda un hito fijo, el cronograma se calcula desde la fecha de la solicitud
+(`CUOTAS_DIAS_PLAZO_RELATIVO` = 30 días, tope `CUOTAS_FECHA_MAXIMA` = 15/07/2027).
+Las excepciones las autoriza la gerencia con el cronograma personalizado (Modalidad 4).
+
 **3 cuotas (40% / 30% / 30%)**
 
 | Reserva | Cuota 1 | Cuota 2 | Cuota 3 |
@@ -71,7 +77,8 @@ de reserva (hora `America/Lima`). Si la reserva cae en un hito, ese hito no se u
 | Antes del 2026-11-15 | 2026-11-15 | 2027-06-15 |
 | 2026-11-15 al 2027-01-14 | 2027-01-15 | 2027-06-15 |
 | 2027-01-15 al 2027-03-14 | 2027-03-15 | 2027-06-15 |
-| Desde el 2027-03-15 | No disponible | — |
+| 2027-03-15 al 2027-05-15 | Solicitud + 30 días | 2027-07-15 |
+| Desde el 2027-05-16 | No disponible (solo 1 cuota) | — |
 
 **1 cuota (100%)**
 
@@ -79,7 +86,8 @@ de reserva (hora `America/Lima`). Si la reserva cae en un hito, ese hito no se u
 |---|---|
 | Antes del 2026-11-15 | 2026-11-15 |
 | 2026-11-15 al 2027-06-14 | 2027-06-15 |
-| Desde el 2027-06-15 | No disponible |
+| 2027-06-15 al 2027-07-14 | Solicitud + 30 días, sin pasar el 2027-07-15 |
+| Desde el 2027-07-15 | No disponible |
 
 ### 3.3 Reglas de UI
 
@@ -157,6 +165,21 @@ Cuota 3: 25% del total - US$ 1,475.00 - vence: 15/06/2027
 
 Las fechas del texto legal de la Modalidad 3 (30/45 días hábiles) se mantienen y
 conviven con las fechas fijas del cronograma. Legal aprobó esta coexistencia.
+
+### 5.1 Fechas ocultas al cliente (acuerdo PERUMIN 38, 17-12-2026)
+
+Las solicitudes **regulares nuevas** se crean con `solicitud.ocultar_fechas_cuotas = true`
+(`ocultaFechasCuotasAlCrear`). En ellas el cliente ve solo el **porcentaje y el monto** de
+cada cuota:
+
+- Contrato (Anexo 2, ES/EN): `Cuota 1: 50% del total - US$ 2,950.00` (sin `- vence:`).
+- Wizard de reserva (pasos Cuotas y Confirmar) y **Mis pagos**: sin fecha de vencimiento
+  ni conteos de días que la delaten.
+
+Las fechas se siguen guardando y usando internamente (SIE, ventana de 30 días para pedir
+factura, cobranza) y la administración las ve en Solicitudes y Facturación. Las solicitudes
+anteriores (`false`) y las administrativas (pabellones, stands y auspicios) siguen
+mostrando sus fechas.
 
 ## 6. Persistencia y regeneración
 

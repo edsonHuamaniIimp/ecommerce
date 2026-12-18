@@ -113,6 +113,8 @@ describe("ReservaApplicationService - solicitud con auspicios", () => {
     expect(res.ok).toBe(true);
     expect(vi.mocked(solicitudesRepo.crearSolicitud).mock.calls[0]?.[6]).toBe(TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO);
     expect(vi.mocked(solicitudesRepo.crearSolicitud).mock.calls[0]?.[7]).toBe(TIPOS_CONTRATO.OPERADOR_AUSPICIOS);
+    /* Stands y auspicios siguen mostrando las fechas de sus cuotas al cliente. */
+    expect(vi.mocked(solicitudesRepo.crearSolicitud).mock.calls[0]?.[8]).toBe(false);
     expect(solicitudesRepo.guardarAuspicios).toHaveBeenCalledWith("sol-1", [
       expect.objectContaining({ codAuspicio: 7, importe: 1000, importeContrato: 1000 }),
     ]);

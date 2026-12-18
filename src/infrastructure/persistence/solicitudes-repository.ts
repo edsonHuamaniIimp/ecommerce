@@ -480,6 +480,7 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
     facturacionAnticipadaPor: row.facturacionAnticipadaPor ?? null,
     contratoTitular: esContratoTitular(row.contratoTitular) ? row.contratoTitular : null,
     rucCuenta,
+    ocultarFechasCuotas: row.ocultarFechasCuotas === true,
     sgcEstadoEnvio: row.sgcExpediente?.estadoEnvio ?? null,
     sgcLifecycleStatus: row.sgcExpediente?.lifecycleStatus ?? null,
     sgcStage: row.sgcExpediente?.stage ?? null,
@@ -971,9 +972,11 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
     moneda?: { moneda: string; tipoCambio: number | null },
     tipo?: string | null,
     tipoContrato?: string | null,
+    ocultarFechasCuotas?: boolean,
   ): Promise<string> {
     const created = await prisma.solicitud.create({
       data: {
+        ocultarFechasCuotas: ocultarFechasCuotas === true,
         gessStandId: standIds.length === 1 ? standIds[0] : null,
         userId: userId ?? null,
         email: email ?? null,

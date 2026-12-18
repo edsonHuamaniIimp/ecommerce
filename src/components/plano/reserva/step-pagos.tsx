@@ -25,6 +25,8 @@ interface Props {
   configCuotas: ConfigCuotasEmpresa | null;
   /** Cuotas configuradas por el cliente: porcentaje + fecha (1..N, hasta 9). */
   cuotas: CuotaConfig[];
+  /** Acuerdo PERUMIN 38: el cliente ve solo porcentaje y monto de cada cuota, sin su fecha de vencimiento. */
+  ocultarFechas?: boolean;
   onCuotasChange: (cuotas: CuotaConfig[]) => void;
   /** Datos del exhibidor que van al cuerpo del contrato. */
   contratoDatos: DatosContratoForm;
@@ -45,7 +47,7 @@ const OPCIONES: Array<{ cantidad: ModalidadCuotas; etiqueta: string; detalle: st
  * Paso 2: el cliente elige una modalidad de pago fija. Las fechas y porcentajes
  * los determina el cronograma del contrato; no se editan a mano.
  */
-export function StepPagos({ precios, moneda, tipoCambio, onMonedaChange, configCuotas, cuotas, onCuotasChange, contratoDatos, onContratoDatosChange, contrato, sinContrato = true }: Props) {
+export function StepPagos({ precios, moneda, tipoCambio, onMonedaChange, configCuotas, cuotas, onCuotasChange, contratoDatos, onContratoDatosChange, contrato, sinContrato = true, ocultarFechas = false }: Props) {
   const netoUsd = precios.reduce((s, p) => s + p, 0);
   const penDisponible = tipoCambioValido(tipoCambio);
   const monedaEfectiva = moneda === MONEDAS_CONTRATO.PEN && !penDisponible
@@ -162,8 +164,9 @@ export function StepPagos({ precios, moneda, tipoCambio, onMonedaChange, configC
       <div className="flex items-start gap-3 rounded-xl border border-info/30 bg-info/10 px-3.5 py-3">
         <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-info" />
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Elige la modalidad de pago. El porcentaje y las fechas de cada cuota se toman del
-          cronograma del contrato y no se editan manualmente.
+          {ocultarFechas
+            ? "Elige la modalidad de pago. El porcentaje de cada cuota se toma del cronograma del contrato y no se edita manualmente."
+            : "Elige la modalidad de pago. El porcentaje y las fechas de cada cuota se toman del cronograma del contrato y no se editan manualmente."}
         </p>
       </div>
 
@@ -240,19 +243,23 @@ export function StepPagos({ precios, moneda, tipoCambio, onMonedaChange, configC
           <div className="space-y-3 px-3 py-3">
             <p className="text-[11px] leading-relaxed text-muted-foreground">
               {porcentajesFijos
-                ? "El IIMP definió las cuotas, fechas y porcentajes. Revisa el cronograma; estos valores no se editan."
-                : "Estas son las cuotas y fechas asignadas a tu empresa. Puedes ajustar el porcentaje de cada cuota; la suma debe ser 100%."}
+                ? (ocultarFechas
+                  ? "El IIMP definió las cuotas y sus porcentajes. Revisa el cronograma; estos valores no se editan."
+                  : "El IIMP definió las cuotas, fechas y porcentajes. Revisa el cronograma; estos valores no se editan.")
+                : (ocultarFechas
+                  ? "Estas son las cuotas asignadas a tu empresa. Puedes ajustar el porcentaje de cada cuota; la suma debe ser 100%."
+                  : "Estas son las cuotas y fechas asignadas a tu empresa. Puedes ajustar el porcentaje de cada cuota; la suma debe ser 100%.")}
             </p>
             <div className="overflow-hidden rounded-lg border border-border">
               <div className="grid grid-cols-[auto_1fr_auto] gap-2 border-b border-border bg-secondary/60 px-3 py-1.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
                 <span>Cuota</span>
-                <span>Vencimiento</span>
+                <span>{ocultarFechas ? "" : "Vencimiento"}</span>
                 <span className="text-right">Porcentaje / monto</span>
               </div>
               {plan.map((cuota, i) => (
                 <div key={cuota.numero} className="grid grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-border/60 px-3 py-2 text-xs last:border-b-0">
                   <span className="font-semibold text-foreground">{cuota.numero}</span>
-                  <span className="text-muted-foreground">{fechaVisible(cuota.fechaVencimiento ?? "")}</span>
+                  <span className="text-muted-foreground">{ocultarFechas ? "" : fechaVisible(cuota.fechaVencimiento ?? "")}</span>
                   <span className="flex items-center justify-end gap-1.5">
                     {porcentajesFijos ? (
                       <span className="w-[68px] text-center font-semibold text-foreground">{cuota.porcentaje}%</span>
@@ -321,7 +328,7 @@ export function StepPagos({ precios, moneda, tipoCambio, onMonedaChange, configC
                   <span className="block text-xs font-bold text-foreground">{opcion.etiqueta}</span>
                   <span className="mt-0.5 block text-[11px] text-muted-foreground">{opcion.detalle}</span>
                   <span className="mt-2 block text-[10px] leading-snug text-muted-foreground">
-                    {opcion.fechas ? opcion.fechas.map(fechaVisible).join(" · ") : "Cronograma vencido"}
+                    {opcion.fechas ? (ocultarFechas ? "Disponible" : opcion.fechas.map(fechaVisible).join(" · ")) : "No disponible"}
                   </span>
                 </button>
               );
@@ -338,13 +345,13 @@ export function StepPagos({ precios, moneda, tipoCambio, onMonedaChange, configC
             <div className="overflow-hidden rounded-lg border border-border">
               <div className="grid grid-cols-[auto_1fr_1fr] gap-2 border-b border-border bg-secondary/60 px-3 py-1.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
                 <span>Cuota</span>
-                <span>Vencimiento</span>
+                <span>{ocultarFechas ? "" : "Vencimiento"}</span>
                 <span className="text-right">Monto</span>
               </div>
               {plan.map((cuota) => (
                 <div key={cuota.numero} className="grid grid-cols-[auto_1fr_1fr] items-center gap-2 border-b border-border/60 px-3 py-2 text-xs last:border-b-0">
                   <span className="font-semibold text-foreground">{cuota.numero}. {cuota.porcentaje}%</span>
-                  <span className="text-muted-foreground">{fechaVisible(cuota.fechaVencimiento ?? "")}</span>
+                  <span className="text-muted-foreground">{ocultarFechas ? "" : fechaVisible(cuota.fechaVencimiento ?? "")}</span>
                   <span className="text-right font-semibold text-foreground">
                     {numberUtils.monto(cuota.monto, monedaLabel, { decimales: 2 })}
                   </span>
@@ -354,7 +361,9 @@ export function StepPagos({ precios, moneda, tipoCambio, onMonedaChange, configC
           )}
 
           <p className="text-[10px] text-muted-foreground">
-            Las fechas son las pactadas en el Anexo 2. El cronograma se traslada automáticamente al contrato.
+            {ocultarFechas
+              ? "El cronograma (porcentajes y montos) se traslada automáticamente al Anexo 2 del contrato."
+              : "Las fechas son las pactadas en el Anexo 2. El cronograma se traslada automáticamente al contrato."}
           </p>
         </div>
       </div>

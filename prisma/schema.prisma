@@ -612,6 +612,10 @@ model Solicitud {
   contratoTitularPor       String?   @map("contrato_titular_por") @db.VarChar(200)
   /// Fecha en que se eligio el titular del contrato por ultima vez.
   contratoTitularAt        DateTime? @map("contrato_titular_at")
+  /// Acuerdo PERUMIN 38 (17-12-2026): true = el cliente no ve las fechas de vencimiento de las cuotas (contrato y web);
+  /// solo montos y porcentajes. Las fechas se conservan para la administracion. Se marca al crear las solicitudes
+  /// regulares nuevas; las anteriores quedan en false y siguen mostrando sus fechas.
+  ocultarFechasCuotas      Boolean   @default(false) @map("ocultar_fechas_cuotas")
   /// Auditoria de la ultima creacion/actualizacion de la solicitud.
   createdBy           String?   @map("created_by") @db.VarChar(200)
   updatedBy           String?   @map("updated_by") @db.VarChar(200)

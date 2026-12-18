@@ -226,14 +226,38 @@ describe("cronograma fijo PERUMIN 38", () => {
   it("asigna la modalidad de 1 cuota segun la fecha de reserva", () => {
     expect(cronogramaPredeterminado(1, "2026-10-19")).toEqual(["2026-11-15"]);
     expect(cronogramaPredeterminado(1, "2026-11-15")).toEqual(["2027-06-15"]);
-    expect(cronogramaPredeterminado(1, "2027-06-15")).toBeNull();
+  });
+
+  it("1 cuota sin hito fijo: vence a 30 dias de la solicitud, sin pasar el 15/07/2027", () => {
+    expect(cronogramaPredeterminado(1, "2027-06-10")).toEqual(["2027-06-15"]);
+    expect(cronogramaPredeterminado(1, "2027-06-15")).toEqual(["2027-07-15"]);
+    expect(cronogramaPredeterminado(1, "2027-06-20")).toEqual(["2027-07-15"]);
+    expect(cronogramaPredeterminado(1, "2027-07-14")).toEqual(["2027-07-15"]);
+    expect(cronogramaPredeterminado(1, "2027-07-15")).toBeNull();
   });
 
   it("asigna la modalidad de 2 cuotas y salta el hito vencido", () => {
     expect(cronogramaPredeterminado(2, "2026-10-19")).toEqual(["2026-11-15", "2027-06-15"]);
     expect(cronogramaPredeterminado(2, "2026-11-15")).toEqual(["2027-01-15", "2027-06-15"]);
     expect(cronogramaPredeterminado(2, "2027-01-15")).toEqual(["2027-03-15", "2027-06-15"]);
-    expect(cronogramaPredeterminado(2, "2027-03-15")).toBeNull();
+  });
+
+  it("2 cuotas del 15/03 al 15/05/2027: cuota 1 a 30 dias y cuota 2 el 15/07/2027", () => {
+    expect(cronogramaPredeterminado(2, "2027-03-14")).toEqual(["2027-03-15", "2027-06-15"]);
+    expect(cronogramaPredeterminado(2, "2027-03-15")).toEqual(["2027-04-14", "2027-07-15"]);
+    expect(cronogramaPredeterminado(2, "2027-04-10")).toEqual(["2027-05-10", "2027-07-15"]);
+    expect(cronogramaPredeterminado(2, "2027-05-15")).toEqual(["2027-06-14", "2027-07-15"]);
+  });
+
+  it("2 cuotas no se ofrece desde el 16/05/2027 (solo 1 cuota)", () => {
+    expect(cronogramaPredeterminado(2, "2027-05-16")).toBeNull();
+    expect(cronogramaPredeterminado(1, "2027-05-16")).toEqual(["2027-06-15"]);
+  });
+
+  it("valida el cronograma relativo del mismo dia y rechaza el de otro dia", () => {
+    const cuotas = [{ porcentaje: 50, fechaVencimiento: "2027-05-10" }, { porcentaje: 50, fechaVencimiento: "2027-07-15" }];
+    expect(cronogramaValido(cuotas, "2027-04-10")).toBe(true);
+    expect(cronogramaValido(cuotas, "2027-04-11")).toBe(false);
   });
 
   it("asigna la modalidad de 3 cuotas solo mientras sus fechas sean futuras", () => {
