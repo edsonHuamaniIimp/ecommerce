@@ -275,6 +275,12 @@ export interface ResultadoImportacionEmpresas {
   omitidas: number;
 }
 
+/** Alta individual: la ficha creada y los avisos para quien la registro (no bloquean el alta). */
+export interface ResultadoAltaEmpresa {
+  empresa: EmpresaEntity;
+  avisos: string[];
+}
+
 /** Resultado de crear la cuenta del Portal / reenviar credenciales. */
 export interface ResultadoCredencialesEmpresa {
   /** Correo (usuario) de la cuenta del Portal; provisional (`acceso-<ruc>@acceso.iimp`) si se creo solo con RUC. */

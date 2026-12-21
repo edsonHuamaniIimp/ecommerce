@@ -23,7 +23,7 @@ import {
 } from "@/validators/empresas.validator";
 import { TIPOS_DOCUMENTO_PERSONA } from "@/lib/shared/constants";
 import { mismoConjuntoRepresentantes } from "@/lib/shared/utils/representantes-adicionales";
-import type { CambiarCorreoAccesoEmpresaRequestDTO, CrearEmpresaRequestDTO, ResultadoCambioCorreoAccesoDTO } from "@/types/dto/empresas";
+import type { CambiarCorreoAccesoEmpresaRequestDTO, CrearEmpresaRequestDTO, CrearEmpresaResponseDTO, ResultadoCambioCorreoAccesoDTO } from "@/types/dto/empresas";
 
 const PER_PAGE_DEFAULT = 10;
 const PER_PAGE_MAX = 100;
@@ -89,8 +89,9 @@ export const empresaController = {
       return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
     }
     const body: CrearEmpresaRequestDTO = parsed.data;
-    const empresa = await services.empresas.crear(body, session.email);
-    return success(mapEmpresaToDTO(empresa));
+    const { empresa, avisos } = await services.empresas.crearConAvisos(body, session.email);
+    const respuesta: CrearEmpresaResponseDTO = { ...mapEmpresaToDTO(empresa), avisos };
+    return success(respuesta);
   },
 
   /** Edicion parcial de empresa. */

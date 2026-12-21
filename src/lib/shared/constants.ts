@@ -4675,6 +4675,19 @@ export const MENSAJES_CAMBIO_CORREO_ACCESO = {
   CORREO_EN_USO: (email: string) => `El correo ${email} ya pertenece a otra cuenta`,
 } as const;
 
+/**
+ * Avisos del alta de empresa (backoffice) que no bloquean el registro. Una cuenta del Portal
+ * pertenece a una sola empresa: si el correo del representante ya tiene cuenta en otra, no se mueve.
+ */
+export const MENSAJES_ALTA_EMPRESA = {
+  CUENTA_REPRESENTANTE_EN_OTRA_EMPRESA: (email: string, empresa: string) =>
+    `El correo ${email} ya tiene una cuenta del Portal vinculada a ${empresa}: no se movió a esta empresa. Para que esta empresa tenga acceso, crea su cuenta con otro correo.`,
+  OTRA_EMPRESA: "otra empresa",
+} as const;
+
+/** Duracion de los toasts de aviso que el usuario debe alcanzar a leer (ms). */
+export const TOAST_AVISO_DURACION_MS = 12_000;
+
 /** Longitud minima de la contrasena al cambiarla (credencial temporal -> definitiva). */
 export const PASSWORD_MIN_LENGTH = 8;
 

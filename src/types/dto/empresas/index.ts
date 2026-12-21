@@ -6,6 +6,7 @@ export type { ResultadoCambioCorreoAccesoDTO } from "./resultado-cambio-correo-a
 export type { ResultadoCreacionCuentasEmpresasDTO, ResultadoCuentaEmpresaDTO } from "./resultado-creacion-cuentas.dto";
 export type { EmpresasListResponse, EmpresaDetalleResponse, EmpresaMutacionResponse } from "./empresas-response.dto";
 export type { CrearEmpresaRequestDTO } from "./crear-empresa-request.dto";
+export type { CrearEmpresaResponseDTO } from "./crear-empresa-response.dto";
 export type { ActualizarEmpresaRequestDTO } from "./actualizar-empresa-request.dto";
 export type { CambiarEstadoEmpresaRequestDTO } from "./cambiar-estado-empresa-request.dto";
 export type { ListarEmpresasQueryDTO } from "./listar-empresas-query.dto";

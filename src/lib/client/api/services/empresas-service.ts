@@ -5,6 +5,7 @@ import type {
   ActualizarEmpresaRequestDTO,
   CambiarCorreoAccesoEmpresaRequestDTO,
   CrearEmpresaRequestDTO,
+  CrearEmpresaResponseDTO,
   EmpresaDTO,
   EmpresaFuenteDTO,
   EmpresasPaginatedDTO,
@@ -37,7 +38,7 @@ export const empresasService = {
   },
 
   crear(body: CrearEmpresaRequestDTO) {
-    return internalApi.post<EmpresaDTO>("/api/empresas/crear", body);
+    return internalApi.post<CrearEmpresaResponseDTO>("/api/empresas/crear", body);
   },
 
   actualizar(body: ActualizarEmpresaRequestDTO) {

@@ -8,7 +8,7 @@ import { empresasService } from "@/lib/client/api/services/empresas-service";
 import { entidadesService, type EmpresaEntidadDTO } from "@/lib/client/api/services/entidades-service";
 import { sunatService } from "@/lib/client/api/services/sunat-service";
 import { uploadService } from "@/lib/client/api/services/upload-service";
-import { REGEX_EMAIL, REGEX_RUC, TIPOS_COMPROBANTE, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPO_COMPROBANTE_LABELS } from "@/lib/shared/constants";
+import { REGEX_EMAIL, REGEX_RUC, TIPOS_COMPROBANTE, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPO_COMPROBANTE_LABELS, TOAST_AVISO_DURACION_MS } from "@/lib/shared/constants";
 import { validarDocumentoPersona } from "@/lib/shared/utils/documento-persona";
 import { etiquetaTipoDocumentoEmpresa, normalizarDocumentoEmpresa, resolverTipoDocumentoEmpresa, validarDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 import type { EmpresaDTO, EmpresaFuenteDTO } from "@/types/dto/empresas";
@@ -406,8 +406,13 @@ export function EmpresaFormModal({ empresa, onClose, onSaved }: Props) {
         await empresasService.actualizar({ id: empresa.id, ...payload });
         toast.success("Empresa actualizada");
       } else {
-        await empresasService.crear(payload);
-        toast.success("Empresa registrada. Podras crear su cuenta y enviar credenciales.");
+        const creada = await empresasService.crear(payload);
+        /* Avisos que no bloquean el alta (p. ej. el correo del representante ya tiene cuenta en otra empresa). */
+        if (creada.avisos?.length) {
+          toast.warning(`Empresa registrada. ${creada.avisos.join(" ")}`, { duration: TOAST_AVISO_DURACION_MS });
+        } else {
+          toast.success("Empresa registrada. Podras crear su cuenta y enviar credenciales.");
+        }
       }
       onSaved();
       onClose();

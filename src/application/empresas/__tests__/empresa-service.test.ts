@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { API_ERROR_CODES, ESTADOS_EMPRESA, ESTADOS_FILA_CARGA, PERMISSIONS, TIPOS_COMPROBANTE, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, UBIGEO_PAIS_PERU } from "@/lib/shared/constants";
+import { API_ERROR_CODES, ESTADOS_EMPRESA, ESTADOS_FILA_CARGA, MENSAJES_ALTA_EMPRESA, PERMISSIONS, TIPOS_COMPROBANTE, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, UBIGEO_PAIS_PERU } from "@/lib/shared/constants";
 import type { ActualizarEmpresaData, IEmpresaRepository } from "@/domain/ports/empresa-repository";
 import type { IAuthRepository } from "@/domain/ports/auth-repository";
 import type { IRoleRepository } from "@/domain/ports/role-repository";
@@ -164,6 +164,7 @@ function fakeAuthRepo(overrides: {
   rucExistente?: boolean;
   cuentaRuc?: { id: string; userId: string; email: string } | null;
   cuentaProvisional?: { id: string; userId: string; email: string } | null;
+  cuentaEnOtraEmpresa?: { id: string; userId: string; email: string; empresaId: string } | null;
   empresaPortal?: { empresaId: string; primerAccesoCompletado: boolean } | null;
 } = {}) {
   const llamadas = {
@@ -179,6 +180,7 @@ function fakeAuthRepo(overrides: {
     crearUsuario: vi.fn(async (data: unknown) => { llamadas.creados.push(data); }),
     findByEmail: vi.fn(async (email: string) => {
       if (overrides.cuentaProvisional && email === overrides.cuentaProvisional.email) return [overrides.cuentaProvisional];
+      if (overrides.cuentaEnOtraEmpresa && email === overrides.cuentaEnOtraEmpresa.email) return [overrides.cuentaEnOtraEmpresa];
       return overrides.usuarioExistente ? [{ id: "ur-1", userId: "11111111-1111-4111-8111-111111111111", email: "cuenta@empresa.pe" }] : [];
     }),
     findByRuc: vi.fn(async () => (overrides.cuentaRuc ? [overrides.cuentaRuc] : [])),
@@ -469,6 +471,40 @@ describe("EmpresaApplicationService.crear", () => {
       nombreEmpresa: "Minera Cordillera S.A.C.",
       empresaId: empresa.id,
     }));
+  });
+
+  it("sin avisos cuando la cuenta del representante no pertenece a otra empresa", async () => {
+    const repo = new FakeEmpresaRepo();
+    const auth = fakeAuthRepo({ usuarioExistente: true });
+    const service = crearServicio(repo, auth, fakeRoleRepo(), fakePersonaClient(), fakeEmpresaClient({ existente: { sie_code: "E1" } }));
+
+    const { empresa, avisos } = await service.crearConAvisos(
+      { ...INPUT_BASE, direccionFiscal: "Av. Los Ingenieros 245", telefono: "+51987654321", representanteCorreo: "rep@empresa.pe" },
+      null,
+    );
+
+    expect(avisos).toEqual([]);
+    expect(empresa.representanteUserId).toBe("11111111-1111-4111-8111-111111111111");
+  });
+
+  it("no mueve la cuenta del representante que ya pertenece a otra empresa y lo avisa", async () => {
+    const repo = new FakeEmpresaRepo();
+    const otra = repo.seed({ ruc: "20318171701", razonSocial: "J.CH.COMERCIAL S.A." });
+    const auth = fakeAuthRepo({
+      cuentaEnOtraEmpresa: { id: "ur-jch", userId: "user-jch", email: "rep@grupo.pe", empresaId: otra.id },
+    });
+    const service = crearServicio(repo, auth, fakeRoleRepo(), fakePersonaClient(), fakeEmpresaClient({ existente: { sie_code: "E1" } }));
+
+    const { empresa, avisos } = await service.crearConAvisos(
+      { ...INPUT_BASE, direccionFiscal: "Av. Los Ingenieros 245", telefono: "+51987654321", representanteCorreo: "rep@grupo.pe" },
+      null,
+    );
+
+    expect(auth.updatePerfil).not.toHaveBeenCalled();
+    expect(empresa.representanteUserId).toBeNull();
+    expect(avisos).toEqual([
+      MENSAJES_ALTA_EMPRESA.CUENTA_REPRESENTANTE_EN_OTRA_EMPRESA("rep@grupo.pe", "J.CH.COMERCIAL S.A. (20318171701)"),
+    ]);
   });
 
   it("sin datos minimos (direccion/telefono) no consulta la fuente", async () => {

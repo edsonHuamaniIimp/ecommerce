@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { API_ERROR_CODES, AUDITORIA_TIPO_CAMBIO_CORREO_ACCESO, AUDITORIA_TIPO_EDICION_EMPRESA, CARGA_MASIVA_MAX_FILAS, ESTADOS_EMPRESA, ESTADOS_FILA_CARGA, FOTO_PERSONA_MAX_BYTES, IDIOMA_DEFAULT, MENSAJES_CAMBIO_CORREO_ACCESO, PAIS_DEFAULT, PERMISOS_CUENTA_PERSONAL, PERMISSIONS, REGEX_EMAIL, REGEX_PAIS, REGEX_RUC, ROLES, TIPOS_COMPROBANTE, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, UBIGEO_PAIS_PERU, VALIDACIONES } from "@/lib/shared/constants";
+import { API_ERROR_CODES, AUDITORIA_TIPO_CAMBIO_CORREO_ACCESO, AUDITORIA_TIPO_EDICION_EMPRESA, CARGA_MASIVA_MAX_FILAS, ESTADOS_EMPRESA, ESTADOS_FILA_CARGA, FOTO_PERSONA_MAX_BYTES, IDIOMA_DEFAULT, MENSAJES_ALTA_EMPRESA, MENSAJES_CAMBIO_CORREO_ACCESO, PAIS_DEFAULT, PERMISOS_CUENTA_PERSONAL, PERMISSIONS, REGEX_EMAIL, REGEX_PAIS, REGEX_RUC, ROLES, TIPOS_COMPROBANTE, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, UBIGEO_PAIS_PERU, VALIDACIONES } from "@/lib/shared/constants";
 import type { TipoComprobante } from "@/lib/shared/constants";
 import { DomainError } from "@/lib/server/router";
 import { hashPassword, generarPasswordTemporal } from "@/lib/server/utils/password";
@@ -31,6 +31,7 @@ import type {
   FilaCargaEmpresa,
   FilaCargaValidada,
   PrevisualizacionCargaEmpresas,
+  ResultadoAltaEmpresa,
   ResultadoCambioCorreoAcceso,
   ResultadoCreacionCuentasEmpresas,
   ResultadoCredencialesEmpresa,
@@ -701,6 +702,18 @@ export class EmpresaApplicationService {
   }
 
   async crear(input: EmpresaInput, creadoPor: string | null, opciones: { sincronizarFuente?: boolean } = {}): Promise<EmpresaEntity> {
+    return (await this.crearConAvisos(input, creadoPor, opciones)).empresa;
+  }
+
+  /**
+   * Alta con los avisos para quien registra la ficha (no bloquean el alta): p. ej. que el
+   * correo del representante ya tiene una cuenta del Portal en otra empresa y no se movio.
+   */
+  async crearConAvisos(
+    input: EmpresaInput,
+    creadoPor: string | null,
+    opciones: { sincronizarFuente?: boolean } = {},
+  ): Promise<ResultadoAltaEmpresa> {
     const sincronizarFuente = opciones.sincronizarFuente ?? true;
     const razonSocial = limpiar(input.razonSocial);
     if (!razonSocial || razonSocial.length < LARGO_MIN_RAZON_SOCIAL) {
@@ -758,7 +771,13 @@ export class EmpresaApplicationService {
     const cuentasRepresentante = emailRepresentante
       ? await this.authRepo.findByEmail(emailRepresentante).catch(() => [])
       : [];
-    const representanteUserId = cuentasRepresentante[0]?.userId ?? null;
+    /*
+     * Una cuenta del Portal pertenece a una sola empresa: si el correo ya esta vinculado a otra,
+     * no se mueve ni se toma como representante de esta ficha (misma regla que la edicion).
+     * Moverla dejaba a la otra empresa sin cuenta y al cliente sin acceso a su DD.
+     */
+    const empresaIdCuentaAjena = cuentasRepresentante.find((cuenta) => cuenta.empresaId)?.empresaId ?? null;
+    const representanteUserId = empresaIdCuentaAjena ? null : cuentasRepresentante[0]?.userId ?? null;
 
     const data: CrearEmpresaData = {
       ruc,
@@ -808,17 +827,25 @@ export class EmpresaApplicationService {
      * del representante ya tiene una cuenta local; el resto de relaciones se crean
      * en los flujos de Usuarios / Registro desde servicio-persona.
      */
-    if (sincronizarFuente && emailRepresentante && cuentasRepresentante.length > 0) {
+    if (sincronizarFuente && emailRepresentante && cuentasRepresentante.length > 0 && !empresaIdCuentaAjena) {
       const correo = emailRepresentante;
       await this.authRepo
         .updatePerfil(correo, { idEmpresa: sieCode, nombreEmpresa: razonSocial, empresaId: empresa.id })
         .catch(() => {});
     }
+    const avisos: string[] = [];
+    if (emailRepresentante && empresaIdCuentaAjena) {
+      const ajena = await this.repo.findById(empresaIdCuentaAjena).catch(() => null);
+      avisos.push(MENSAJES_ALTA_EMPRESA.CUENTA_REPRESENTANTE_EN_OTRA_EMPRESA(
+        emailRepresentante,
+        ajena ? `${ajena.razonSocial} (${ajena.ruc})` : MENSAJES_ALTA_EMPRESA.OTRA_EMPRESA,
+      ));
+    }
     if (input.representantesAdicionales !== undefined) {
       await this.repo.replaceRepresentantesAdicionales(empresa.id, input.representantesAdicionales);
-      return this.obtener(empresa.id);
+      return { empresa: await this.obtener(empresa.id), avisos };
     }
-    return empresa;
+    return { empresa, avisos };
   }
 
   /**

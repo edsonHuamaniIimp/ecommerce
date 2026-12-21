@@ -547,6 +547,10 @@ paths:
         (fuente) de forma best-effort: la busca por RUC y la crea si no existe, guardando
         su `sie_code` en la ficha. Sin direccion/correo/telefono (minimos de la fuente) o
         si servicio-persona falla, la ficha se crea igual con el `sie_code` pendiente.
+
+        Si el correo del representante ya tiene una cuenta del Portal, la cuenta se vincula a la
+        empresa nueva solo cuando no pertenece a otra empresa. Si ya pertenece a otra, no se mueve
+        (una cuenta = una empresa) y la respuesta lo informa en `avisos`.
       requestBody:
         required: true
         content:
@@ -559,7 +563,15 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/EmpresaRegistrada"
+                allOf:
+                  - $ref: "#/components/schemas/EmpresaRegistrada"
+                  - type: object
+                    required: [avisos]
+                    properties:
+                      avisos:
+                        type: array
+                        items: { type: string }
+                        description: Avisos que no bloquean el alta (p. ej. el correo del representante ya tiene cuenta del Portal en otra empresa y no se movió).
         "400":
           description: Datos inválidos (RUC, razón social, correos o comprobante)
         "409":
