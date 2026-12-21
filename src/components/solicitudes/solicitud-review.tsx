@@ -158,11 +158,12 @@ export function SolicitudReview({
   const contratoPendienteFirma = esReservaEmpresa && contratoClientePendienteFirma(row);
   /* Aprobar y Observar siempre esperan la firma; Rechazar no en auspicios (el cliente firma en el SGC). */
   const rechazoBloqueadoPorFirma = rechazoEsperaFirmaCliente(row);
-  const contratoFirmadoVigente = row.docsAdjuntos.some(
+  const contratosFirmadosVigentes = row.docsAdjuntos.filter(
     (doc) =>
       doc.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO &&
       (!doc.estado || doc.estado === ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO),
   );
+  const contratoFirmadoVigente = contratosFirmadosVigentes.length > 0;
   const areas = esReservaEmpresa
     ? [REVISION_AREAS.ASOCIADO]
     : areasRevisionLocal(row.revisiones, { sgcEnabled: row.sgcEnabled });
@@ -1145,7 +1146,7 @@ export function SolicitudReview({
               tipo={TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO}
               titulo="Contrato firmado equivalente"
               hint={["Solo PDF.", "El archivo reemplaza la firma digital del cliente."]}
-              archivos={[]}
+              archivos={contratosFirmadosVigentes}
               ctaVacio="Subir contrato firmado por el cliente"
               ctaConArchivos="Reemplazar contrato firmado"
               vacioTexto="Aun no hay un contrato firmado registrado."
