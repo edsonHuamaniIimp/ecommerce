@@ -13,6 +13,8 @@ export const { GET, POST, PATCH, DELETE } = createRouter({
     "actualizar-datos": (req) => facturacionController.datosActualizables(req),
     "editar-cuotas": (req) => facturacionController.edicionCuotas(req),
     recordatorios: () => facturacionController.recordatorios(),
+    "errores-sie": (req) => facturacionController.erroresSie(req),
+    "errores-sie/excel": (req) => facturacionController.exportarErroresSie(req),
   },
   POST: {
     "agregar-cuota": (req) => facturacionController.agregarCuota(req),

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CONCEPTOS_FACTURA_CUOTA, MAX_CORREOS_COPIA_FACTURA, MAX_CUOTAS_PERSONALIZADAS, MAX_ADENDAS_EDICION_CUOTAS, MAX_DESCRIPCION_FACTURA, MAX_MOTIVO_EDICION_CUOTAS, MIN_ADENDAS_EDICION_CUOTAS, MIN_MOTIVO_EDICION_CUOTAS, RECORDATORIOS_FACTURACION, REGEX_FECHA_ISO, TIPOS_COMPROBANTE } from "@/lib/shared/constants";
+import { CONCEPTOS_FACTURA_CUOTA, ERRORES_SIE_MAX_BUSQUEDA, ERRORES_SIE_PER_PAGE_DEFAULT, ERRORES_SIE_PER_PAGE_MAX, ESTADOS_FALLO_SIE, TIPOS_FALLO_SIE, VISTAS_FACTURACION, type EstadoFalloSie, type TipoFalloSie, type VistaFacturacion, MAX_CORREOS_COPIA_FACTURA, MAX_CUOTAS_PERSONALIZADAS, MAX_ADENDAS_EDICION_CUOTAS, MAX_DESCRIPCION_FACTURA, MAX_MOTIVO_EDICION_CUOTAS, MIN_ADENDAS_EDICION_CUOTAS, MIN_MOTIVO_EDICION_CUOTAS, RECORDATORIOS_FACTURACION, REGEX_FECHA_ISO, TIPOS_COMPROBANTE } from "@/lib/shared/constants";
 
 /** Correos adicionales (en copia) de la solicitud de factura de auspicios: validos, en minusculas y sin repetir. */
 export const correosCopiaSchema = z
@@ -76,3 +76,18 @@ export const documentosCuotaSchema = z
   )
   .min(1, "La factura debe tener al menos un concepto")
   .max(Object.keys(CONCEPTOS_FACTURA_CUOTA).length, "La factura admite un concepto por cada tipo (exhibicion y auspicio)");
+
+/** Query de GET `/api/facturacion/errores-sie` y `/api/facturacion/errores-sie/excel` (pestaña "Errores SIE"). */
+export const erroresSieQuerySchema = z.object({
+  vista: z.enum(Object.values(VISTAS_FACTURACION) as [VistaFacturacion, ...VistaFacturacion[]], {
+    message: "vista requerida (regular | pabellones_internacionales | auspicios)",
+  }),
+  eventoId: z.string().trim().min(1).optional(),
+  desde: z.string().regex(REGEX_FECHA_ISO, "desde debe ser AAAA-MM-DD").optional(),
+  hasta: z.string().regex(REGEX_FECHA_ISO, "hasta debe ser AAAA-MM-DD").optional(),
+  tipo: z.enum(Object.values(TIPOS_FALLO_SIE) as [TipoFalloSie, ...TipoFalloSie[]]).optional(),
+  estado: z.enum(Object.values(ESTADOS_FALLO_SIE) as [EstadoFalloSie, ...EstadoFalloSie[]]).optional(),
+  search: z.string().trim().max(ERRORES_SIE_MAX_BUSQUEDA).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  per_page: z.coerce.number().int().min(1).max(ERRORES_SIE_PER_PAGE_MAX).default(ERRORES_SIE_PER_PAGE_DEFAULT),
+});

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { APP_URL, TIPOS_DOCUMENTO_PERSONA } from "@/lib/shared/constants";
+import { APP_URL, MENSAJE_SIE_NO_DISPONIBLE_CLIENTE, OPERACIONES_INTENTO_FACTURA, TIPOS_DOCUMENTO_PERSONA } from "@/lib/shared/constants";
 import { SolicitarFacturaApplicationService } from "../solicitar-factura-service";
 import type { IFacturacionRepository, FacturacionRow } from "@/domain/ports/facturacion-repository";
 import type { ISolicitudesRepository } from "@/domain/ports/solicitudes-repository";
@@ -469,15 +469,15 @@ describe("SolicitarFacturaApplicationService", () => {
       return { s, intentos };
     }
 
-    it("si el SIE falla con 500, guarda lo declarado, el payload y el identificador (y relanza el error)", async () => {
+    it("si el SIE falla con 500, guarda lo declarado, el payload y el identificador; el cliente ve el mensaje amable (503)", async () => {
       const m = mocks();
       vi.mocked(m.reserva.reservar).mockRejectedValue(new DomainError("Error del API de reserva del IIMP (5d71cefe)", "INTERNAL", 502, { httpStatus: 500, cuerpo: { identificador: "5d71cefe" } }));
       const { s, intentos } = conBitacora(m);
-      await expect(s.solicitar("c1", ident, ADJUNTOS, REQ)).rejects.toMatchObject({ status: 502 });
+      await expect(s.solicitar("c1", ident, ADJUNTOS, REQ)).rejects.toMatchObject({ status: 503, code: "SERVICE_UNAVAILABLE", message: MENSAJE_SIE_NO_DISPONIBLE_CLIENTE });
 
       expect(intentos.registrarFallo).toHaveBeenCalledTimes(1);
       const dato = vi.mocked(intentos.registrarFallo).mock.calls[0]?.[0];
-      expect(dato).toMatchObject({ solicitudId: "s1", cuotaId: "c1", origen: "cliente", resultado: "error_sie", httpStatus: 500, identificadorSie: "5d71cefe" });
+      expect(dato).toMatchObject({ solicitudId: "s1", cuotaId: "c1", origen: "cliente", resultado: "error_sie", httpStatus: 500, identificadorSie: "5d71cefe", mensaje: "Error del API de reserva del IIMP (5d71cefe)" });
       expect(dato?.requisitos).toMatchObject({ oc: true, descripcionFactura: "L-07 - CUOTA 1" });
       expect(dato?.archivos).toEqual(expect.any(Array));
       expect(dato?.payload).toMatchObject({ numeroSolicitud: expect.any(String), stands: expect.any(Array) });
@@ -505,12 +505,90 @@ describe("SolicitarFacturaApplicationService", () => {
       expect(intentos.registrarFallo).not.toHaveBeenCalled();
     });
 
-    it("si la bitacora misma falla, el error original sigue llegando al usuario", async () => {
+    it("si la bitacora misma falla, el error original sigue llegando a Facturacion", async () => {
       const m = mocks();
       vi.mocked(m.reserva.reservar).mockRejectedValue(new DomainError("Error del API de reserva del IIMP (abc)", "INTERNAL", 502));
       const { s, intentos } = conBitacora(m);
       vi.mocked(intentos.registrarFallo).mockRejectedValue(new Error("db caida"));
-      await expect(s.solicitar("c1", ident, ADJUNTOS, REQ)).rejects.toMatchObject({ message: "Error del API de reserva del IIMP (abc)" });
+      await expect(s.solicitar("c1", ident, ADJUNTOS, REQ, { registradoPor: "admin@iimp.org.pe" })).rejects.toMatchObject({ message: "Error del API de reserva del IIMP (abc)" });
+    });
+
+    it("si la bitacora misma falla, el cliente igual recibe el mensaje amable", async () => {
+      const m = mocks();
+      vi.mocked(m.reserva.reservar).mockRejectedValue(new DomainError("Error del API de reserva del IIMP (abc)", "INTERNAL", 502));
+      const { s, intentos } = conBitacora(m);
+      vi.mocked(intentos.registrarFallo).mockRejectedValue(new Error("db caida"));
+      await expect(s.solicitar("c1", ident, ADJUNTOS, REQ)).rejects.toMatchObject({ status: 503, message: MENSAJE_SIE_NO_DISPONIBLE_CLIENTE });
+    });
+
+    it("Facturacion ve el error real del SIE (sin tipo de cambio) y la bitacora lo guarda", async () => {
+      const m = mocks();
+      const mensaje = "No hay tipo de cambio del dia (ni en el IIMP ni en SAP) para la cuenta corriente. No se reservo ninguno.";
+      vi.mocked(m.reserva.reservar).mockRejectedValue(new DomainError(mensaje, "CONFLICT", 409, { httpStatus: 409, cuerpo: { codigo: "CONFLICTO", mensaje } }));
+      const { s, intentos } = conBitacora(m);
+      await expect(s.solicitar("c1", ident, ADJUNTOS, REQ, { registradoPor: "admin@iimp.org.pe" })).rejects.toMatchObject({ status: 409, message: mensaje });
+      expect(vi.mocked(intentos.registrarFallo).mock.calls[0]?.[0]).toMatchObject({ origen: "staff", actor: "admin@iimp.org.pe", httpStatus: 409, mensaje });
+    });
+
+    it("sin conexion con el SIE: guarda la causa de red y el tiempo de espera; el cliente ve el mensaje amable", async () => {
+      const m = mocks();
+      const caida = Object.assign(new TypeError("fetch failed"), {
+        cause: Object.assign(new Error("connect ECONNREFUSED 10.0.0.1:8443"), { code: "ECONNREFUSED" }),
+      });
+      vi.mocked(m.reserva.reservar).mockRejectedValue(caida);
+      const { s, intentos } = conBitacora(m);
+      await expect(s.solicitar("c1", ident, ADJUNTOS, REQ)).rejects.toMatchObject({ status: 503, message: MENSAJE_SIE_NO_DISPONIBLE_CLIENTE });
+      const dato = vi.mocked(intentos.registrarFallo).mock.calls[0]?.[0];
+      expect(dato).toMatchObject({ resultado: "error_sie", httpStatus: null });
+      expect(dato?.mensaje).toMatch(/^fetch failed · causa: ECONNREFUSED: connect ECONNREFUSED 10\.0\.0\.1:8443 · sin respuesta tras \d+\.\d s$/);
+    });
+
+    it("sin conexion con el SIE: Facturacion ve 'No se pudo conectar con el SIE' con la causa", async () => {
+      const m = mocks();
+      const caida = Object.assign(new TypeError("fetch failed"), {
+        cause: Object.assign(new Error("Connect Timeout Error"), { code: "UND_ERR_CONNECT_TIMEOUT" }),
+      });
+      vi.mocked(m.reserva.reservar).mockRejectedValue(caida);
+      const { s } = conBitacora(m);
+      await expect(s.solicitar("c1", ident, ADJUNTOS, REQ, { registradoPor: "admin@iimp.org.pe" })).rejects.toMatchObject({
+        status: 502,
+        message: "No se pudo conectar con el SIE (UND_ERR_CONNECT_TIMEOUT: Connect Timeout Error). Intenta nuevamente en unos minutos.",
+      });
+    });
+
+    it("si el SIE registro pero falla el guardado local: error_posterior y el cliente ve el mensaje amable", async () => {
+      const m = mocks();
+      vi.mocked(m.solicitudes.guardarReservaIImp).mockRejectedValue(new Error("db caida"));
+      const { s, intentos } = conBitacora(m);
+      await expect(s.solicitar("c1", ident, ADJUNTOS, REQ)).rejects.toMatchObject({ status: 503 });
+      expect(vi.mocked(intentos.registrarFallo).mock.calls[0]?.[0]).toMatchObject({ resultado: "error_posterior", mensaje: "db caida" });
+    });
+  });
+
+  describe("completar requisitos con fallo del SIE", () => {
+    function conContrato(m: ReturnType<typeof mocks>) {
+      vi.mocked(m.solicitudes.datosReservaIImp).mockResolvedValue({ ...datosBase, iimpContrato: "0000000001", iimpCuentaCorriente: "1", requisitosFacturacion: null } as typeof datosBase);
+      vi.mocked(m.reserva.agregarArchivos).mockRejectedValue(new DomainError("Error del API de archivos del IIMP (f00)", "INTERNAL", 502, { httpStatus: 500, cuerpo: { identificador: "f00" } }));
+      const intentos = { registrarFallo: vi.fn(async (_d: RegistrarIntentoFacturaData) => {}) };
+      const s = new SolicitarFacturaApplicationService(m.facturacion, m.solicitudes, m.auth, m.empresas, m.reserva, m.personas, m.consultaDocumento, false, intentos);
+      return { s, intentos };
+    }
+
+    it("el cliente ve el mensaje amable y la bitacora guarda la operacion completar requisitos", async () => {
+      const m = mocks();
+      const { s, intentos } = conContrato(m);
+      await expect(s.completarRequisitos("c1", ident, ADJUNTOS, { oc: true })).rejects.toMatchObject({ status: 503, message: MENSAJE_SIE_NO_DISPONIBLE_CLIENTE });
+      const dato = vi.mocked(intentos.registrarFallo).mock.calls[0]?.[0];
+      expect(dato).toMatchObject({ origen: "cliente", actor: ident.email, resultado: "error_sie", httpStatus: 500, identificadorSie: "f00" });
+      expect(dato?.payload).toMatchObject({ operacion: OPERACIONES_INTENTO_FACTURA.COMPLETAR_REQUISITOS });
+      expect(m.solicitudes.actualizarRequisitosFacturacion).not.toHaveBeenCalled();
+    });
+
+    it("Facturacion ve el error real del SIE", async () => {
+      const m = mocks();
+      const { s, intentos } = conContrato(m);
+      await expect(s.completarRequisitosComoStaff("c1", ADJUNTOS, { oc: true })).rejects.toMatchObject({ status: 502, message: "Error del API de archivos del IIMP (f00)" });
+      expect(vi.mocked(intentos.registrarFallo).mock.calls[0]?.[0]).toMatchObject({ origen: "staff" });
     });
   });
 
@@ -707,10 +785,17 @@ describe("SolicitarFacturaApplicationService", () => {
     }));
   });
 
-  it("propaga el 409 del IIMP (stand tomado) sin persistir", async () => {
+  it("propaga el 409 del IIMP (stand tomado) a Facturacion sin persistir", async () => {
     const m = mocks();
     vi.mocked(m.reserva.reservar).mockRejectedValue(Object.assign(new Error("Stands ya reservados: 01"), { status: 409 }));
-    await expect(servicio(m).solicitar("c1", ident, ADJUNTOS)).rejects.toMatchObject({ status: 409 });
+    await expect(servicio(m).solicitar("c1", ident, ADJUNTOS, null, { registradoPor: "admin@iimp.org.pe" })).rejects.toMatchObject({ status: 409 });
+    expect(m.solicitudes.guardarReservaIImp).not.toHaveBeenCalled();
+  });
+
+  it("al cliente, el 409 del IIMP llega como el mensaje amable (503) sin persistir", async () => {
+    const m = mocks();
+    vi.mocked(m.reserva.reservar).mockRejectedValue(Object.assign(new Error("Stands ya reservados: 01"), { status: 409 }));
+    await expect(servicio(m).solicitar("c1", ident, ADJUNTOS)).rejects.toMatchObject({ status: 503, message: MENSAJE_SIE_NO_DISPONIBLE_CLIENTE });
     expect(m.solicitudes.guardarReservaIImp).not.toHaveBeenCalled();
   });
 

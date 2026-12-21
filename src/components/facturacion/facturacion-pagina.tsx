@@ -6,11 +6,12 @@ import { Download } from "lucide-react";
 import { Button } from "@nrivera-iimp/ui-kit-iimp";
 import { FacturacionView } from "@/components/facturacion/facturacion-view";
 import { FacturacionEstadisticas } from "@/components/facturacion/facturacion-estadisticas";
+import { ErroresSiePanel } from "@/components/facturacion/errores-sie-panel";
 import { authService } from "@/lib/client/api/services/auth-service";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
 import type { VistaFacturacion } from "@/lib/shared/constants";
 
-type ModoFacturacion = "bandeja" | "estadisticas";
+type ModoFacturacion = "bandeja" | "estadisticas" | "errores-sie";
 
 /**
  * Pagina de una vista de Facturacion con dos modos (como la matriz de DD): la bandeja de siempre y las
@@ -19,12 +20,14 @@ type ModoFacturacion = "bandeja" | "estadisticas";
 export function FacturacionPagina({ vista }: { vista: VistaFacturacion }) {
   const [modo, setModo] = useState<ModoFacturacion>("bandeja");
   const [estadisticasVistas, setEstadisticasVistas] = useState(false);
+  const [erroresSieVistos, setErroresSieVistos] = useState(false);
   const [filtroExterno, setFiltroExterno] = useState<{ valor: string | null; nonce: number } | null>(null);
   const [exportando, setExportando] = useState(false);
 
   const elegir = (siguiente: ModoFacturacion) => {
     setModo(siguiente);
     if (siguiente === "estadisticas") setEstadisticasVistas(true);
+    if (siguiente === "errores-sie") setErroresSieVistos(true);
   };
 
   /** Excel de pendientes de facturar del evento activo (resumen por empresa, cuotas, proximas, sin orden de pago). */
@@ -63,6 +66,9 @@ export function FacturacionPagina({ vista }: { vista: VistaFacturacion }) {
         <Button type="button" size="sm" variant={modo === "estadisticas" ? "default" : "outline"} className="h-8 text-xs" onClick={() => elegir("estadisticas")}>
           Estadísticas
         </Button>
+        <Button type="button" size="sm" variant={modo === "errores-sie" ? "default" : "outline"} className="h-8 text-xs" onClick={() => elegir("errores-sie")}>
+          Errores SIE
+        </Button>
       </div>
 
       <div hidden={modo !== "bandeja"}>
@@ -77,6 +83,11 @@ export function FacturacionPagina({ vista }: { vista: VistaFacturacion }) {
               setModo("bandeja");
             }}
           />
+        </div>
+      )}
+      {erroresSieVistos && (
+        <div hidden={modo !== "errores-sie"}>
+          <ErroresSiePanel vista={vista} />
         </div>
       )}
     </div>

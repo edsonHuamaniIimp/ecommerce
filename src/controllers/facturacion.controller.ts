@@ -11,7 +11,9 @@ import { facturacionRepo } from "@/infrastructure/persistence/facturacion-reposi
 import { FacturacionEstadisticasApplicationService } from "@/application/facturacion/facturacion-estadisticas";
 import { FacturacionPendientesApplicationService } from "@/application/facturacion/facturacion-pendientes";
 import { construirExcelPendientesFacturacion } from "@/lib/server/facturacion-pendientes-excel";
-import { actualizarDatosFacturacionSchema, adjuntarComprobanteFiscalSchema, correosCopiaSchema, editarCuotasSchema, documentosCuotaSchema, enviarRecordatoriosSchema } from "@/validators/facturacion.validator";
+import { actualizarDatosFacturacionSchema, adjuntarComprobanteFiscalSchema, correosCopiaSchema, editarCuotasSchema, documentosCuotaSchema, enviarRecordatoriosSchema, erroresSieQuerySchema } from "@/validators/facturacion.validator";
+import { construirExcelErroresSie } from "@/lib/server/errores-sie-excel";
+import { aErroresSieResponseDTO } from "@/lib/shared/mappers/errores-sie";
 import type { RequisitosFacturacionInput } from "@/application/facturacion-iimp/solicitar-factura-service";
 import type { ReservaIimpArchivoInput } from "@/domain/ports/reserva-iimp-client";
 import type { ActualizarDatosFacturacionRequestDTO, AdjuntarComprobanteFiscalRequestDTO, EditarCuotasRequestDTO, EnviarRecordatoriosRequestDTO } from "@/types/dto/facturacion";
@@ -97,6 +99,32 @@ export const facturacionController = {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="pendientes-facturar-${vista}-${fecha}.xlsx"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  },
+
+  /** Pestaña "Errores SIE": cuotas con solicitudes de factura fallidas contra el SIE (bitacora), paginadas. */
+  async erroresSie(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    const query = erroresSieQuerySchema.parse(Object.fromEntries(new URL(request.url).searchParams));
+    const resultado = await services.erroresSie.listar({ ...query, perPage: query.per_page });
+    return success(aErroresSieResponseDTO(resultado));
+  },
+
+  /** Excel de la pestaña "Errores SIE" con los mismos filtros (hojas Cuotas, Intentos y Resumen). */
+  async exportarErroresSie(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+    const query = erroresSieQuerySchema.parse(Object.fromEntries(new URL(request.url).searchParams));
+    const reporte = await services.erroresSie.reporte(query);
+    const archivo = await construirExcelErroresSie(reporte);
+    return new NextResponse(new Uint8Array(archivo), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="errores-sie-${query.vista}-${reporte.desde}-a-${reporte.hasta}.xlsx"`,
         "Cache-Control": "no-store",
       },
     });

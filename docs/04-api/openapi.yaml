@@ -1586,6 +1586,119 @@ paths:
           description: vista requerida o invalida, o desde/hasta con formato incorrecto
         "401":
           description: Sin sesion
+  /facturacion/errores-sie:
+    get:
+      tags: [Facturacion]
+      summary: Pestaña "Errores SIE" - cuotas con solicitudes de factura fallidas contra el SIE
+      description: >
+        Lee la bitacora `facturacion_solicitud_intento` (cada fallo al solicitar la factura o al completar
+        requisitos: cliente, Facturacion o tarea programada) y devuelve una fila por cuota y operacion con el
+        ultimo error. El tipo de error se deduce del codigo HTTP y del mensaje (sin conexion, sin tipo de cambio
+        del dia, error interno, saturado, conflicto, datos rechazados, credenciales, guardado local u otro).
+        Estado `resuelto` si despues la operacion quedo registrada en el SIE (contrato de la reserva, documentos
+        de la cuota en auspicios o requisitos declarados). Rango por defecto: ultimos 30 dias (maximo 366).
+        Requiere permiso `facturacion:view`.
+      parameters:
+        - name: vista
+          in: query
+          required: true
+          schema: { type: string, enum: [regular, pabellones_internacionales, auspicios] }
+        - { name: eventoId, in: query, schema: { type: string } }
+        - { name: desde, in: query, description: "AAAA-MM-DD (dia de Peru), inclusive", schema: { type: string, format: date } }
+        - { name: hasta, in: query, description: "AAAA-MM-DD (dia de Peru), inclusive; por defecto hoy", schema: { type: string, format: date } }
+        - name: tipo
+          in: query
+          schema: { type: string, enum: [sin_conexion, sin_tipo_cambio, error_interno, saturado, conflicto, datos_rechazados, autenticacion, guardado_local, otro] }
+        - { name: estado, in: query, schema: { type: string, enum: [pendiente, resuelto] } }
+        - { name: search, in: query, description: "Empresa, RUC, stand, solicitud, usuario, mensaje o identificador", schema: { type: string, maxLength: 200 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: per_page, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 10 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      total: { type: integer }
+                      desde: { type: string, format: date }
+                      hasta: { type: string, format: date }
+                      resumen:
+                        type: object
+                        properties:
+                          cuotas: { type: integer }
+                          pendientes: { type: integer }
+                          resueltos: { type: integer }
+                          intentos: { type: integer }
+                          porTipo:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                tipo: { type: string }
+                                cuotas: { type: integer }
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            cuotaId: { type: string, format: uuid }
+                            solicitudId: { type: string, format: uuid }
+                            cuotaNumero: { type: integer, nullable: true }
+                            empresa: { type: string, nullable: true }
+                            documento: { type: string, nullable: true }
+                            stands: { type: string }
+                            moneda: { type: string }
+                            operacion: { type: string, enum: [solicitar_factura, completar_requisitos] }
+                            primerFallo: { type: string, format: date-time }
+                            ultimoFallo: { type: string, format: date-time }
+                            intentos: { type: integer }
+                            origen: { type: string, enum: [cliente, staff, programada] }
+                            actor: { type: string, nullable: true }
+                            tipo: { type: string }
+                            httpStatus: { type: integer, nullable: true }
+                            mensaje: { type: string, nullable: true, description: "Incluye la causa de red y el tiempo de espera si el SIE no respondio" }
+                            identificadorSie: { type: string, nullable: true }
+                            estado: { type: string, enum: [pendiente, resuelto] }
+        "400":
+          description: vista requerida, filtros invalidos o rango mayor a 366 dias
+        "401":
+          description: Sin sesion
+        "403":
+          description: Sin permiso de facturacion
+  /facturacion/errores-sie/excel:
+    get:
+      tags: [Facturacion]
+      summary: Excel de la pestaña "Errores SIE" (mismos filtros)
+      description: >
+        Hojas Cuotas (estado, tipo de error, que revisar, empresa, cuota, intentos, fechas, origen, usuario,
+        HTTP, identificador SIE y mensaje tecnico), Intentos (cada fallo con la respuesta del SIE) y Resumen.
+      parameters:
+        - name: vista
+          in: query
+          required: true
+          schema: { type: string, enum: [regular, pabellones_internacionales, auspicios] }
+        - { name: eventoId, in: query, schema: { type: string } }
+        - { name: desde, in: query, schema: { type: string, format: date } }
+        - { name: hasta, in: query, schema: { type: string, format: date } }
+        - { name: tipo, in: query, schema: { type: string } }
+        - { name: estado, in: query, schema: { type: string, enum: [pendiente, resuelto] } }
+        - { name: search, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Archivo Excel (attachment errores-sie-<vista>-<desde>-a-<hasta>.xlsx)
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "400":
+          description: Filtros invalidos
+        "401":
+          description: Sin sesion
   /facturacion/adjuntar-comprobante:
     post:
       tags: [Facturacion]
@@ -1871,9 +1984,14 @@ paths:
         "404":
           description: Cuota o solicitud no encontrada / evento inexistente en el IIMP
         "409":
-          description: Reserva ya registrada o stands ya reservados en el IIMP
-        "502":
-          description: Error o sesion vencida del API del IIMP
+          description: Reserva ya registrada (validacion local, antes de llamar al SIE)
+        "503":
+          description: >
+            El SIE fallo (sin conexion, error interno, sin tipo de cambio del dia, conflicto o rechazo). El cliente
+            recibe siempre el mensaje amable "Estamos presentando inconvenientes por un alto número de solicitudes.
+            Por favor, inténtalo nuevamente en unos minutos." (codigo SERVICE_UNAVAILABLE); el detalle tecnico queda
+            en la bitacora y se revisa en `GET /facturacion/errores-sie`. Lo mismo aplica a
+            `POST /pagos/completar-requisitos` cuando falla el envio de archivos al SIE.
   /pagos/archivos:
     get:
       tags: [Facturacion]

@@ -11,7 +11,12 @@ import {
   MAX_CUOTAS_IIMP,
   MAX_DESCRIPCION_FACTURA,
   MAX_STANDS_IIMP,
+  MENSAJE_SIE_NO_DISPONIBLE_CLIENTE,
+  MENSAJE_SIE_SIN_CONEXION,
   MOTIVOS_PENDIENTE_SIE,
+  OPERACIONES_INTENTO_FACTURA,
+  ORIGENES_INTENTO_FACTURA,
+  RESULTADOS_INTENTO_FACTURA,
   REGEX_FECHA_ISO,
   REGEX_RUC,
   TIPOS_COMPROBANTE,
@@ -20,7 +25,9 @@ import {
   TIPOS_DOCUMENTO_PERSONA,
   TIPOS_SOLICITUD,
   type MotivoPendienteSie,
+  type OrigenIntentoFactura,
 } from "@/lib/shared/constants";
+import { causaTecnicaDeError, esErrorSinConexion } from "@/lib/shared/utils/fallos-sie";
 import { DomainError } from "@/lib/server/router";
 import type { ClienteIdent, IFacturacionRepository } from "@/domain/ports/facturacion-repository";
 import type { ISolicitudesRepository } from "@/domain/ports/solicitudes-repository";
@@ -95,8 +102,63 @@ interface CapturaSolicitud {
   payload: ReservaIimpInput | null;
   requisitos: RequisitosFacturacionInput | null;
   archivos: ReservaIimpArchivoInput[];
+  /** Ya se llamo al SIE: un error desde aqui es del SIE (o del guardado posterior), no una validacion local. */
+  enviado: boolean;
+  /** Epoch ms del inicio de la llamada al SIE (para saber cuanto se espero si no respondio). */
+  inicioEnvio: number | null;
   /** El SIE respondio bien (si despues falla, el error es del guardado local). */
   respondio: boolean;
+}
+
+/** Un fallo contra el SIE que se guarda en la bitacora. */
+interface FalloParaBitacora {
+  solicitudId: string;
+  cuotaId: string;
+  origen: OrigenIntentoFactura;
+  actor: string | null;
+  respondio: boolean;
+  inicioEnvio: number | null;
+  requisitos: RequisitosFacturacionInput | null;
+  archivos: ReservaIimpArchivoInput[];
+  payload: unknown;
+}
+
+/** Origen de la bitacora segun quien pidio la factura. */
+function origenDeSolicitud(origen: OrigenSolicitudFactura | null): OrigenIntentoFactura {
+  if (!origen) return ORIGENES_INTENTO_FACTURA.CLIENTE;
+  return origen.programadaPara ? ORIGENES_INTENTO_FACTURA.PROGRAMADA : ORIGENES_INTENTO_FACTURA.STAFF;
+}
+
+/**
+ * Mensaje tecnico del fallo para la bitacora: el error, su causa de red (si la hay) y cuanto
+ * se espero al SIE cuando no hubo respuesta HTTP.
+ */
+function describirFallo(error: unknown, inicioEnvio: number | null): string {
+  const partes = [error instanceof Error ? error.message : String(error)];
+  const causa = causaTecnicaDeError(error);
+  if (causa) partes.push(`causa: ${causa}`);
+  if (inicioEnvio !== null && esErrorSinConexion(error)) {
+    partes.push(`sin respuesta tras ${((Date.now() - inicioEnvio) / 1000).toFixed(1)} s`);
+  }
+  return partes.join(" · ");
+}
+
+/**
+ * Error que ve quien pidio la factura cuando fallo el SIE: el cliente recibe un mensaje amable (503) y
+ * Facturacion el detalle real (sin conexion con su causa). Las validaciones locales no cambian.
+ */
+function errorParaQuienSolicita(error: unknown, deCliente: boolean, delSie: boolean): unknown {
+  if (!delSie) return error;
+  if (deCliente) return new DomainError(MENSAJE_SIE_NO_DISPONIBLE_CLIENTE, API_ERROR_CODES.SERVICE_UNAVAILABLE, 503);
+  if (esErrorSinConexion(error)) {
+    const causa = causaTecnicaDeError(error);
+    return new DomainError(
+      `${MENSAJE_SIE_SIN_CONEXION}${causa ? ` (${causa})` : ""}. Intenta nuevamente en unos minutos.`,
+      API_ERROR_CODES.BAD_GATEWAY,
+      502,
+    );
+  }
+  return error;
 }
 
 /** Solo digitos (RUC/DNI llegan con puntos o espacios). */
@@ -156,13 +218,28 @@ export class SolicitarFacturaApplicationService {
   ) {}
 
   async solicitar(cuotaId: string, ident: ClienteIdent, archivos: ReservaIimpArchivoInput[] = [], requisitos: RequisitosFacturacionInput | null = null, origen: OrigenSolicitudFactura | null = null, documentos: DivisionFacturaCuota[] | null = null, correosCopia: string[] = []): Promise<ResultadoSolicitudFactura> {
-    const captura: CapturaSolicitud = { solicitudId: null, payload: null, requisitos: null, archivos: [], respondio: false };
+    const captura: CapturaSolicitud = { solicitudId: null, payload: null, requisitos: null, archivos: [], enviado: false, inicioEnvio: null, respondio: false };
     try {
       return await this.ejecutarSolicitud(cuotaId, ident, archivos, requisitos, origen, captura, documentos, correosCopia);
     } catch (e) {
       /* Solo si el envio llego a armarse: se guarda lo declarado para reenviarlo sin pedirlo de nuevo. */
-      await this.registrarFallo(cuotaId, ident, origen, captura, e);
-      throw e;
+      if (captura.solicitudId && captura.payload) {
+        await this.registrarFallo(
+          {
+            solicitudId: captura.solicitudId,
+            cuotaId,
+            origen: origenDeSolicitud(origen),
+            actor: origen ? origen.registradoPor : (ident.email ?? null),
+            respondio: captura.respondio,
+            inicioEnvio: captura.inicioEnvio,
+            requisitos: captura.requisitos,
+            archivos: captura.archivos,
+            payload: captura.payload,
+          },
+          e,
+        );
+      }
+      throw errorParaQuienSolicita(e, origen === null, captura.enviado);
     }
   }
 
@@ -315,22 +392,22 @@ export class SolicitarFacturaApplicationService {
   }
 
   /** Guarda en la bitacora (best-effort) lo que el usuario declaro cuando el SIE fallo; nunca oculta el error original. */
-  private async registrarFallo(cuotaId: string, ident: ClienteIdent, origen: OrigenSolicitudFactura | null, captura: CapturaSolicitud, error: unknown): Promise<void> {
-    if (!this.intentos || !captura.solicitudId || !captura.payload) return;
+  private async registrarFallo(fallo: FalloParaBitacora, error: unknown): Promise<void> {
+    if (!this.intentos) return;
     try {
       const detalle = error instanceof DomainError ? (error.detalle as { httpStatus?: number; cuerpo?: { identificador?: string } } | undefined) : undefined;
       await this.intentos.registrarFallo({
-        solicitudId: captura.solicitudId,
-        cuotaId,
-        origen: origen ? (origen.programadaPara ? "programada" : "staff") : "cliente",
-        actor: origen ? origen.registradoPor : (ident.email ?? null),
-        resultado: captura.respondio ? "error_posterior" : "error_sie",
+        solicitudId: fallo.solicitudId,
+        cuotaId: fallo.cuotaId,
+        origen: fallo.origen,
+        actor: fallo.actor,
+        resultado: fallo.respondio ? RESULTADOS_INTENTO_FACTURA.ERROR_POSTERIOR : RESULTADOS_INTENTO_FACTURA.ERROR_SIE,
         httpStatus: detalle?.httpStatus ?? (error instanceof DomainError ? error.status : null),
-        mensaje: error instanceof Error ? error.message : String(error),
+        mensaje: describirFallo(error, fallo.respondio ? null : fallo.inicioEnvio),
         identificadorSie: detalle?.cuerpo?.identificador ?? null,
-        requisitos: captura.requisitos,
-        archivos: captura.archivos,
-        payload: captura.payload,
+        requisitos: fallo.requisitos,
+        archivos: fallo.archivos,
+        payload: fallo.payload,
         respuestaSie: detalle?.cuerpo ?? null,
       });
     } catch (e) {
@@ -522,6 +599,8 @@ export class SolicitarFacturaApplicationService {
       if (!cuotaDocumento?.conceptos?.length) {
         throw new DomainError("No se pudo armar la factura de la cuota (sin conceptos)", API_ERROR_CODES.VALIDATION, 400);
       }
+      captura.enviado = true;
+      captura.inicioEnvio = Date.now();
       await this.reserva.registrarDocumentosCuota({
         numeroSolicitud,
         cuota: cuotaOrigen.numero,
@@ -545,6 +624,8 @@ export class SolicitarFacturaApplicationService {
         saldoCuota: 0,
       };
     }
+    captura.enviado = true;
+    captura.inicioEnvio = Date.now();
     const respuesta = await this.reserva.reservar(input);
     captura.respondio = true;
     if (conAuspicios && documentosNuevos.length > 0) {
@@ -643,6 +724,17 @@ export class SolicitarFacturaApplicationService {
     archivos: ReservaIimpArchivoInput[] = [],
     requisitos: RequisitosFacturacionInput | null = null,
   ): Promise<void> {
+    await this.completarRequisitosDe(cuotaId, ident, archivos, requisitos, ORIGENES_INTENTO_FACTURA.CLIENTE);
+  }
+
+  /** Completa los requisitos; `origen` decide el mensaje si el SIE falla (amable al cliente, detalle a Facturacion). */
+  private async completarRequisitosDe(
+    cuotaId: string,
+    ident: ClienteIdent,
+    archivos: ReservaIimpArchivoInput[],
+    requisitos: RequisitosFacturacionInput | null,
+    origen: OrigenIntentoFactura,
+  ): Promise<void> {
     const propio = await this.facturacion.esPropietarioDeCuota(cuotaId, ident);
     if (!propio) throw new DomainError("Sin acceso a esta cuota", API_ERROR_CODES.FORBIDDEN, 403);
     const fact = await this.facturacion.facturacionDeCuota(cuotaId);
@@ -673,11 +765,30 @@ export class SolicitarFacturaApplicationService {
     }
     if (archivosNormalizados.length > 0) {
       const cuenta = { numeroSolicitud: numeroSolicitudIImp(fact.solicitudId) };
-      for (let i = 0; i < archivosNormalizados.length; i += MAX_ARCHIVOS_IIMP_POR_LLAMADA) {
-        await this.reserva.agregarArchivos({
-          ...cuenta,
-          archivos: archivosNormalizados.slice(i, i + MAX_ARCHIVOS_IIMP_POR_LLAMADA),
-        });
+      const inicioEnvio = Date.now();
+      try {
+        for (let i = 0; i < archivosNormalizados.length; i += MAX_ARCHIVOS_IIMP_POR_LLAMADA) {
+          await this.reserva.agregarArchivos({
+            ...cuenta,
+            archivos: archivosNormalizados.slice(i, i + MAX_ARCHIVOS_IIMP_POR_LLAMADA),
+          });
+        }
+      } catch (e) {
+        await this.registrarFallo(
+          {
+            solicitudId: fact.solicitudId,
+            cuotaId,
+            origen,
+            actor: ident.email ?? null,
+            respondio: false,
+            inicioEnvio,
+            requisitos: normalizados,
+            archivos: archivosNormalizados,
+            payload: { operacion: OPERACIONES_INTENTO_FACTURA.COMPLETAR_REQUISITOS, ...cuenta, archivos: archivosNormalizados },
+          },
+          e,
+        );
+        throw errorParaQuienSolicita(e, origen === ORIGENES_INTENTO_FACTURA.CLIENTE, true);
       }
     }
 
@@ -724,7 +835,7 @@ export class SolicitarFacturaApplicationService {
     if (!datos?.email) {
       throw new DomainError("La solicitud no tiene correo de cliente", API_ERROR_CODES.VALIDATION, 400);
     }
-    await this.completarRequisitos(cuotaId, { email: datos.email }, archivos, requisitos);
+    await this.completarRequisitosDe(cuotaId, { email: datos.email }, archivos, requisitos, ORIGENES_INTENTO_FACTURA.STAFF);
   }
 
   /** Normaliza la declaracion de requisitos y valida el enlace de la plataforma. */

@@ -36,3 +36,4 @@ export type { RecordatoriosResponseDTO } from "./recordatorios-response.dto";
 export type { EnviarRecordatoriosRequestDTO } from "./enviar-recordatorios-request.dto";
 export type { EnviarRecordatoriosResultDTO } from "./enviar-recordatorios-result.dto";
 export type { DivisionCuotaDTO, DivisionCuotaGuardadaDTO, ConceptoSugeridoDTO, FacturaCuotaResponseDTO } from "./dividir-cuota-request.dto";
+export type { ErroresSieResponseDTO, FalloSieCuotaDTO, ResumenErroresSieDTO } from "./errores-sie-response.dto";

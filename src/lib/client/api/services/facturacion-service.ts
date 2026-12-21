@@ -13,10 +13,49 @@ import type {
   FacturaCuotaResponseDTO,
   EnviarRecordatoriosRequestDTO,
   EnviarRecordatoriosResultDTO,
+  ErroresSieResponseDTO,
   RecordatoriosResponseDTO,
 } from "@/types/dto/facturacion";
+import type { EstadoFalloSie, TipoFalloSie, VistaFacturacion } from "@/lib/shared/constants";
+
+/** Filtros de la pestaña "Errores SIE" (fechas AAAA-MM-DD, dias de Peru). */
+export interface FiltrosErroresSie {
+  vista: VistaFacturacion;
+  eventoId?: string | null;
+  desde?: string;
+  hasta?: string;
+  tipo?: TipoFalloSie | null;
+  estado?: EstadoFalloSie | null;
+  search?: string;
+}
+
+/** Query string de los filtros (omite los vacios). */
+function queryErroresSie(filtros: FiltrosErroresSie, pagina?: { page: number; perPage: number }): string {
+  const qs = new URLSearchParams({ vista: filtros.vista });
+  if (filtros.eventoId) qs.set("eventoId", filtros.eventoId);
+  if (filtros.desde) qs.set("desde", filtros.desde);
+  if (filtros.hasta) qs.set("hasta", filtros.hasta);
+  if (filtros.tipo) qs.set("tipo", filtros.tipo);
+  if (filtros.estado) qs.set("estado", filtros.estado);
+  if (filtros.search?.trim()) qs.set("search", filtros.search.trim());
+  if (pagina) {
+    qs.set("page", String(pagina.page));
+    qs.set("per_page", String(pagina.perPage));
+  }
+  return qs.toString();
+}
 
 export const facturacionService = {
+  /** Pestaña "Errores SIE": cuotas con solicitudes de factura fallidas contra el SIE. */
+  erroresSie(filtros: FiltrosErroresSie, page: number, perPage: number) {
+    return internalApi.get<ErroresSieResponseDTO>(`/api/facturacion/errores-sie?${queryErroresSie(filtros, { page, perPage })}`);
+  },
+
+  /** URL del Excel de la pestaña "Errores SIE" con los mismos filtros. */
+  urlExcelErroresSie(filtros: FiltrosErroresSie): string {
+    return `/api/facturacion/errores-sie/excel?${queryErroresSie(filtros)}`;
+  },
+
   /** Datos de sesion Niubiz para pagar una cuota. */
   sesionNiubizz(facturacionId: string) {
     return internalApi.post<Record<string, unknown>>("/api/facturacion/niubizz/sesion", { facturacionId });

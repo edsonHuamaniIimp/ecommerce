@@ -47,6 +47,7 @@ import { facturacionRepo } from "@/infrastructure/persistence/facturacion-reposi
 import { ReservaIimpClient } from "@/infrastructure/external/reserva-iimp-client";
 import { SolicitarFacturaApplicationService } from "@/application/facturacion-iimp/solicitar-factura-service";
 import { FacturacionIntentoPrismaRepository } from "@/infrastructure/persistence/facturacion-intento-repository";
+import { ErroresSieApplicationService } from "@/application/facturacion-iimp/errores-sie-service";
 import { FacturacionProgramadaPrismaRepository } from "@/infrastructure/persistence/facturacion-programada-repository";
 import { FacturacionProgramadaApplicationService } from "@/application/facturacion-iimp/facturacion-programada-service";
 import { ArchivosCuentaCorrienteApplicationService } from "@/application/facturacion-iimp/archivos-cuenta-service";
@@ -133,7 +134,8 @@ const debidaDiligenciaApp = new DebidaDiligenciaApplicationService(
   ddConfiguracionRepo,
 );
 
-const solicitarFacturaApp = new SolicitarFacturaApplicationService(facturacionRepo, solicitudesRepo, authRepo, empresaRepo, reservaIimpClient, personaClient, consultaDocumentoClient, process.env[ENV_RESERVA_IIMP_CAMPOS_EXTENDIDOS] === "true", new FacturacionIntentoPrismaRepository());
+const facturacionIntentoRepo = new FacturacionIntentoPrismaRepository();
+const solicitarFacturaApp = new SolicitarFacturaApplicationService(facturacionRepo, solicitudesRepo, authRepo, empresaRepo, reservaIimpClient, personaClient, consultaDocumentoClient, process.env[ENV_RESERVA_IIMP_CAMPOS_EXTENDIDOS] === "true", facturacionIntentoRepo);
 const facturacionProgramadaApp = new FacturacionProgramadaApplicationService(new FacturacionProgramadaPrismaRepository(), facturacionRepo, solicitarFacturaApp);
 
 export const services = {
@@ -161,6 +163,8 @@ export const services = {
   editarCuotasFacturacion: new EditarCuotasFacturacionApplicationService(facturacionRepo),
   recordatoriosFacturacion: new RecordatoriosFacturacionApplicationService(facturacionRepo, reservaIimpClient, authRepo),
   solicitarFactura: solicitarFacturaApp,
+  /** Pestaña "Errores SIE" de Facturacion (bitacora de solicitudes de factura fallidas). */
+  erroresSie: new ErroresSieApplicationService(facturacionIntentoRepo),
   facturacionProgramada: facturacionProgramadaApp,
   archivosCuenta: new ArchivosCuentaCorrienteApplicationService(facturacionRepo, solicitudesRepo, reservaIimpClient),
   tiposStandImagen: new TiposStandImagenApplicationService(tipoStandImagenRepo),

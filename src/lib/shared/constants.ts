@@ -5405,6 +5405,130 @@ export const ENTIDADES_BUSQUEDA_CACHE = {
 export const MENSAJE_SIE_LIMITE_BUSQUEDA =
   "El SIE limitó temporalmente la búsqueda de empresas por exceso de consultas. Espera un par de minutos e inténtalo de nuevo.";
 
+/**
+ * Mensaje al CLIENTE (Mis pagos) cuando el SIE falla al solicitar su factura o al completar sus requisitos
+ * (sin conexion, error interno, sin tipo de cambio, rechazo). El detalle tecnico queda en la bitacora
+ * `facturacion_solicitud_intento` y Facturacion lo revisa en la pestaña "Errores SIE".
+ */
+export const MENSAJE_SIE_NO_DISPONIBLE_CLIENTE =
+  "Estamos presentando inconvenientes por un alto número de solicitudes. Por favor, inténtalo nuevamente en unos minutos.";
+
+/** Prefijo del error que ve Facturacion cuando el portal no logra conectarse con el SIE. */
+export const MENSAJE_SIE_SIN_CONEXION = "No se pudo conectar con el SIE";
+
+/** Origen de una solicitud de factura fallida (columna `facturacion_solicitud_intento.origen`). */
+export const ORIGENES_INTENTO_FACTURA = {
+  CLIENTE: "cliente",
+  STAFF: "staff",
+  PROGRAMADA: "programada",
+} as const;
+export type OrigenIntentoFactura = (typeof ORIGENES_INTENTO_FACTURA)[keyof typeof ORIGENES_INTENTO_FACTURA];
+
+export const ORIGENES_INTENTO_FACTURA_LABELS: Record<OrigenIntentoFactura, string> = {
+  [ORIGENES_INTENTO_FACTURA.CLIENTE]: "Cliente (Mis pagos)",
+  [ORIGENES_INTENTO_FACTURA.STAFF]: "Facturación",
+  [ORIGENES_INTENTO_FACTURA.PROGRAMADA]: "Programada",
+};
+
+/** Resultado de un intento fallido (columna `facturacion_solicitud_intento.resultado`). */
+export const RESULTADOS_INTENTO_FACTURA = {
+  /** El SIE rechazo o no respondio. */
+  ERROR_SIE: "error_sie",
+  /** El SIE registro, pero fallo el guardado en el portal. */
+  ERROR_POSTERIOR: "error_posterior",
+} as const;
+export type ResultadoIntentoFactura = (typeof RESULTADOS_INTENTO_FACTURA)[keyof typeof RESULTADOS_INTENTO_FACTURA];
+
+/** Operacion del portal que fallo contra el SIE (va en `payload.operacion`; sin valor = solicitar factura). */
+export const OPERACIONES_INTENTO_FACTURA = {
+  SOLICITAR_FACTURA: "solicitar_factura",
+  COMPLETAR_REQUISITOS: "completar_requisitos",
+} as const;
+export type OperacionIntentoFactura = (typeof OPERACIONES_INTENTO_FACTURA)[keyof typeof OPERACIONES_INTENTO_FACTURA];
+
+export const OPERACIONES_INTENTO_FACTURA_LABELS: Record<OperacionIntentoFactura, string> = {
+  [OPERACIONES_INTENTO_FACTURA.SOLICITAR_FACTURA]: "Solicitar factura",
+  [OPERACIONES_INTENTO_FACTURA.COMPLETAR_REQUISITOS]: "Completar requisitos",
+};
+
+/** Tipo de fallo del SIE: se deduce del codigo HTTP y del mensaje guardados (sirve tambien para registros antiguos). */
+export const TIPOS_FALLO_SIE = {
+  SIN_CONEXION: "sin_conexion",
+  SIN_TIPO_CAMBIO: "sin_tipo_cambio",
+  ERROR_INTERNO: "error_interno",
+  SATURADO: "saturado",
+  CONFLICTO: "conflicto",
+  DATOS_RECHAZADOS: "datos_rechazados",
+  AUTENTICACION: "autenticacion",
+  GUARDADO_LOCAL: "guardado_local",
+  OTRO: "otro",
+} as const;
+export type TipoFalloSie = (typeof TIPOS_FALLO_SIE)[keyof typeof TIPOS_FALLO_SIE];
+
+export const TIPOS_FALLO_SIE_LABELS: Record<TipoFalloSie, string> = {
+  [TIPOS_FALLO_SIE.SIN_CONEXION]: "Sin conexión con el SIE",
+  [TIPOS_FALLO_SIE.SIN_TIPO_CAMBIO]: "Sin tipo de cambio del día",
+  [TIPOS_FALLO_SIE.ERROR_INTERNO]: "Error interno del SIE",
+  [TIPOS_FALLO_SIE.SATURADO]: "SIE saturado",
+  [TIPOS_FALLO_SIE.CONFLICTO]: "Conflicto en el SIE",
+  [TIPOS_FALLO_SIE.DATOS_RECHAZADOS]: "Datos rechazados por el SIE",
+  [TIPOS_FALLO_SIE.AUTENTICACION]: "Credenciales del SIE",
+  [TIPOS_FALLO_SIE.GUARDADO_LOCAL]: "El SIE registró; falló el guardado en el portal",
+  [TIPOS_FALLO_SIE.OTRO]: "Otro error",
+};
+
+/** Que revisar ante cada tipo de fallo (texto de ayuda en la pestaña "Errores SIE" y en el Excel). */
+export const TIPOS_FALLO_SIE_ACCION: Record<TipoFalloSie, string> = {
+  [TIPOS_FALLO_SIE.SIN_CONEXION]: "El portal no llegó al SIE. Confirmar con el equipo del SIE que el servicio esté arriba y reintentar.",
+  [TIPOS_FALLO_SIE.SIN_TIPO_CAMBIO]: "Falta cargar el tipo de cambio del día en el IIMP o SAP. Pedirlo al equipo del SIE y reintentar.",
+  [TIPOS_FALLO_SIE.ERROR_INTERNO]: "Error dentro del SIE. Enviar el identificador al equipo del SIE para revisar sus logs.",
+  [TIPOS_FALLO_SIE.SATURADO]: "El SIE limitó las peticiones. Reintentar en unos minutos.",
+  [TIPOS_FALLO_SIE.CONFLICTO]: "El SIE rechazó por un conflicto (por ejemplo, reserva ya registrada). Revisar el mensaje.",
+  [TIPOS_FALLO_SIE.DATOS_RECHAZADOS]: "El SIE rechazó un dato de la solicitud. Corregirlo y reintentar.",
+  [TIPOS_FALLO_SIE.AUTENTICACION]: "Las credenciales del portal ante el SIE fallaron. Avisar a Sistemas.",
+  [TIPOS_FALLO_SIE.GUARDADO_LOCAL]: "El SIE ya registró la reserva; falló el guardado en el portal. Avisar a Sistemas antes de reintentar.",
+  [TIPOS_FALLO_SIE.OTRO]: "Revisar el mensaje técnico.",
+};
+
+export const TIPOS_FALLO_SIE_ESTILOS: Record<TipoFalloSie, BadgeStyle> = {
+  [TIPOS_FALLO_SIE.SIN_CONEXION]: BADGE_STYLES.DESTRUCTIVE,
+  [TIPOS_FALLO_SIE.SIN_TIPO_CAMBIO]: BADGE_STYLES.WARNING,
+  [TIPOS_FALLO_SIE.ERROR_INTERNO]: BADGE_STYLES.DESTRUCTIVE,
+  [TIPOS_FALLO_SIE.SATURADO]: BADGE_STYLES.WARNING,
+  [TIPOS_FALLO_SIE.CONFLICTO]: BADGE_STYLES.INDIGO,
+  [TIPOS_FALLO_SIE.DATOS_RECHAZADOS]: BADGE_STYLES.INFO,
+  [TIPOS_FALLO_SIE.AUTENTICACION]: BADGE_STYLES.DESTRUCTIVE,
+  [TIPOS_FALLO_SIE.GUARDADO_LOCAL]: BADGE_STYLES.INDIGO,
+  [TIPOS_FALLO_SIE.OTRO]: BADGE_STYLES.NEUTRAL,
+};
+
+/** Estado de una cuota con fallos: resuelto si despues se registro en el SIE. */
+export const ESTADOS_FALLO_SIE = {
+  PENDIENTE: "pendiente",
+  RESUELTO: "resuelto",
+} as const;
+export type EstadoFalloSie = (typeof ESTADOS_FALLO_SIE)[keyof typeof ESTADOS_FALLO_SIE];
+
+export const ESTADOS_FALLO_SIE_LABELS: Record<EstadoFalloSie, string> = {
+  [ESTADOS_FALLO_SIE.PENDIENTE]: "Pendiente",
+  [ESTADOS_FALLO_SIE.RESUELTO]: "Resuelto",
+};
+
+export const ESTADOS_FALLO_SIE_ESTILOS: Record<EstadoFalloSie, BadgeStyle> = {
+  [ESTADOS_FALLO_SIE.PENDIENTE]: BADGE_STYLES.WARNING,
+  [ESTADOS_FALLO_SIE.RESUELTO]: BADGE_STYLES.SUCCESS,
+};
+
+/** Pestaña "Errores SIE": rango por defecto (dias hacia atras), rango maximo y tope de intentos leidos. */
+export const ERRORES_SIE_DIAS_POR_DEFECTO = 30;
+export const ERRORES_SIE_MAX_DIAS = 366;
+export const ERRORES_SIE_MAX_INTENTOS = 5000;
+export const ERRORES_SIE_PER_PAGE_DEFAULT = 10;
+export const ERRORES_SIE_PER_PAGE_MAX = 100;
+export const ERRORES_SIE_MAX_BUSQUEDA = 200;
+/** Largo maximo del mensaje tecnico y de la respuesta del SIE que se muestran/exportan. */
+export const ERRORES_SIE_MAX_TEXTO = 1000;
+
 /** Base por defecto de servicio-eventos (Pruebas) si no hay `EVENTOS_API_URL` ni `LISTSTAND_API_URL`. */
 export const EVENTOS_API_URL_DEFAULT = "https://secure2.iimp.org:8443/servicio-eventos-pruebas/api";
 
