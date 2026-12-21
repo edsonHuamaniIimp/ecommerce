@@ -1,5 +1,6 @@
 import {
   BLOQUEOS_CUOTA_EDICION,
+  CUOTAS_FECHA_MAXIMA,
   CUOTAS_PORCENTAJE_TOTAL,
   ESTADOS_CUOTA,
   MAX_CUOTAS_PERSONALIZADAS,
@@ -73,6 +74,8 @@ export function mismoCronograma(a: CuotaCronograma[], b: CuotaCronograma[]): boo
  * - Suman el mismo total (tolerancia de un centimo).
  * - Las cuotas fijas (pagadas, facturadas o solicitadas) siguen iguales en la version nueva.
  * - Con `hoy`: una cuota nueva o con fecha cambiada no puede vencer antes de hoy (una vencida que no se toca, si).
+ * - Una cuota nueva o con fecha cambiada no puede vencer despues del tope del cronograma (`CUOTAS_FECHA_MAXIMA`); una
+ *   antigua que ya lo pasaba y no se toca, si (no se bloquea el resto de la edicion).
  * - Con `porcentajeEntero` (stands regulares): cada cuota nueva o con monto cambiado, salvo la ultima que recibe el
  *   saldo, es un porcentaje entero del total (el SIE solo acepta porcentajes enteros). Las que no cambian de monto no se
  *   revisan: los planes antiguos (33/33/34 con montos iguales) deben poder mover solo sus fechas.
@@ -100,12 +103,14 @@ export function validarCronogramaNuevo(params: {
   if (Math.abs(suma - total) > TOLERANCIA_TOTAL_CUOTAS) {
     return `Las cuotas suman ${suma.toFixed(2)} y deben sumar el total ${total.toFixed(2)}.`;
   }
-  if (hoy) {
-    for (const nueva of nuevas) {
-      const vigente = vigentes.find((c) => c.numero === nueva.numero);
-      const fechaNueva = fechaCuota(nueva.fechaVencimiento);
-      const cambio = !vigente || fechaCuota(vigente.fechaVencimiento) !== fechaNueva;
-      if (cambio && fechaNueva && fechaNueva < hoy) return `La cuota ${nueva.numero} no puede vencer antes de hoy.`;
+  for (const nueva of nuevas) {
+    const vigente = vigentes.find((c) => c.numero === nueva.numero);
+    const fechaNueva = fechaCuota(nueva.fechaVencimiento);
+    const cambio = !vigente || fechaCuota(vigente.fechaVencimiento) !== fechaNueva;
+    if (!cambio || !fechaNueva) continue;
+    if (hoy && fechaNueva < hoy) return `La cuota ${nueva.numero} no puede vencer antes de hoy.`;
+    if (fechaNueva > CUOTAS_FECHA_MAXIMA) {
+      return `La cuota ${nueva.numero} no puede vencer después del ${fechaLegible(CUOTAS_FECHA_MAXIMA)} (fecha máxima del cronograma).`;
     }
   }
   if (porcentajeEntero) {
@@ -114,11 +119,19 @@ export function validarCronogramaNuevo(params: {
   }
   for (const fija of vigentes.filter((c) => c.bloqueo)) {
     const nueva = nuevas.find((c) => c.numero === fija.numero);
-    if (!nueva || !mismaCuota(fija, nueva)) {
-      return `La cuota ${fija.numero} ya está ${fija.bloqueo === BLOQUEOS_CUOTA_EDICION.SOLICITADA ? "con su factura solicitada" : fija.bloqueo}: no se puede cambiar ni quitar.`;
-    }
+    if (!nueva || !mismaCuota(fija, nueva)) return mensajeCuotaFija(fija.numero, fija.bloqueo as BloqueoCuotaEdicion);
   }
   return null;
+}
+
+/** Error de usuario al intentar cambiar o quitar una cuota fija (pagada, facturada o con su factura pedida). */
+export function mensajeCuotaFija(numero: number, bloqueo: BloqueoCuotaEdicion): string {
+  return `La cuota ${numero} ya está ${bloqueo === BLOQUEOS_CUOTA_EDICION.SOLICITADA ? "con su factura solicitada" : bloqueo}: no se puede cambiar ni quitar.`;
+}
+
+/** AAAA-MM-DD -> DD/MM/AAAA (sin pasar por Date: sin desfase de zona horaria). */
+function fechaLegible(fecha: string): string {
+  return fecha.split("-").reverse().join("/");
 }
 
 /** Primera cuota nueva o con monto cambiado (sin contar la ultima, que recibe el saldo) que no es un porcentaje entero del total. */

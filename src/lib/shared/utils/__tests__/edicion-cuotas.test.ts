@@ -49,6 +49,28 @@ describe("validarCronogramaNuevo", () => {
     expect(validarCronogramaNuevo({ vigentes: VIGENTES, nuevas, total: TOTAL })).toBeNull();
   });
 
+  it("rechaza una cuota nueva o con fecha cambiada despues de la fecha maxima del cronograma", () => {
+    const despues = sinBloqueo();
+    despues[2] = { numero: 3, monto: 30000, fechaVencimiento: "2027-07-16" };
+    expect(validarCronogramaNuevo({ vigentes: VIGENTES, nuevas: despues, total: TOTAL })).toBe(
+      "La cuota 3 no puede vencer después del 15/07/2027 (fecha máxima del cronograma).",
+    );
+
+    const agregada = [...sinBloqueo().slice(0, 2), { numero: 3, monto: 15000, fechaVencimiento: "2027-05-15" }, { numero: 4, monto: 15000, fechaVencimiento: "2028-01-15" }];
+    expect(validarCronogramaNuevo({ vigentes: VIGENTES, nuevas: agregada, total: TOTAL })).toMatch(/La cuota 4 no puede vencer después del 15\/07\/2027/);
+
+    const enElTope = sinBloqueo();
+    enElTope[2] = { numero: 3, monto: 30000, fechaVencimiento: "2027-07-15" };
+    expect(validarCronogramaNuevo({ vigentes: VIGENTES, nuevas: enElTope, total: TOTAL })).toBeNull();
+  });
+
+  it("una cuota antigua que ya pasaba la fecha maxima y no se toca no bloquea la edicion", () => {
+    const vigentes = VIGENTES.map((c) => (c.numero === 3 ? { ...c, fechaVencimiento: "2027-08-15" } : c));
+    const nuevas = vigentes.map(({ numero, monto, fechaVencimiento }) => ({ numero, monto, fechaVencimiento }));
+    nuevas[1] = { numero: 2, monto: 30000, fechaVencimiento: "2027-04-15" };
+    expect(validarCronogramaNuevo({ vigentes, nuevas, total: TOTAL })).toBeNull();
+  });
+
   it("rechaza si la suma no da el total", () => {
     const nuevas = sinBloqueo();
     nuevas[2] = { numero: 3, monto: 29000, fechaVencimiento: "2027-05-15" };

@@ -8,7 +8,7 @@ import { ACCIONES_FACTURACION, API_ERROR_CODES, AUTORES_SISTEMA, ESTADOS_FACTURA
 import { dateUtils } from "@/lib/shared/utils/date";
 import { pendienteAprobacionLegal } from "@/lib/shared/utils/facturacion-anticipada";
 import { DomainError } from "@/domain/errors/domain-error";
-import { mismaCuota, mismoCronograma, type CuotaCronograma, type DocumentoEdicionCuotas } from "@/lib/shared/utils/edicion-cuotas";
+import { bloqueoCuota, mensajeCuotaFija, mismaCuota, mismoCronograma, type CuotaCronograma, type DocumentoEdicionCuotas } from "@/lib/shared/utils/edicion-cuotas";
 import type { DivisionFacturaCuota } from "@/lib/shared/utils/division-factura-cuota";
 import type {
   IFacturacionRepository,
@@ -689,11 +689,36 @@ export class FacturacionPrismaRepository implements IFacturacionRepository {
     createdBy: string,
   ): Promise<number> {
     return prisma.$transaction(async (tx) => {
+      /*
+       * Dos ediciones a la vez sobre la misma facturacion se ordenan (la segunda ve el cronograma de la primera y choca
+       * con el bloqueo optimista). Bloquear tambien las cuotas detiene, hasta el commit, el pago, el comprobante y la
+       * solicitud de factura de esas cuotas (la division toma un lock de llave foranea sobre su cuota).
+       */
+      await tx.$queryRaw`SELECT id FROM facturacion WHERE id = ${facturacionId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM facturacion_cuota WHERE facturacion_id = ${facturacionId} FOR UPDATE`;
       const vigentes = await tx.facturacionCuota.findMany({
         where: { facturacionId },
         orderBy: { numero: "asc" },
-        select: { id: true, numero: true, monto: true, fechaVencimiento: true, estado: true, _count: { select: { divisiones: true } } },
+        select: {
+          id: true,
+          numero: true,
+          monto: true,
+          fechaVencimiento: true,
+          estado: true,
+          comprobanteFiscal: true,
+          iimpDocumento: true,
+          divisiones: { select: { monto: true } },
+        },
       });
+      /* Mismo criterio que el editor (bloqueoCuota), leido ya con el lock: entre la vista previa y el guardado una cuota
+         pudo pagarse, facturarse o pedir su factura. */
+      const bloqueoDe = (cuota: (typeof vigentes)[number]) =>
+        bloqueoCuota({
+          estado: cuota.estado,
+          comprobanteFiscal: cuota.comprobanteFiscal,
+          iimpDocumento: cuota.iimpDocumento,
+          montoSolicitado: cuota.divisiones.reduce((total, d) => total + Number(d.monto), 0),
+        });
       const cronograma: CuotaCronograma[] = vigentes.map((c) => ({
         numero: c.numero,
         monto: Number(c.monto),
@@ -708,8 +733,10 @@ export class FacturacionPrismaRepository implements IFacturacionRepository {
       const nuevasPorNumero = new Map(data.nuevas.map((c) => [c.numero, c]));
       for (const vigente of vigentes) {
         const nueva = nuevasPorNumero.get(vigente.numero);
+        const bloqueo = bloqueoDe(vigente);
         if (!nueva) {
-          if (vigente.estado !== ESTADOS_CUOTA.PENDIENTE || vigente._count.divisiones > 0) {
+          if (bloqueo) throw new DomainError(mensajeCuotaFija(vigente.numero, bloqueo), API_ERROR_CODES.CONFLICT, 409);
+          if (vigente.estado !== ESTADOS_CUOTA.PENDIENTE || vigente.divisiones.length > 0) {
             throw new DomainError(`La cuota ${vigente.numero} ya avanzó y no se puede quitar.`, API_ERROR_CODES.CONFLICT, 409);
           }
           /* La factura programada apunta a la cuota por id (sin FK): quitarla dejaria al cron sin cuota que facturar. */
@@ -728,6 +755,7 @@ export class FacturacionPrismaRepository implements IFacturacionRepository {
         }
         const anterior = cronograma.find((c) => c.numero === vigente.numero);
         if (anterior && mismaCuota(anterior, nueva)) continue;
+        if (bloqueo) throw new DomainError(mensajeCuotaFija(vigente.numero, bloqueo), API_ERROR_CODES.CONFLICT, 409);
         await tx.facturacionCuota.update({
           where: { id: vigente.id },
           data: { monto: nueva.monto, fechaVencimiento: nueva.fechaVencimiento ? dateUtils.toDate(nueva.fechaVencimiento) : null },

@@ -1803,8 +1803,11 @@ paths:
         Reemplaza las cuotas de Facturacion por el cronograma enviado (montos, fechas, agregar o quitar cuotas) y
         guarda la version anterior en el historial (visible en el historial de la solicitud). El plan original de la
         solicitud no cambia y el contrato no se regenera. Reglas: las cuotas fijas no cambian, la suma debe ser igual
-        al total, fechas ascendentes, maximo 9 cuotas, motivo obligatorio y al menos una adenda (subida antes con
-        /api/upload) que queda guardada con la version. El envio al SIE usa el cronograma vigente.
+        al total, fechas ascendentes, una cuota nueva o con fecha cambiada vence entre hoy y la fecha maxima del
+        cronograma (15/07/2027), maximo 9 cuotas, motivo obligatorio y al menos una adenda (subida antes con
+        /api/upload) que queda guardada con la version. El envio al SIE usa el cronograma vigente. Al guardar se
+        bloquean la facturacion y sus cuotas y se vuelve a revisar que ninguna cuota cambiada o quitada se haya pagado,
+        facturado o pedido su factura mientras se editaba.
       requestBody:
         required: true
         content:
@@ -1855,7 +1858,7 @@ paths:
         "404":
           description: Facturacion no encontrada
         "409":
-          description: No editable (registrada en el SIE, pagada, archivada) o las cuotas cambiaron mientras se editaba
+          description: No editable (registrada en el SIE, pagada, archivada), las cuotas cambiaron mientras se editaba o una cuota cambiada o quitada se pago, facturo o pidio su factura en ese lapso
   /facturacion/actualizar-datos:
     get:
       tags: [Facturacion]
