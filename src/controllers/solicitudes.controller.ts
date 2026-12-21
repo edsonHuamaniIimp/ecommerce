@@ -896,6 +896,12 @@ export const solicitudesController = {
       subirFirmaAsociado: raw.subirFirmaAsociado === true,
       firmadoCliente: raw.firmadoCliente === true,
       firmadoGerencia: raw.firmadoGerencia === true,
+      /* Solo se consulta en una regular firmada por el cliente y Gerencia: DD APTA obligatoria (sin bypass). */
+      ddApto: async (detalle) => {
+        const eventoId = detalle.eventoId ?? session.eventoId;
+        if (!eventoId) return false;
+        return (await services.debidaDiligencia.evaluacionDeUsuario(detalle.email, eventoId, detalle.empresa)).aptoParaContratar;
+      },
       subirContratoAsociado: raw.subirContratoAsociado === true,
       subirAnexoAsociado: raw.subirAnexoAsociado === true,
       sgcObservationId: raw.sgcObservationId ?? null,

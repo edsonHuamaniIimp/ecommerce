@@ -985,6 +985,116 @@ describe("SolicitudesApplicationService - firma subida por Asociado", () => {
   });
 });
 
+describe("SolicitudesApplicationService - contrato firmado por Asociado en solicitud regular", () => {
+  const contratoAdmin = {
+    id: "contrato-1",
+    url: "/uploads/contrato.pdf",
+    nombre: "contrato.pdf",
+    userId: null,
+    uploadedBy: "sistema",
+    categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO,
+    requisito: null,
+    estado: ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO,
+    createdAt: new Date("2026-09-20T10:00:00.000Z"),
+  };
+  const regular = (overrides: Partial<SolicitudRow> = {}) =>
+    detalleMultistand({
+      tipo: null,
+      estadoSolicitud: ESTADOS_SOLICITUD.PENDIENTE,
+      sgcEnabled: true,
+      docsAdminCount: 1,
+      docsAdjuntos: [contratoAdmin],
+      revisiones: [revision(REVISION_AREAS.ASOCIADO, RESULTADOS_APROBACION.PENDIENTE)],
+      ...overrides,
+    });
+  const carga = (extra: Record<string, unknown>) => ({
+    solicitudId: "sol-1",
+    url: "/uploads/contrato-firmado.pdf",
+    nombre: "contrato-firmado.pdf",
+    userSub: "asociado-1",
+    userEmail: "asociado@iimp.org.pe",
+    userPermissions: [PERMISSIONS.SOLICITUDES_REVIEW_ASOCIADO],
+    tipo: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO,
+    subirFirmaAsociado: true,
+    ...extra,
+  });
+  const preparar = (detalle: SolicitudRow) => {
+    const repo = repoMock(REVISION_AREAS.ASOCIADO, RESULTADOS_APROBACION.PENDIENTE);
+    repo.detalle = vi.fn().mockResolvedValue(detalle);
+    const sgc = sgcMock();
+    const aprobar = vi.spyOn(sgc, "aprobarPorContratoFirmadoCompleto").mockResolvedValue(true);
+    return { repo, sgc, aprobar, svc: new SolicitudesApplicationService(repo, sgc) };
+  };
+
+  it("cliente + Gerencia con DD APTA: aprueba Asociado y SGC local sin enviar al SGC", async () => {
+    const { repo, sgc, aprobar, svc } = preparar(regular());
+    const ddApto = vi.fn().mockResolvedValue(true);
+
+    await svc.uploadDocumento(carga({ firmadoCliente: true, firmadoGerencia: true, ddApto }));
+
+    expect(ddApto).toHaveBeenCalled();
+    expect(repo.crearDocumentoAdjunto).toHaveBeenCalledWith(
+      "sol-1", "/uploads/contrato-firmado.pdf", "contrato-firmado.pdf", "user-1", "asociado@iimp.org.pe",
+      TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO, null, null, undefined, ORIGENES_DOCUMENTO.SUBIDO_ASOCIADO,
+    );
+    expect(repo.crearOActualizarRevision).toHaveBeenCalledWith(
+      expect.objectContaining({ area: REVISION_AREAS.ASOCIADO, estado: RESULTADOS_APROBACION.APROBADO }),
+    );
+    expect(aprobar).toHaveBeenCalledWith("sol-1", "asociado@iimp.org.pe");
+    expect(sgc.crearExpedienteDesdeSolicitud).not.toHaveBeenCalled();
+    expect(sgc.enviarExpedienteAlSgc).not.toHaveBeenCalled();
+    /* La regular ya tiene su revision del Asociado: no se vuelve a encolar. */
+    expect(repo.crearRevisionInicial).not.toHaveBeenCalled();
+  });
+
+  it("cliente + Gerencia sin DD APTA: 409 y no registra nada", async () => {
+    const { repo, aprobar, svc } = preparar(regular());
+
+    await expect(
+      svc.uploadDocumento(carga({ firmadoCliente: true, firmadoGerencia: true, ddApto: vi.fn().mockResolvedValue(false) })),
+    ).rejects.toThrow(/Debida Diligencia/);
+    expect(repo.crearDocumentoAdjunto).not.toHaveBeenCalled();
+    expect(aprobar).not.toHaveBeenCalled();
+  });
+
+  it("cliente + Gerencia sin evaluador de DD: se trata como no APTA", async () => {
+    const { repo, svc } = preparar(regular());
+
+    await expect(svc.uploadDocumento(carga({ firmadoCliente: true, firmadoGerencia: true }))).rejects.toThrow(/Debida Diligencia/);
+    expect(repo.crearDocumentoAdjunto).not.toHaveBeenCalled();
+  });
+
+  it("solo cliente: registra el firmado y sigue pendiente del Asociado (sin consultar la DD)", async () => {
+    const { repo, aprobar, svc } = preparar(regular());
+    const ddApto = vi.fn().mockResolvedValue(false);
+
+    await svc.uploadDocumento(carga({ firmadoCliente: true, ddApto }));
+
+    expect(repo.crearDocumentoAdjunto).toHaveBeenCalled();
+    expect(ddApto).not.toHaveBeenCalled();
+    expect(repo.crearOActualizarRevision).not.toHaveBeenCalled();
+    expect(aprobar).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["ya aprobada por el Asociado", { revisiones: [revision(REVISION_AREAS.ASOCIADO, RESULTADOS_APROBACION.APROBADO)] }, /aprobada por el Asociado/],
+    ["con expediente en el SGC", { sgcEstadoEnvio: "creado" }, /ya está en el SGC/],
+    ["con documentos enviados al SGC", { sgcDocumentosEnviados: true }, /ya está en el SGC/],
+    ["vinculada a un expediente del SGC", { sgcVinculo: { contractId: "c-1" } as unknown as SolicitudRow["sgcVinculo"] }, /ya está en el SGC/],
+    ["sin contrato del administrador", { docsAdjuntos: [], docsAdminCount: 0 }, /contrato del administrador/],
+    ["rechazada", { estadoSolicitud: ESTADOS_SOLICITUD.RECHAZADO }, /rechazada/],
+    ["dada de baja", { flgActivo: false }, /dada de baja/],
+  ])("rechaza la carga en una regular %s", async (_caso, overrides, mensaje) => {
+    const { repo, aprobar, svc } = preparar(regular(overrides as Partial<SolicitudRow>));
+
+    await expect(
+      svc.uploadDocumento(carga({ firmadoCliente: true, firmadoGerencia: true, ddApto: vi.fn().mockResolvedValue(true) })),
+    ).rejects.toThrow(mensaje);
+    expect(repo.crearDocumentoAdjunto).not.toHaveBeenCalled();
+    expect(aprobar).not.toHaveBeenCalled();
+  });
+});
+
 describe("SolicitudesApplicationService - correos reserva_empresa", () => {
   it("no envia correo al observar una reserva_empresa", async () => {
     const repo = repoMock(REVISION_AREAS.ASOCIADO, RESULTADOS_APROBACION.OBSERVADO);

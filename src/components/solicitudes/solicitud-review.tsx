@@ -28,8 +28,10 @@ import {
   SOLICITUDES_DD_MENSAJES,
   FACTURACION_ANTICIPADA_TEXTOS,
   MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES,
+  CARGA_FIRMA_ASOCIADO_TEXTOS,
   type ResultadoAprobacion,
 } from "@/lib/shared/constants";
+import { puedeAsociadoCargarContratoFirmado } from "@/lib/shared/utils/carga-firma-asociado";
 import { motivoNoFacturacionAnticipada, pendienteAprobacionLegal } from "@/lib/shared/utils/facturacion-anticipada";
 import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { useMaestraLabels } from "@/hooks/use-maestra-labels";
@@ -497,12 +499,16 @@ export function SolicitudReview({
   const currentArea = stepAreas[currentStep] ?? areas[0] ?? REVISION_AREAS.ASOCIADO;
   const currentRev = getRevision(row, currentArea);
   const canReview = canReviewArea(userPermissions, currentArea);
+  /* Regla unica con el servidor: administrativa en su ventana de firma; regular antes de la aprobacion
+     del Asociado (que envia al SGC) y fuera del SGC. */
   const puedeSubirFirmaAsociado =
-    esReservaEmpresa &&
     row.sgcEnabled &&
     currentArea === REVISION_AREAS.ASOCIADO &&
     (isAdmin || canReview) &&
-    (contratoPendienteFirma || contratoFirmadoObservadoPendiente);
+    puedeAsociadoCargarContratoFirmado(row);
+  /* Cliente + Gerencia en una regular aprueba sin la revision del Asociado: exige DD APTA (sin bypass). */
+  const motivoBloqueoFirmaAmbos =
+    !esReservaEmpresa && (ddCargando || ddBloqueado) ? CARGA_FIRMA_ASOCIADO_TEXTOS.DD_NO_APTA_AMBOS : null;
   const puedeSubirAnexoAsociado =
     esReservaEmpresa &&
     row.sgcEnabled &&
@@ -1120,8 +1126,14 @@ export function SolicitudReview({
           <div className="rounded-xl border border-primary/30 bg-primary/5 px-3 py-3">
             <p className="text-xs font-semibold text-foreground">Firma del cliente</p>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-              Si el cliente entregó el contrato firmado en PDF, puedes registrarlo aquí en su nombre.
-              Quedará auditado con tu usuario. Si indicas que lo firmaron el cliente y Gerencia, queda aprobado por el Asociado y el SGC sin enviarse al SGC; con una sola firma sigue el flujo regular (Asociado y luego SGC).
+              {esReservaEmpresa ? (
+                <>
+                  Si el cliente entregó el contrato firmado en PDF, puedes registrarlo aquí en su nombre.
+                  Quedará auditado con tu usuario. Si indicas que lo firmaron el cliente y Gerencia, queda aprobado por el Asociado y el SGC sin enviarse al SGC; con una sola firma sigue el flujo regular (Asociado y luego SGC).
+                </>
+              ) : (
+                CARGA_FIRMA_ASOCIADO_TEXTOS.DESCRIPCION_REGULAR
+              )}
             </p>
             {contratoFirmadoVigente && (
               <p className="mt-1 text-[11px] font-medium text-warning">
@@ -1140,8 +1152,9 @@ export function SolicitudReview({
               varios={false}
               subirFirmaAsociado
               declararFirmantes
+              motivoBloqueoAmbos={motivoBloqueoFirmaAmbos}
               confirmarSubida={confirmarSubidaFirmaAsociado}
-              onAttached={() => onSaved(row)}
+              onAttached={() => { void refrescarDocumentos(); }}
             />
           </div>
         )}

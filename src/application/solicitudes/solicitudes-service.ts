@@ -3,13 +3,14 @@ import { esSolicitudAdministrativa, rutaBandejaSolicitud } from "@/lib/shared/ut
 import type { SolicitudRow, RevisionEntity } from "@/domain/models/entities";
 import { createHash } from "node:crypto";
 import type { StorageAdapter } from "@/lib/server/storage";
-import { ESTADOS_REVISION, REVISION_AREAS, RESULTADOS_APROBACION, ROLES,ROLES_REVISION_ASOCIADO, PERMISSIONS, API_ERROR_CODES, REVISION_AREA_NEXT_ROLE, SGC_TRIGGER_REVISION_AREA, TIPOS_DOCUMENTO_SOLICITUD, ALERTA_TIPOS, ANEXOS_REQUERIDOS, ESTADOS_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD, MODOS_CUOTAS, MONEDAS, SGC_INTENTO_ORIGENES, SGC_LIFECYCLE_STATUSES, SGC_SYNC_ON_READ_TTL_MS, CONTRATO_FIRMADO_EXTENSIONES, ORIGENES_DOCUMENTO, ESTADOS_FIRMA_CONTRATO, FACTURACION_ANTICIPADA_TEXTOS, MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES, extensionesPermitidasAnexo, type TipoDocumentoSolicitud } from "@/lib/shared/constants";
+import { ESTADOS_REVISION, REVISION_AREAS, RESULTADOS_APROBACION, ROLES,ROLES_REVISION_ASOCIADO, PERMISSIONS, API_ERROR_CODES, REVISION_AREA_NEXT_ROLE, SGC_TRIGGER_REVISION_AREA, TIPOS_DOCUMENTO_SOLICITUD, ALERTA_TIPOS, ANEXOS_REQUERIDOS, ESTADOS_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD, MODOS_CUOTAS, MONEDAS, SGC_INTENTO_ORIGENES, SGC_LIFECYCLE_STATUSES, SGC_SYNC_ON_READ_TTL_MS, CONTRATO_FIRMADO_EXTENSIONES, ORIGENES_DOCUMENTO, ESTADOS_FIRMA_CONTRATO, FACTURACION_ANTICIPADA_TEXTOS, MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES, MOTIVOS_CARGA_FIRMA_ASOCIADO_MENSAJES, CARGA_FIRMA_ASOCIADO_TEXTOS, extensionesPermitidasAnexo, type TipoDocumentoSolicitud } from "@/lib/shared/constants";
 import { getAppUrl } from "@/lib/server/app-url";
 import { DomainError } from "@/lib/server/router";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
 import { nombreArchivoSgc, sha256Hex, tituloSgcDocumento } from "@/lib/shared/utils/sgc";
 import { dateUtils } from "@/lib/shared/utils/date";
-import { puedeClienteSubirDocumentos, puedeClienteSubirAnexosSgc, enVentanaAnexosReserva, enVentanaDocumentosSgc, esperandoContratoCorregidoSgc, hayContratoAdminNuevoParaFirmar, hayFirmadoPosteriorAlContratoCorregido, estadoCorreccionSgc, contratoFirmadoSubidoPorAsociado, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, estadoFirmaContrato } from "@/lib/shared/utils/solicitud-documentos";
+import { puedeClienteSubirDocumentos, puedeClienteSubirAnexosSgc, enVentanaAnexosReserva, enVentanaDocumentosSgc, esperandoContratoCorregidoSgc, hayContratoAdminNuevoParaFirmar, hayFirmadoPosteriorAlContratoCorregido, estadoCorreccionSgc, contratoFirmadoSubidoPorAsociado, estadoFirmaContrato } from "@/lib/shared/utils/solicitud-documentos";
+import { motivoNoCargaFirmaAsociadoRegular, puedeAsociadoCargarContratoFirmado } from "@/lib/shared/utils/carga-firma-asociado";
 import { motivoNoFacturacionAnticipada } from "@/lib/shared/utils/facturacion-anticipada";
 import type { FacturacionAnticipadaResultadoDTO } from "@/types/dto/solicitudes/facturacion-anticipada-result.dto";
 import { permiteCorreosSolicitud } from "@/lib/shared/utils/correos-solicitud";
@@ -575,9 +576,10 @@ export class SolicitudesApplicationService {
   }
 
   /**
-   * Revision completa de una reserva administrativa: el Asociado y el SGC quedan aprobados sin enviar
-   * el contrato al SGC y la orden de pago automatica actualiza la Facturacion (nunca crea otra en PI ni
-   * auspicios). La usan el contrato firmado por cliente y Gerencia y el vinculo de un expediente del SGC.
+   * Revision completa (reserva administrativa o solicitud regular): el Asociado y el SGC quedan aprobados
+   * sin enviar el contrato al SGC y la orden de pago automatica actualiza la Facturacion (nunca crea otra en
+   * PI ni auspicios). La usan el contrato firmado por cliente y Gerencia y el vinculo de un expediente del SGC.
+   * La revision del Asociado se escribe directo en el repositorio, asi que no dispara el envio al SGC.
    */
   async aprobarRevisionCompleta(detalle: SolicitudRow, autor: string, comentario: string): Promise<void> {
     /*
@@ -903,6 +905,11 @@ export class SolicitudesApplicationService {
     firmadoCliente?: boolean;
     /** Declaracion del Asociado: el PDF ya lleva la firma de Gerencia del IIMP. */
     firmadoGerencia?: boolean;
+    /**
+     * Debida Diligencia APTA de la empresa. Solo se consulta en una solicitud regular firmada por el cliente
+     * y Gerencia: esa carga aprueba al Asociado y al SGC sin pasar por la revision (sin excepcion de admin).
+     */
+    ddApto?: (detalle: SolicitudRow) => Promise<boolean>;
     /** El Asociado carga la version corregida del contrato tras una observacion SGC. */
     subirContratoAsociado?: boolean;
     /** El Asociado adjunta un documento anexo a la solicitud. */
@@ -980,8 +987,9 @@ export class SolicitudesApplicationService {
 
     /*
      * Flujo alterno: el Asociado sube, en nombre del cliente, el PDF firmado.
-     * Solo se permite en la ventana de firma de una reserva administrativa y
-     * deja trazabilidad en `uploadedBy` + `origen`.
+     * Reserva administrativa: en su ventana de firma. Solicitud regular: antes de
+     * la aprobacion del Asociado y fuera del SGC (`puedeAsociadoCargarContratoFirmado`).
+     * Deja trazabilidad en `uploadedBy` + `origen`.
      */
     if (esCargaFirmaAsociado) {
       if (!isAsociado && !isAdmin) {
@@ -999,13 +1007,6 @@ export class SolicitudesApplicationService {
         );
       }
       if (!detalle) throw new DomainError("Solicitud no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
-      if (!esSolicitudAdministrativa(detalle.tipo)) {
-        throw new DomainError(
-          "La carga del contrato firmado por el Asociado solo aplica a reservas administrativas",
-          API_ERROR_CODES.CONFLICT,
-          409,
-        );
-      }
       if (!params.firmadoCliente && !params.firmadoGerencia) {
         throw new DomainError(
           "Indica quien firmo el contrato: el cliente, Gerencia o ambos",
@@ -1020,15 +1021,24 @@ export class SolicitudesApplicationService {
           409,
         );
       }
-      if (
-        !contratoClientePendienteFirma(detalle) &&
-        !contratoFirmadoPendienteReemplazo(detalle)
-      ) {
-        throw new DomainError(
-          "La carga en nombre del cliente solo esta disponible en la firma inicial o cuando el contrato firmado esta observado.",
-          API_ERROR_CODES.CONFLICT,
-          409,
-        );
+      if (esSolicitudAdministrativa(detalle.tipo)) {
+        if (!puedeAsociadoCargarContratoFirmado(detalle)) {
+          throw new DomainError(
+            "La carga en nombre del cliente solo esta disponible en la firma inicial o cuando el contrato firmado esta observado.",
+            API_ERROR_CODES.CONFLICT,
+            409,
+          );
+        }
+      } else {
+        /* Solicitud regular: solo antes de la aprobacion del Asociado (que envia al SGC) y fuera del SGC. */
+        const motivo = motivoNoCargaFirmaAsociadoRegular(detalle);
+        if (motivo) {
+          throw new DomainError(MOTIVOS_CARGA_FIRMA_ASOCIADO_MENSAJES[motivo], API_ERROR_CODES.CONFLICT, 409);
+        }
+        /* Cliente + Gerencia aprueba sin la revision del Asociado: la DD APTA es obligatoria (sin bypass). */
+        if (firmadoPorAmbos && !(await params.ddApto?.(detalle))) {
+          throw new DomainError(CARGA_FIRMA_ASOCIADO_TEXTOS.DD_NO_APTA_AMBOS, API_ERROR_CODES.CONFLICT, 409);
+        }
       }
       if (!archivoUtils.extensionPermitida(params.url, CONTRATO_FIRMADO_EXTENSIONES)) {
         throw new DomainError(

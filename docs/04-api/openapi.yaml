@@ -2322,6 +2322,60 @@ paths:
           description: No autorizado
         "403":
           description: Sin permiso o sin acceso a la bandeja de la solicitud
+  /solicitudes/upload-doc:
+    post:
+      tags: [Solicitudes]
+      summary: Registra un documento ya subido (/api/upload) en la solicitud
+      description: >-
+        Registra el archivo (contrato del administrador, contrato firmado o anexo) según `tipo` y las banderas del
+        flujo. Con `subirFirmaAsociado` el Asociado (o admin) carga el contrato firmado en nombre del cliente
+        (solo PDF) y declara quién lo firmó (`firmadoCliente` / `firmadoGerencia`, al menos uno). Ventana: en la
+        reserva administrativa (pabellón, stands y auspicios), la firma inicial o un firmado observado; en la
+        solicitud regular, antes de que el Asociado apruebe (al aprobar se crea el expediente y se envía al SGC) y
+        mientras no esté en el SGC (expediente, vínculo o documentos enviados), con un contrato del administrador
+        generado. Solo cliente: equivale a la firma digital y el flujo sigue (Asociado y luego SGC; requiere el SGC
+        habilitado). Cliente + Gerencia: aprueba al Asociado y al SGC sin enviar al SGC y genera la orden de pago;
+        en la regular exige la Debida Diligencia APTA, sin excepción de administradores.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [solicitudId, url]
+              properties:
+                solicitudId: { type: string }
+                url: { type: string, maxLength: 500 }
+                nombre: { type: string, maxLength: 200 }
+                tipo: { type: string, enum: [contrato, contrato_firmado, anexo] }
+                requisito: { type: string, nullable: true, maxLength: 30 }
+                permitirAnexosIniciales: { type: boolean }
+                firmaDigital: { type: boolean }
+                subirFirmaAsociado: { type: boolean, description: "El Asociado carga el contrato firmado en nombre del cliente." }
+                firmadoCliente: { type: boolean, description: "Declaración: el PDF lleva la firma del cliente." }
+                firmadoGerencia: { type: boolean, description: "Declaración: el PDF lleva la firma de Gerencia del IIMP." }
+                subirContratoAsociado: { type: boolean }
+                subirAnexoAsociado: { type: boolean }
+                sgcObservationId: { type: string, nullable: true, maxLength: 64 }
+                sgcDocumentId: { type: string, nullable: true, maxLength: 64 }
+                sgcTitle: { type: string, nullable: true, maxLength: 300 }
+                sgcPieceId: { type: string, nullable: true, maxLength: 64 }
+      responses:
+        "200":
+          description: Documento registrado
+        "400":
+          description: Validación (formato, firmantes no declarados, requisito inválido)
+        "401":
+          description: No autorizado
+        "403":
+          description: Sin permiso o sin acceso a la bandeja de la solicitud
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >-
+            Fuera de la ventana: solicitud regular dada de baja, rechazada, aprobada por el Asociado, en el SGC o sin
+            contrato del administrador; cliente + Gerencia con la DD no APTA; archivo firmado ya usado en otra
+            solicitud.
   /solicitudes/contrato-titular:
     get:
       tags: [Solicitudes]

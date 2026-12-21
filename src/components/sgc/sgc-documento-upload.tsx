@@ -30,6 +30,7 @@ export function SgcDocumentoUpload({
   declararFirmantes = false,
   subirContratoAsociado = false,
   subirAnexoAsociado = false,
+  motivoBloqueoAmbos = null,
 }: {
   solicitudId: string;
   tipo: TipoDocumentoSolicitud;
@@ -56,6 +57,8 @@ export function SgcDocumentoUpload({
   subirContratoAsociado?: boolean;
   /** Marca la carga como anexo subido por el Asociado. */
   subirAnexoAsociado?: boolean;
+  /** Motivo por el que no se admite "cliente + Gerencia" (p. ej. DD no APTA); null = permitido. */
+  motivoBloqueoAmbos?: string | null;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [subiendo, setSubiendo] = useState(false);
@@ -64,6 +67,7 @@ export function SgcDocumentoUpload({
   const [firmadoGerencia, setFirmadoGerencia] = useState(false);
   const firmantesRef = useRef({ firmadoCliente: false, firmadoGerencia: false });
   const firmadoPorAmbos = firmadoCliente && firmadoGerencia;
+  const ambosBloqueado = firmadoPorAmbos && Boolean(motivoBloqueoAmbos);
 
   function confirmarDeclaracion() {
     firmantesRef.current = { firmadoCliente, firmadoGerencia };
@@ -201,14 +205,20 @@ export function SgcDocumentoUpload({
               <Label htmlFor={`firmado-gerencia-${solicitudId}`}>Firmado por Gerencia</Label>
             </div>
           </div>
-          <p className="rounded-md border border-info/30 bg-info/10 px-3 py-2 text-[11px] text-muted-foreground">
-            {firmadoPorAmbos
-              ? "Con ambas firmas no se envía al SGC: la solicitud queda aprobada por el Asociado y el SGC, y pasa a facturación."
-              : "Con una sola firma, la solicitud sigue el flujo regular: revisión del Asociado y luego envío al SGC."}
-          </p>
+          {ambosBloqueado ? (
+            <p className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-[11px] text-warning">
+              {motivoBloqueoAmbos}
+            </p>
+          ) : (
+            <p className="rounded-md border border-info/30 bg-info/10 px-3 py-2 text-[11px] text-muted-foreground">
+              {firmadoPorAmbos
+                ? "Con ambas firmas no se envía al SGC: la solicitud queda aprobada por el Asociado y el SGC, y pasa a facturación."
+                : "Con una sola firma, la solicitud sigue el flujo regular: revisión del Asociado y luego envío al SGC."}
+            </p>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeclaracionAbierta(false)}>Cancelar</Button>
-            <Button disabled={!firmadoCliente && !firmadoGerencia} onClick={confirmarDeclaracion}>Continuar y elegir archivo</Button>
+            <Button disabled={(!firmadoCliente && !firmadoGerencia) || ambosBloqueado} onClick={confirmarDeclaracion}>Continuar y elegir archivo</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

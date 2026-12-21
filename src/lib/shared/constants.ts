@@ -1894,6 +1894,40 @@ export const CONTRATO_TITULAR_TEXTOS = {
   ERROR_CARGA: "No se pudo cargar el titular del contrato.",
 } as const;
 
+/**
+ * Motivos por los que el Asociado NO puede cargar el contrato firmado (cliente / cliente + Gerencia) en una
+ * solicitud regular: al aprobar el Asociado se crea el expediente y se envia al SGC, asi que la carga solo
+ * existe antes de esa aprobacion y mientras la solicitud no este en el SGC.
+ */
+export const MOTIVOS_CARGA_FIRMA_ASOCIADO = {
+  DADA_DE_BAJA: "dada_de_baja",
+  RECHAZADA: "rechazada",
+  APROBADA_ASOCIADO: "aprobada_asociado",
+  EN_SGC: "en_sgc",
+  SIN_CONTRATO: "sin_contrato",
+} as const;
+
+export type MotivoCargaFirmaAsociado = (typeof MOTIVOS_CARGA_FIRMA_ASOCIADO)[keyof typeof MOTIVOS_CARGA_FIRMA_ASOCIADO];
+
+export const MOTIVOS_CARGA_FIRMA_ASOCIADO_MENSAJES: Record<MotivoCargaFirmaAsociado, string> = {
+  [MOTIVOS_CARGA_FIRMA_ASOCIADO.DADA_DE_BAJA]: "La solicitud está dada de baja.",
+  [MOTIVOS_CARGA_FIRMA_ASOCIADO.RECHAZADA]: "La solicitud está rechazada.",
+  [MOTIVOS_CARGA_FIRMA_ASOCIADO.APROBADA_ASOCIADO]:
+    "La solicitud ya fue aprobada por el Asociado y pasó al SGC: el contrato firmado se gestiona en el SGC.",
+  [MOTIVOS_CARGA_FIRMA_ASOCIADO.EN_SGC]:
+    "La solicitud ya está en el SGC (expediente creado o vinculado): el contrato firmado se gestiona en el SGC.",
+  [MOTIVOS_CARGA_FIRMA_ASOCIADO.SIN_CONTRATO]:
+    "La solicitud aún no tiene el contrato del administrador generado.",
+};
+
+/** Textos de la carga del contrato firmado por el Asociado (solicitudes regulares). */
+export const CARGA_FIRMA_ASOCIADO_TEXTOS = {
+  DESCRIPCION_REGULAR:
+    "Si el cliente entregó el contrato firmado en PDF, puedes registrarlo aquí en su nombre. Quedará auditado con tu usuario. Solo cliente: sigue la revisión del Asociado y luego el SGC. Cliente + Gerencia: queda aprobado por el Asociado y el SGC sin enviarse al SGC y pasa a Facturación.",
+  DD_NO_APTA_AMBOS:
+    "La Debida Diligencia de la empresa no está APTA: no se puede registrar el contrato firmado por el cliente y Gerencia (aprobaría la solicitud sin la DD).",
+} as const;
+
 /** Estados de la solicitud de factura programada (solicitudes internas). */
 export const ESTADOS_FACTURACION_PROGRAMADA = {
   PENDIENTE: "pendiente",
