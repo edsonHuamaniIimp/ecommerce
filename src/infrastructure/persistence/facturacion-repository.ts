@@ -143,6 +143,7 @@ function toRow(r: FacturacionRaw, empresasPorUsuario: ReadonlyMap<string, string
     iimpCuentaCorriente: r.solicitud.iimpCuentaCorriente ?? null,
     tipoSolicitud: r.solicitud.tipo ?? null,
     ocultarFechasCuotas: r.solicitud.ocultarFechasCuotas === true,
+    facturacionAnticipada: r.solicitud.facturacionAnticipadaAt !== null,
     pendienteAprobacionLegal: pendienteAprobacionLegal({
       facturacionAnticipadaAt: r.solicitud.facturacionAnticipadaAt,
       sgcLifecycleStatus: r.solicitud.sgcExpediente?.lifecycleStatus ?? null,

@@ -1,7 +1,26 @@
-import { ETAPAS_COBRANZA_CUOTA, type VistaFacturacion } from "@/lib/shared/constants";
+import {
+  CAMINOS_FACTURACION,
+  DIAS_ANTICIPACION_CUOTA,
+  ESTADOS_CUOTA,
+  ETAPAS_COBRANZA_CUOTA,
+  ETAPAS_SEGUIMIENTO_FACTURACION,
+  ORDEN_ETAPAS_SEGUIMIENTO_FACTURACION,
+  RESPONSABLE_FACTURACION_IIMP,
+  RESPONSABLE_SEGUIMIENTO_FACTURACION_LABELS,
+  type CaminoFacturacion,
+  type EtapaSeguimientoFacturacion,
+  type VistaFacturacion,
+} from "@/lib/shared/constants";
 import { numberUtils } from "@/lib/shared/utils/number";
+import { esSolicitudAdministrativa, esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
 import type { FacturacionRow, IFacturacionRepository, SolicitudSinOrdenPagoRow } from "@/domain/ports/facturacion-repository";
-import type { PendientesCuotaFila, PendientesEmpresaFila, ReportePendientesFacturacion } from "@/domain/models/facturacion-pendientes";
+import type {
+  PendientesCuotaFila,
+  PendientesEmpresaFila,
+  PendientesEtapaResumenFila,
+  PendientesSolicitudFila,
+  ReportePendientesFacturacion,
+} from "@/domain/models/facturacion-pendientes";
 import {
   cargarFilasFacturacion,
   cuotaFacturada,
@@ -36,6 +55,114 @@ function fechaEmision(c: Cuota): string | null {
 
 function contarStands(standCode: string): number {
   return standCode.split(",").map((s) => s.trim()).filter((s) => s && s !== SIN_STAND).length;
+}
+
+const textoDias = (n: number): string => `${n} día${n === 1 ? "" : "s"}`;
+
+/** Etapa, responsable y "que falta hacer" de una solicitud segun su cuota en curso (la primera sin pagar). */
+function etapaDeSolicitud(
+  row: FacturacionRow,
+  enCurso: Cuota | null,
+  diasCuota: number | null,
+): { etapa: EtapaSeguimientoFacturacion; responsable: string; accion: string } {
+  const con = (etapa: EtapaSeguimientoFacturacion, accion: string, responsable = RESPONSABLE_SEGUIMIENTO_FACTURACION_LABELS[etapa]) =>
+    ({ etapa, responsable, accion });
+  if (!enCurso) return con(ETAPAS_SEGUIMIENTO_FACTURACION.PAGADA, "Nada: todas las cuotas están pagadas.");
+  const n = enCurso.numero;
+
+  if (cuotaFacturada(enCurso)) {
+    if (diasCuota !== null && diasCuota < 0) {
+      return con(ETAPAS_SEGUIMIENTO_FACTURACION.PAGO_VENCIDO, `Cobrar la cuota ${n}: venció hace ${textoDias(-diasCuota)} y no tiene pago registrado. Si el cliente ya pagó, registrar el pago.`);
+    }
+    return con(
+      ETAPAS_SEGUIMIENTO_FACTURACION.ESPERANDO_PAGO,
+      `El cliente debe pagar la cuota ${n}${diasCuota === 0 ? " (vence hoy)" : diasCuota !== null ? ` (vence en ${textoDias(diasCuota)})` : ""}. Si ya pagó, registrar el pago.`,
+    );
+  }
+  if (enCurso.documentoSieAnulado) {
+    const motivo = enCurso.documentoSieJustificacion?.trim();
+    return con(ETAPAS_SEGUIMIENTO_FACTURACION.FACTURA_ANULADA, `El SIE anuló o rechazó la factura de la cuota ${n}${motivo ? ` (${motivo})` : ""}. Volver a emitirla.`);
+  }
+
+  /* Regular y PI: una sola solicitud registra la reserva en el SIE. Stands y auspicios: se solicita cada cuota. */
+  const tieneSolicitud = esSolicitudConAuspicios(row.tipoSolicitud)
+    ? (enCurso.montoSolicitado ?? 0) > 0
+    : row.iimpContrato !== null;
+  if (!tieneSolicitud) {
+    return esSolicitudAdministrativa(row.tipoSolicitud)
+      ? con(ETAPAS_SEGUIMIENTO_FACTURACION.SIN_SOLICITUD, `Facturación debe registrar la solicitud de factura de la cuota ${n} desde la bandeja.`, RESPONSABLE_FACTURACION_IIMP)
+      : con(ETAPAS_SEGUIMIENTO_FACTURACION.SIN_SOLICITUD, `El cliente debe enviar su solicitud de factura (cuota ${n}) desde "Mis documentos". Facturación también puede registrarla desde la bandeja.`);
+  }
+  if (n > 1 && diasCuota !== null && diasCuota > DIAS_ANTICIPACION_CUOTA) {
+    return con(ETAPAS_SEGUIMIENTO_FACTURACION.AL_DIA, `Nada por ahora: la factura de la cuota ${n} se emite cerca de su vencimiento (faltan ${textoDias(diasCuota)}).`);
+  }
+  return con(
+    ETAPAS_SEGUIMIENTO_FACTURACION.FACTURA_POR_EMITIR,
+    `Emitir la factura de la cuota ${n} en el SIE${diasCuota !== null && diasCuota < 0 ? ` (la cuota venció hace ${textoDias(-diasCuota)})` : ""}.`,
+  );
+}
+
+/** Como llego la solicitud a Facturacion. */
+function caminoDe(row: FacturacionRow): CaminoFacturacion {
+  if (esSolicitudAdministrativa(row.tipoSolicitud)) return CAMINOS_FACTURACION.INTERNA;
+  return row.facturacionAnticipada ? CAMINOS_FACTURACION.ANTICIPADA : CAMINOS_FACTURACION.REGULAR;
+}
+
+/** Hoja "Seguimiento": una fila por solicitud con su etapa y quien debe actuar. */
+function filaSeguimiento(row: FacturacionRow, hoy: string): PendientesSolicitudFila {
+  const cuotas = [...row.cuotas].sort((a, b) => a.numero - b.numero);
+  const enCurso = cuotas.find((c) => c.estado !== ESTADOS_CUOTA.PAGADO) ?? null;
+  const diasCuota = enCurso ? diasHastaVencimiento(enCurso.fechaVencimiento, hoy) : null;
+  const contratado = redondear(cuotas.reduce((t, c) => t + c.monto, 0));
+  const cobrado = redondear(cuotas.filter((c) => c.estado === ESTADOS_CUOTA.PAGADO).reduce((t, c) => t + c.monto, 0));
+  const { etapa, responsable, accion } = etapaDeSolicitud(row, enCurso, diasCuota);
+  return {
+    empresa: row.empresaFacturacion?.trim() || SIN_EMPRESA,
+    ruc: row.rucFacturacion ?? null,
+    standCode: row.standCode,
+    iimpContrato: row.iimpContrato,
+    correo: row.correoSolicitante,
+    moneda: row.moneda,
+    contratado,
+    facturado: redondear(cuotas.filter(cuotaFacturada).reduce((t, c) => t + c.monto, 0)),
+    cobrado,
+    porCobrar: redondear(contratado - cobrado),
+    totalCuotas: cuotas.length,
+    cuotasPagadas: cuotas.filter((c) => c.estado === ESTADOS_CUOTA.PAGADO).length,
+    etapa,
+    responsable,
+    accion,
+    cuotaNumero: enCurso?.numero ?? null,
+    cuotaMonto: enCurso ? redondear(enCurso.monto) : null,
+    cuotaVencimiento: enCurso?.fechaVencimiento ? enCurso.fechaVencimiento.slice(0, 10) : null,
+    cuotaDias: diasCuota,
+    camino: caminoDe(row),
+    pendienteAprobacionLegal: row.pendienteAprobacionLegal === true,
+    fechaIngreso: diaLima(row.createdAt),
+  };
+}
+
+/** Solicitudes ordenadas: primero lo urgente (vencidas), luego por dias al vencimiento y empresa. */
+function ordenarSeguimiento(filas: PendientesSolicitudFila[]): PendientesSolicitudFila[] {
+  const orden = (e: EtapaSeguimientoFacturacion) => ORDEN_ETAPAS_SEGUIMIENTO_FACTURACION.indexOf(e);
+  return [...filas].sort((a, b) =>
+    orden(a.etapa) - orden(b.etapa)
+    || (a.cuotaDias ?? Number.MAX_SAFE_INTEGER) - (b.cuotaDias ?? Number.MAX_SAFE_INTEGER)
+    || a.empresa.localeCompare(b.empresa));
+}
+
+/** Cuantas solicitudes hay por etapa y moneda, y cuanto falta cobrar. */
+function resumirEtapas(filas: PendientesSolicitudFila[]): PendientesEtapaResumenFila[] {
+  const grupos = new Map<string, PendientesEtapaResumenFila>();
+  for (const f of filas) {
+    const clave = `${f.etapa}|${f.moneda}`;
+    const g = grupos.get(clave) ?? { etapa: f.etapa, moneda: f.moneda, solicitudes: 0, porCobrar: 0 };
+    g.solicitudes += 1;
+    g.porCobrar = redondear(g.porCobrar + f.porCobrar);
+    grupos.set(clave, g);
+  }
+  const orden = (e: EtapaSeguimientoFacturacion) => ORDEN_ETAPAS_SEGUIMIENTO_FACTURACION.indexOf(e);
+  return [...grupos.values()].sort((a, b) => orden(a.etapa) - orden(b.etapa) || a.moneda.localeCompare(b.moneda));
 }
 
 /**
@@ -107,9 +234,13 @@ export function construirReportePendientes(
   const porVencimiento = (a: PendientesCuotaFila, b: PendientesCuotaFila) =>
     (a.fechaVencimiento ?? "9999").localeCompare(b.fechaVencimiento ?? "9999") || a.empresa.localeCompare(b.empresa) || a.numero - b.numero;
 
+  const seguimiento = ordenarSeguimiento(rows.map((row) => filaSeguimiento(row, hoy)));
+
   return {
     vista,
     generadoEn: ahora,
+    seguimiento,
+    resumenEtapas: resumirEtapas(seguimiento),
     empresas: [...empresas.values()]
       .map((e) => {
         const contratado = redondear(e.contratado);

@@ -1,5 +1,18 @@
 import ExcelJS from "exceljs";
-import { ETAPAS_COBRANZA_CUOTA_LABELS, TRAMOS_CUOTAS_PROXIMAS, VISTAS_FACTURACION_LABELS } from "@/lib/shared/constants";
+import {
+  APROBACION_LEGAL_FACTURACION_LABELS,
+  CAMINOS_FACTURACION,
+  CAMINOS_FACTURACION_LABELS,
+  ETAPAS_COBRANZA_CUOTA_LABELS,
+  ETAPAS_SEGUIMIENTO_FACTURACION,
+  ETAPAS_SEGUIMIENTO_FACTURACION_DESCRIPCION,
+  ETAPAS_SEGUIMIENTO_FACTURACION_LABELS,
+  ORDEN_ETAPAS_SEGUIMIENTO_FACTURACION,
+  RESPONSABLE_SEGUIMIENTO_FACTURACION_LABELS,
+  TRAMOS_CUOTAS_PROXIMAS,
+  VISTAS_FACTURACION_LABELS,
+  type EtapaSeguimientoFacturacion,
+} from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { agregarHoja } from "@/lib/server/reportes-excel";
 import type { PendientesCuotaFila, ReportePendientesFacturacion } from "@/domain/models/facturacion-pendientes";
@@ -14,6 +27,17 @@ function fecha(dia: string | null): string {
 function siNo(valor: boolean): string {
   return valor ? "SI" : "NO";
 }
+
+/** Color suave de la celda "Etapa" (rojo = urgente, ambar = falta un paso, azul = esperando, verde = al dia/pagada). */
+const COLOR_ETAPA: Record<EtapaSeguimientoFacturacion, string> = {
+  [ETAPAS_SEGUIMIENTO_FACTURACION.PAGO_VENCIDO]: "FFF8D7DA",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.SIN_SOLICITUD]: "FFFFF3CD",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.FACTURA_ANULADA]: "FFF8D7DA",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.FACTURA_POR_EMITIR]: "FFFFF3CD",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.ESPERANDO_PAGO]: "FFDCEBFA",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.AL_DIA]: "FFE2F3E5",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.PAGADA]: "FFE2F3E5",
+};
 
 const ETIQUETA_TRAMO = new Map<string, string>(TRAMOS_CUOTAS_PROXIMAS.map((t) => [t.tramo, t.etiqueta]));
 
@@ -63,6 +87,85 @@ export async function construirExcelPendientesFacturacion(data: ReportePendiente
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "IIMP ContratosStands";
   workbook.created = data.generadoEn;
+
+  /* Hoja principal para la usuaria: una fila por solicitud, en que etapa esta y quien debe actuar. */
+  agregarHoja(
+    workbook,
+    "Seguimiento",
+    [
+      { header: "Etapa", key: "etapa", width: 38 },
+      { header: "¿Quién debe actuar?", key: "responsable", width: 30 },
+      { header: "¿Qué falta hacer?", key: "accion", width: 70 },
+      { header: "Empresa", key: "empresa", width: 40 },
+      { header: "RUC", key: "ruc", width: 14 },
+      { header: "Stand(s)", key: "standCode", width: 22 },
+      { header: "Cómo llegó a Facturación", key: "camino", width: 34 },
+      { header: "Aprobación legal (SGC)", key: "aprobacionLegal", width: 26 },
+      { header: "Cuota en curso", key: "cuota", width: 12 },
+      { header: "Monto de la cuota", key: "cuotaMonto", width: 15 },
+      { header: "Vencimiento", key: "vencimiento", width: 13 },
+      { header: "Días al vencimiento", key: "dias", width: 12 },
+      { header: "Moneda", key: "moneda", width: 9 },
+      { header: "Total contratado", key: "contratado", width: 15 },
+      { header: "Facturado", key: "facturado", width: 14 },
+      { header: "Cobrado", key: "cobrado", width: 14 },
+      { header: "Por cobrar", key: "porCobrar", width: 14 },
+      { header: "Contrato IIMP", key: "iimpContrato", width: 14 },
+      { header: "Correo del solicitante", key: "correo", width: 32 },
+      { header: "Ingreso a Facturación", key: "ingreso", width: 14 },
+    ],
+    data.seguimiento.map((s) => ({
+      etapa: ETAPAS_SEGUIMIENTO_FACTURACION_LABELS[s.etapa],
+      responsable: s.responsable || "—",
+      accion: s.accion,
+      empresa: s.empresa,
+      ruc: s.ruc ?? "",
+      standCode: s.standCode,
+      camino: CAMINOS_FACTURACION_LABELS[s.camino],
+      cuota: s.cuotaNumero !== null ? `${s.cuotaNumero} de ${s.totalCuotas}` : `${s.cuotasPagadas} de ${s.totalCuotas} pagadas`,
+      cuotaMonto: s.cuotaMonto,
+      vencimiento: fecha(s.cuotaVencimiento),
+      dias: s.cuotaDias,
+      moneda: s.moneda,
+      contratado: s.contratado,
+      facturado: s.facturado,
+      cobrado: s.cobrado,
+      porCobrar: s.porCobrar,
+      aprobacionLegal: s.pendienteAprobacionLegal ? APROBACION_LEGAL_FACTURACION_LABELS.PENDIENTE : APROBACION_LEGAL_FACTURACION_LABELS.APROBADA,
+      iimpContrato: s.iimpContrato ?? "",
+      correo: s.correo ?? "",
+      ingreso: fecha(s.fechaIngreso),
+    })),
+  );
+  const hojaSeguimiento = workbook.getWorksheet("Seguimiento");
+  formatearColumnas(hojaSeguimiento, ["cuotaMonto", "contratado", "facturado", "cobrado", "porCobrar"]);
+  hojaSeguimiento?.eachRow((fila, indice) => {
+    if (indice === 1) return;
+    fila.getCell("accion").alignment = { vertical: "top", wrapText: true };
+    const etapa = data.seguimiento[indice - 2]?.etapa;
+    const color = etapa ? COLOR_ETAPA[etapa] : undefined;
+    if (color) fila.getCell("etapa").fill = { type: "pattern", pattern: "solid", fgColor: { argb: color } };
+  });
+
+  agregarHoja(
+    workbook,
+    "Resumen por etapa",
+    [
+      { header: "Etapa", key: "etapa", width: 38 },
+      { header: "¿Quién debe actuar?", key: "responsable", width: 30 },
+      { header: "Moneda", key: "moneda", width: 9 },
+      { header: "Solicitudes", key: "solicitudes", width: 12 },
+      { header: "Por cobrar", key: "porCobrar", width: 16 },
+    ],
+    data.resumenEtapas.map((r) => ({
+      etapa: ETAPAS_SEGUIMIENTO_FACTURACION_LABELS[r.etapa],
+      responsable: RESPONSABLE_SEGUIMIENTO_FACTURACION_LABELS[r.etapa] || "—",
+      moneda: r.moneda,
+      solicitudes: r.solicitudes,
+      porCobrar: r.porCobrar,
+    })),
+  );
+  formatearColumnas(workbook.getWorksheet("Resumen por etapa"), ["porCobrar"]);
 
   agregarHoja(
     workbook,
@@ -146,14 +249,29 @@ export async function construirExcelPendientesFacturacion(data: ReportePendiente
     [
       { campo: "Vista", valor: VISTAS_FACTURACION_LABELS[data.vista] },
       { campo: "Generado", valor: dateUtils.formatDateTime(data.generadoEn.toISOString()) },
+      { campo: "Solicitudes en Facturación", valor: data.seguimiento.length },
       { campo: "Empresas", valor: data.empresas.length },
       { campo: "Cuotas", valor: data.cuotas.length },
       { campo: "Cuotas próximas a vencer (30 días)", valor: data.proximas.length },
       { campo: "Solicitudes aprobadas sin orden de pago", valor: data.sinOrdenPago.length },
-      { campo: "Etapas", valor: "Por facturar: sin factura/boleta vigente · Facturada, sin pagar · Pagada" },
+      { campo: "Cómo leer \"Seguimiento\"", valor: "Una fila por solicitud. La etapa mira la cuota en curso (la primera sin pagar); primero salen las urgentes." },
+      ...ORDEN_ETAPAS_SEGUIMIENTO_FACTURACION.map((etapa) => ({
+        campo: ETAPAS_SEGUIMIENTO_FACTURACION_LABELS[etapa],
+        valor: ETAPAS_SEGUIMIENTO_FACTURACION_DESCRIPCION[etapa],
+      })),
+      ...Object.values(CAMINOS_FACTURACION).map((camino) => ({
+        campo: CAMINOS_FACTURACION_LABELS[camino],
+        valor: `${data.seguimiento.filter((s) => s.camino === camino).length} solicitud(es)`,
+      })),
+      { campo: "Aprobación legal (SGC)", valor: "\"Pendiente\": la solicitud pasó a Facturación antes de que el SGC aprobara el contrato." },
+      { campo: "Etapas de cuota", valor: "Por facturar: sin factura/boleta vigente · Facturada, sin pagar · Pagada" },
       { campo: "Montos", valor: "Incluyen IGV; nunca se suman monedas distintas (una fila por moneda)" },
     ],
   );
+  workbook.getWorksheet("Info")?.getColumn("valor").eachCell((celda) => { celda.alignment = { vertical: "top", wrapText: true }; });
+
+  /* La hoja principal abre primero. */
+  workbook.views = [{ x: 0, y: 0, width: 20000, height: 12000, firstSheet: 0, activeTab: 0, visibility: "visible" }];
 
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }

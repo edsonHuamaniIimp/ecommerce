@@ -1561,7 +1561,9 @@ paths:
       tags: [Facturacion]
       summary: Excel "Pendientes de facturar" de una vista de Facturacion
       description: >
-        Genera un .xlsx con las hojas Resumen por empresa (RUC, moneda, contratado, facturado, por facturar, cobrado,
+        Genera un .xlsx con las hojas Seguimiento (una fila por solicitud: etapa en lenguaje simple, quien debe
+        actuar, que falta hacer, cuota en curso con monto/vencimiento/dias, montos y aprobacion legal SGC; primero
+        lo urgente), Resumen por etapa (solicitudes y monto por cobrar por etapa y moneda), Resumen por empresa (RUC, moneda, contratado, facturado, por facturar, cobrado,
         % de avance, cuotas vencidas y proximo vencimiento), Detalle por cuota (etapa: por facturar, facturada sin pagar
         o pagada; comprobante y fecha de emision), Proximas a vencer (sin pagar, proximos 30 dias), Sin orden de pago
         (solicitudes activas con todas sus revisiones aprobadas y sin facturacion) e Info. Mismos filtros que las

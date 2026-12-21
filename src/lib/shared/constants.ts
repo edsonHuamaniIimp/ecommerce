@@ -990,6 +990,98 @@ export const ETAPAS_COBRANZA_CUOTA_LABELS: Record<EtapaCobranzaCuota, string> = 
   [ETAPAS_COBRANZA_CUOTA.PAGADA]: "Pagada",
 };
 
+/**
+ * Etapa de seguimiento de UNA solicitud en Facturacion (hoja "Seguimiento" del Excel de pendientes):
+ * mira la cuota en curso (la primera sin pagar) y dice en que punto esta y quien debe actuar.
+ */
+export const ETAPAS_SEGUIMIENTO_FACTURACION = {
+  /** Aun no se envio la solicitud de factura (la reserva no esta registrada en el SIE). */
+  SIN_SOLICITUD: "sin_solicitud",
+  /** Solicitud enviada; la factura de la cuota en curso aun no se emite y ya le toca. */
+  FACTURA_POR_EMITIR: "factura_por_emitir",
+  /** La factura de la cuota en curso fue anulada o rechazada por el SIE. */
+  FACTURA_ANULADA: "factura_anulada",
+  /** Factura emitida, dentro de plazo, esperando el pago. */
+  ESPERANDO_PAGO: "esperando_pago",
+  /** Factura emitida y la cuota ya vencio sin pago registrado. */
+  PAGO_VENCIDO: "pago_vencido",
+  /** Al dia: la factura de la proxima cuota aun no toca emitirse. */
+  AL_DIA: "al_dia",
+  /** Todas las cuotas pagadas. */
+  PAGADA: "pagada",
+} as const;
+export type EtapaSeguimientoFacturacion = (typeof ETAPAS_SEGUIMIENTO_FACTURACION)[keyof typeof ETAPAS_SEGUIMIENTO_FACTURACION];
+
+/** Etiquetas en lenguaje simple para la usuaria de Facturacion. */
+export const ETAPAS_SEGUIMIENTO_FACTURACION_LABELS: Record<EtapaSeguimientoFacturacion, string> = {
+  [ETAPAS_SEGUIMIENTO_FACTURACION.SIN_SOLICITUD]: "Falta la solicitud de factura",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.FACTURA_POR_EMITIR]: "Solicitud enviada: falta emitir la factura",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.FACTURA_ANULADA]: "Factura anulada: volver a emitir",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.ESPERANDO_PAGO]: "Factura emitida: esperando el pago",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.PAGO_VENCIDO]: "Factura vencida sin pago",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.AL_DIA]: "Al día: la próxima factura aún no toca",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.PAGADA]: "Pagada por completo",
+};
+
+/** Explicacion de cada etapa (hoja "Info" del Excel de pendientes). */
+export const ETAPAS_SEGUIMIENTO_FACTURACION_DESCRIPCION: Record<EtapaSeguimientoFacturacion, string> = {
+  [ETAPAS_SEGUIMIENTO_FACTURACION.PAGO_VENCIDO]: "La factura ya se emitió y la cuota venció sin pago registrado: hacer cobranza (o registrar el pago si ya llegó).",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.SIN_SOLICITUD]: "Aún no se envía la solicitud de factura: sin ella el SIE no puede facturar. La envía el cliente desde \"Mis documentos\" o Facturación desde la bandeja.",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.FACTURA_ANULADA]: "El SIE anuló o rechazó la factura de la cuota: hay que volver a emitirla.",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.FACTURA_POR_EMITIR]: "La solicitud ya se envió y a la cuota ya le toca su factura, pero aún no se emite en el SIE.",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.ESPERANDO_PAGO]: "La factura ya se emitió y la cuota aún no vence: esperar el pago del cliente.",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.AL_DIA]: "Todo al día: la próxima cuota aún no está por vencer; su factura se emite cerca de su fecha.",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.PAGADA]: "Todas las cuotas están pagadas: no falta nada.",
+};
+
+/** Quien debe actuar en cada etapa ("" = nadie por ahora). */
+export const RESPONSABLE_SEGUIMIENTO_FACTURACION_LABELS: Record<EtapaSeguimientoFacturacion, string> = {
+  [ETAPAS_SEGUIMIENTO_FACTURACION.SIN_SOLICITUD]: "Cliente (o Facturación IIMP en su nombre)",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.FACTURA_POR_EMITIR]: "Facturación IIMP (SIE)",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.FACTURA_ANULADA]: "Facturación IIMP (SIE)",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.ESPERANDO_PAGO]: "Cliente (pago)",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.PAGO_VENCIDO]: "Cobranza IIMP / Cliente",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.AL_DIA]: "",
+  [ETAPAS_SEGUIMIENTO_FACTURACION.PAGADA]: "",
+};
+
+/** Responsable cuando la solicitud de factura la registra el propio IIMP (solicitudes internas: PI, stands y auspicios). */
+export const RESPONSABLE_FACTURACION_IIMP = "Facturación IIMP";
+
+/** Orden de la hoja "Seguimiento" y del resumen: primero lo urgente, al final lo cerrado. */
+export const ORDEN_ETAPAS_SEGUIMIENTO_FACTURACION: readonly EtapaSeguimientoFacturacion[] = [
+  ETAPAS_SEGUIMIENTO_FACTURACION.PAGO_VENCIDO,
+  ETAPAS_SEGUIMIENTO_FACTURACION.SIN_SOLICITUD,
+  ETAPAS_SEGUIMIENTO_FACTURACION.FACTURA_ANULADA,
+  ETAPAS_SEGUIMIENTO_FACTURACION.FACTURA_POR_EMITIR,
+  ETAPAS_SEGUIMIENTO_FACTURACION.ESPERANDO_PAGO,
+  ETAPAS_SEGUIMIENTO_FACTURACION.AL_DIA,
+  ETAPAS_SEGUIMIENTO_FACTURACION.PAGADA,
+];
+
+/** Como llego la solicitud a Facturacion (hoja "Seguimiento" del Excel de pendientes). */
+export const CAMINOS_FACTURACION = {
+  /** Termino su revision (Asociado y SGC) y luego paso a Facturacion. */
+  REGULAR: "regular",
+  /** "Pasar a Facturacion (anticipada)": entro mientras seguia en revision. */
+  ANTICIPADA: "anticipada",
+  /** Solicitud interna registrada por el IIMP (pabellones internacionales, stands y auspicios). */
+  INTERNA: "interna",
+} as const;
+export type CaminoFacturacion = (typeof CAMINOS_FACTURACION)[keyof typeof CAMINOS_FACTURACION];
+
+export const CAMINOS_FACTURACION_LABELS: Record<CaminoFacturacion, string> = {
+  [CAMINOS_FACTURACION.REGULAR]: "Flujo regular (aprobada y luego a Facturación)",
+  [CAMINOS_FACTURACION.ANTICIPADA]: "Directo a Facturación (anticipada)",
+  [CAMINOS_FACTURACION.INTERNA]: "Solicitud interna del IIMP",
+};
+
+/** Aprobacion legal (SGC) de una solicitud en Facturacion: anticipadas aun sin aprobar vs aprobadas. */
+export const APROBACION_LEGAL_FACTURACION_LABELS = {
+  PENDIENTE: "Pendiente (pasó a Facturación antes de aprobarse)",
+  APROBADA: "Aprobada",
+} as const;
+
 /** Ventana (dias desde hoy, hora de Peru) de las cuotas proximas a vencer sin pagar. */
 export const DIAS_CUOTAS_PROXIMAS_VENCER = 30;
 

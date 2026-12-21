@@ -60,6 +60,8 @@ export interface FacturacionRow {
    * sus cuotas se facturan en el SIE como las de cualquier otra solicitud.
    */
   pendienteAprobacionLegal?: boolean;
+  /** Paso a Facturacion de forma anticipada (antes de terminar la revision), haya o no aprobado ya el SGC. */
+  facturacionAnticipada?: boolean;
   /** Comprobante pedido en el snapshot de facturacion (factura | boleta); null si no hay snapshot. */
   comprobanteSolicitado?: string | null;
   /** Tipo de documento del cliente facturado en el snapshot (6 RUC, 0 empresa extranjera, ...). */

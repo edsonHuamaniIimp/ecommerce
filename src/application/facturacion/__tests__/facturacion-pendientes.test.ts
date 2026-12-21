@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ESTADOS_CUOTA, ETAPAS_COBRANZA_CUOTA, VISTAS_FACTURACION } from "@/lib/shared/constants";
+import { CAMINOS_FACTURACION, ESTADOS_CUOTA, ETAPAS_COBRANZA_CUOTA, ETAPAS_SEGUIMIENTO_FACTURACION, RESPONSABLE_FACTURACION_IIMP, TIPOS_SOLICITUD, VISTAS_FACTURACION } from "@/lib/shared/constants";
 import type { FacturacionRow, SolicitudSinOrdenPagoRow } from "@/domain/ports/facturacion-repository";
 import { calcularEstadisticasFacturacion, etapaCobranzaCuota, tramoProximaDe } from "../facturacion-estadisticas";
 import { construirReportePendientes, FacturacionPendientesApplicationService } from "../facturacion-pendientes";
@@ -179,5 +179,80 @@ describe("FacturacionPendientesApplicationService", () => {
     expect(repo.listarSinOrdenPago).toHaveBeenCalledWith({ eventoId: "ev", vista: REGULAR });
     expect(r.sinOrdenPago.map((s) => s.solicitudId)).toEqual(["y"]);
     expect(r.empresas).toHaveLength(1);
+  });
+});
+
+describe("construirReportePendientes: hoja Seguimiento", () => {
+  const E = ETAPAS_SEGUIMIENTO_FACTURACION;
+  const etapa = (row: FacturacionRow) => {
+    const fila0 = construirReportePendientes([row], [], REGULAR, AHORA).seguimiento[0];
+    if (!fila0) throw new Error("sin fila de seguimiento");
+    return fila0;
+  };
+
+  it("sin contrato IIMP: falta la solicitud de factura y actua el cliente", () => {
+    const s = etapa(fila());
+    expect(s.etapa).toBe(E.SIN_SOLICITUD);
+    expect(s.responsable).toContain("Cliente");
+    expect(s.cuotaNumero).toBe(1);
+    expect(s.cuotaDias).toBe(32);
+  });
+
+  it("solicitud interna sin solicitud: la registra Facturacion IIMP", () => {
+    const s = etapa(fila({ tipoSolicitud: TIPOS_SOLICITUD.RESERVA_EMPRESA }));
+    expect(s.etapa).toBe(E.SIN_SOLICITUD);
+    expect(s.responsable).toBe(RESPONSABLE_FACTURACION_IIMP);
+  });
+
+  it("con contrato y cuota 1 sin factura: falta emitirla en el SIE", () => {
+    expect(etapa(fila({ iimpContrato: "0001" })).etapa).toBe(E.FACTURA_POR_EMITIR);
+  });
+
+  it("factura emitida: espera el pago o, si vencio, pasa a cobranza", () => {
+    expect(etapa(fila({ iimpContrato: "0001", cuotas: [cuota({ ...FACTURADA })] })).etapa).toBe(E.ESPERANDO_PAGO);
+    const vencida = etapa(fila({ iimpContrato: "0001", cuotas: [cuota({ ...FACTURADA, fechaVencimiento: "2026-11-15" })] }));
+    expect(vencida.etapa).toBe(E.PAGO_VENCIDO);
+    expect(vencida.accion).toContain("hace 14 días");
+  });
+
+  it("factura anulada por el SIE: volver a emitir", () => {
+    const s = etapa(fila({ iimpContrato: "0001", cuotas: [cuota({ ...FACTURADA, documentoSieAnulado: true, documentoSieJustificacion: "RUC errado" })] }));
+    expect(s.etapa).toBe(E.FACTURA_ANULADA);
+    expect(s.accion).toContain("RUC errado");
+  });
+
+  it("cuota 2 lejana con la 1 pagada: al dia; cercana: falta emitir", () => {
+    const pagada = cuota({ estado: ESTADOS_CUOTA.PAGADO, ...FACTURADA });
+    expect(etapa(fila({ iimpContrato: "0001", cuotas: [pagada, cuota({ id: "c2", numero: 2, fechaVencimiento: "2027-02-15" })] })).etapa).toBe(E.AL_DIA);
+    expect(etapa(fila({ iimpContrato: "0001", cuotas: [pagada, cuota({ id: "c2", numero: 2, fechaVencimiento: "2026-12-05" })] })).etapa).toBe(E.FACTURA_POR_EMITIR);
+  });
+
+  it("todo pagado: pagada, sin responsable", () => {
+    const s = etapa(fila({ iimpContrato: "0001", cuotas: [cuota({ estado: ESTADOS_CUOTA.PAGADO, ...FACTURADA })] }));
+    expect(s.etapa).toBe(E.PAGADA);
+    expect(s.responsable).toBe("");
+    expect(s.porCobrar).toBe(0);
+  });
+
+  it("marca la aprobacion legal pendiente y ordena lo urgente primero", () => {
+    const r = construirReportePendientes([
+      fila({ id: "a", empresaFacturacion: "AL DIA", iimpContrato: "1", cuotas: [cuota({ estado: ESTADOS_CUOTA.PAGADO, ...FACTURADA })] }),
+      fila({ id: "b", empresaFacturacion: "VENCIDA", iimpContrato: "2", cuotas: [cuota({ ...FACTURADA, fechaVencimiento: "2026-11-15" })] }),
+      fila({ id: "c", empresaFacturacion: "ANTICIPADA", pendienteAprobacionLegal: true }),
+    ], [], REGULAR, AHORA);
+    expect(r.seguimiento.map((s) => s.empresa)).toEqual(["VENCIDA", "ANTICIPADA", "AL DIA"]);
+    expect(r.seguimiento[1]?.pendienteAprobacionLegal).toBe(true);
+    expect(r.resumenEtapas.map((g) => [g.etapa, g.solicitudes])).toEqual([[E.PAGO_VENCIDO, 1], [E.SIN_SOLICITUD, 1], [E.PAGADA, 1]]);
+  });
+});
+
+describe("construirReportePendientes: camino a Facturacion", () => {
+  const camino = (row: FacturacionRow) => construirReportePendientes([row], [], REGULAR, AHORA).seguimiento[0]?.camino;
+
+  it("distingue flujo regular, anticipada (aunque el SGC ya apruebe) e interna", () => {
+    expect(camino(fila())).toBe(CAMINOS_FACTURACION.REGULAR);
+    expect(camino(fila({ facturacionAnticipada: true, pendienteAprobacionLegal: true }))).toBe(CAMINOS_FACTURACION.ANTICIPADA);
+    expect(camino(fila({ facturacionAnticipada: true, pendienteAprobacionLegal: false }))).toBe(CAMINOS_FACTURACION.ANTICIPADA);
+    expect(camino(fila({ tipoSolicitud: TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO }))).toBe(CAMINOS_FACTURACION.INTERNA);
   });
 });
