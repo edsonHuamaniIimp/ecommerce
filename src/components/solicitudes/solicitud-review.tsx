@@ -1,7 +1,7 @@
 "use client";
 
 import { esSolicitudAdministrativa, esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription, Button, Badge, Textarea, Label, Dialog, DialogContent, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DialogFooter, DialogHeader, DialogTitle } from "@nrivera-iimp/ui-kit-iimp";
 import { AlertCircle, CheckCircle2, XCircle, Clock, UserCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, Pencil, Eye, Download, ExternalLink, Loader2, RefreshCw } from "lucide-react";
 import {
@@ -33,7 +33,7 @@ import {
   type ResultadoAprobacion,
 } from "@/lib/shared/constants";
 import { puedeAsociadoCargarContratoFirmado } from "@/lib/shared/utils/carga-firma-asociado";
-import { motivoNoCierreSgc, puedeCerrarExpedienteSgc, type CierreSgcDisponible } from "@/lib/shared/utils/cierre-sgc";
+import { cierreSgcDisponible, motivoNoCierreSgc, puedeCerrarExpedienteSgc, type CierreSgcDisponible } from "@/lib/shared/utils/cierre-sgc";
 import { motivoNoFacturacionAnticipada, pendienteAprobacionLegal } from "@/lib/shared/utils/facturacion-anticipada";
 import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { useMaestraLabels } from "@/hooks/use-maestra-labels";
@@ -543,9 +543,34 @@ export function SolicitudReview({
   const requiereSgc = mostrarSgc;
   const sgcOk = sgcAprobado(row.sgcLifecycleStatus);
   /* Cerrar con contrato firmado: regla unica con el servidor + lo que informa el SGC. Exige DD APTA (sin bypass). */
+  const cierreSgcPosible = puedeCerrarExpedienteSgc(userPermissions) && motivoNoCierreSgc(row) === null;
+  /* Si se observo la solicitud con el expediente ya creado, el Asociado vuelve a pendiente y el paso SGC queda
+     cerrado: el cierre se ofrece en el paso Asociado, sin abrir las demas acciones del SGC. */
+  const cierreEnPasoAsociado = cierreSgcPosible && !todasAprobadas && !esPasoSgc && !ddAccionesBloqueadas;
+  const refrescarRef = useRef(refrescarDocumentos);
+  useEffect(() => {
+    refrescarRef.current = refrescarDocumentos;
+  });
+  useEffect(() => {
+    if (!cierreEnPasoAsociado) return;
+    let vigente = true;
+    sgcService
+      .detalle(row.id)
+      .then((detalle) => {
+        if (!vigente) return;
+        setCierreSgc(cierreSgcDisponible(detalle));
+        /* Un cierre que quedo a medias se completa al consultar el expediente. */
+        if (detalle.forcedFinalization?.completed) void refrescarRef.current();
+      })
+      .catch(() => {
+        /* Sin respuesta del SGC no se ofrece el cierre; el resto de la revision sigue igual. */
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [cierreEnPasoAsociado, row.id]);
   const mostrarCierreSgc =
-    puedeCerrarExpedienteSgc(userPermissions) &&
-    motivoNoCierreSgc(row) === null &&
+    cierreSgcPosible &&
     cierreSgc !== null &&
     (cierreSgc.disponible || cierreSgc.motivo !== null);
   const motivoBloqueoCierreSgc = !cierreSgc?.disponible
@@ -1143,6 +1168,10 @@ export function SolicitudReview({
           <p className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-[11px] text-warning">
             El cliente aun no firmo el contrato. La revision del Asociado se habilita cuando suba el contrato firmado.
           </p>
+        )}
+
+        {cierreEnPasoAsociado && mostrarCierreSgc && (
+          <CerrarSgc solicitud={row} motivoBloqueo={motivoBloqueoCierreSgc} onCerrado={() => { void refrescarDocumentos(); }} />
         )}
 
         {puedeSubirFirmaAsociado && (

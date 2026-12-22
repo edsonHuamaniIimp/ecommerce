@@ -26,7 +26,8 @@ auspicios.
 
 - **Cuándo aparece:** solicitud activa, no rechazada por el Asociado, con expediente creado y sin aprobar, y si el SGC lo
   permite (`forcedFinalization` de `GET /contracts/{id}`). Si no lo permite, el botón sale deshabilitado con el motivo del SGC.
-  La etapa no importa (borrador, Legal, Gerencia, devuelto o rechazado).
+  La etapa no importa (borrador, Legal, Gerencia, devuelto o rechazado). Si el Asociado volvió a pendiente (se observó la
+  solicitud con el expediente ya creado), el botón sale en el paso Asociado.
 - **Requisitos:** PDF firmado por ambos y DD **APTA**, sin excepción para administradores.
 - **Confirmación:** muestra empresa, monto y cuotas para compararlos con el PDF. **No tiene deshacer** y el SGC no revisa las
   firmas. Facturación cobra según el cronograma del sistema, no según el PDF.
