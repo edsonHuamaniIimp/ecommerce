@@ -72,6 +72,7 @@
 | `/api/solicitudes/atender-reevaluacion` | POST | Aprueba o rechaza una re-evaluaciÃ³n |
 | `/api/solicitudes/baja` | POST | Da de baja la solicitud |
 | `/api/solicitudes/orden-pago` | POST | Marca la solicitud con orden de pago generada |
+| `/api/solicitudes/cerrar-sgc` | POST | Regulares: cierra el expediente del SGC con el contrato firmado por el cliente y Gerencia (sin deshacer) |
 | `/api/solicitudes/upload-doc` | POST | Asocia documento subido a la solicitud (contrato, firmado o anexo con `requisito` RF-13) |
 | `/api/solicitudes/recorte-plano` | POST | Guarda la URL de la imagen (PNG) del recorte del pabellÃ³n de la solicitud (RF-08, para el contrato) |
 | `/api/contratos/borrador` | POST | **Borrador del contrato** (paso Contrato del wizard): genera DOCX/PDF con los `standIds` seleccionados y las cuotas configuradas **sin crear la solicitud** (montos calculados en el servidor) |

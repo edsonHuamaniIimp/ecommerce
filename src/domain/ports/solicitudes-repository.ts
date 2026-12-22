@@ -1,7 +1,33 @@
 import type { SolicitudRow, RevisionEntity, RevisionHistorialEntity, ReevaluacionEntity, PlanCuotasSolicitud, DatosFacturacionSolicitud } from "../models/entities";
 import type { SolicitudAuspicioEntity, SolicitudAuspicioInput } from "../models/solicitud-auspicio";
 import type { AlertaClave, AlertaDatos } from "@/lib/shared/alert-templates";
+import type { CuotaCronograma } from "@/lib/shared/utils/edicion-cuotas";
 import type { ContratoTitular, SolicitudesFiltroTipo } from "@/lib/shared/constants";
+
+/** Un cambio del cronograma de cuotas hecho desde Solicitudes (solicitud_cuota_version). */
+export interface SolicitudCuotaVersionRow {
+  id: string;
+  /** Version reemplazada (1 = original); la nueva es `version + 1`. */
+  version: number;
+  cuotasAnteriores: CuotaCronograma[];
+  cuotasNuevas: CuotaCronograma[];
+  total: number;
+  motivo: string;
+  createdBy: string | null;
+  createdAt: string;
+}
+
+/** Cambio de cuotas de una solicitud regular, con el contrato ya generado. */
+export interface EdicionCuotasSolicitudData {
+  /** Cronograma leido al validar: si cambio desde entonces, no se pisa. */
+  anteriores: CuotaCronograma[];
+  nuevas: CuotaCronograma[];
+  plan: PlanCuotasSolicitud;
+  /** Contrato nuevo del administrador; null = la solicitud aun no tiene contrato. */
+  contrato: { url: string; nombre: string } | null;
+  motivo: string;
+  actor: string;
+}
 
 export interface PaisConteo {
   /** Pais ISO alpha-2; null cuando la empresa no tiene pais. */
@@ -143,6 +169,18 @@ export interface ISolicitudesRepository {
   guardarContratoTitular(solicitudId: string, titular: ContratoTitular | null, actor: string | null): Promise<void>;
   /** RF-10/11: persiste el plan de cuotas configurado por el cliente (snapshot). */
   guardarPlanCuotas(solicitudId: string, plan: PlanCuotasSolicitud): Promise<void>;
+  /** Cambios del cronograma hechos desde Solicitudes, del mas antiguo al mas reciente. */
+  versionesCuotas(solicitudId: string): Promise<SolicitudCuotaVersionRow[]>;
+  /**
+   * Cambio de cuotas desde Solicitudes, en una sola transaccion: guarda el plan nuevo, reemplaza el contrato del
+   * administrador, pasa al historial las firmas vigentes (quedan `reemplazado`), deja habilitada la firma si habia
+   * una y guarda la version anterior. No cambia el estado ni las revisiones. Falla con 409 si la solicitud avanzo o
+   * el cronograma cambio desde que se leyo.
+   */
+  aplicarEdicionCuotas(
+    solicitudId: string,
+    data: EdicionCuotasSolicitudData,
+  ): Promise<{ versionVigente: number; firmasReemplazadas: number; firmaHabilitada: boolean }>;
   /**
    * Cambia la moneda de una solicitud sin cobranza, actualizando el snapshot del plan,
    * reemplazando contratos/firmas locales y devolviendo las revisiones a pendiente.

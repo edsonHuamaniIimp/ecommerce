@@ -438,6 +438,26 @@ subsana y el envío no prospera. Migración `20261123200000_add_sgc_subsanacion_
 
 Índices: `solicitudId`, `(resultado, createdAt)`.
 
+### 4.18.2 `sgc_cierre_forzado` (Log · cierre del expediente con contrato firmado)
+
+Un registro por intento de "Cerrar con contrato firmado" (finalización forzada del SGC, guía §12). Permite completar aquí
+un cierre que el SGC hizo y la solicitud no llegó a reflejar. Migración `20261221200000_sgc_cierre_forzado`.
+
+| Campo | Tipo | Nulo | Descripción |
+| --- | --- | --- | --- |
+| id | id/uuid | No | PK. Forma parte de la `Idempotency-Key` enviada al SGC. |
+| sgcExpedienteId | FK sgc_expediente | No | Expediente que se cierra. |
+| documentoUrl / nombre | string(500) / string(255) | No | PDF firmado en el almacenamiento propio y su nombre. |
+| sha256 / sizeBytes | string(64) / int | No | Huella y peso del PDF enviado. |
+| versionId | string(64) único | Sí | Versión del documento en el SGC: identifica con qué PDF se cerró. |
+| estado | string(20) | No | `pendiente` \| `cerrado` \| `error` (`ESTADOS_CIERRE_SGC`). |
+| solicitadoPor | string(200) | No | Correo de quien confirmó (también queda en el SGC). |
+| ultimoError | string(500) | Sí | Motivo si el intento falló. |
+| cerradoAt | datetime | Sí | Fecha del cierre informada por el SGC. |
+| createdAt / updatedAt | datetime | No | Fechas del intento. |
+
+Índices: `sgcExpedienteId`, único `versionId`.
+
 ### 4.18.2 `solicitud.sgc_vinculo_*` (Integración · vínculo de auspicios con el SGC)
 
 Columnas de `solicitud` para el expediente trabajado directamente en el SGC y vinculado por su API
@@ -563,6 +583,26 @@ recibe un correo (plantilla es/en).
 
 Índices: `facturacion_cuota.facturacionId`; `facturacion.solicitudId`, `facturacion.estado`.
 Auditoría de cambios en `facturacion_historial` (`agregar_cuota`, `pagar_cuota`, `adjuntar_comprobante`, …).
+
+### 4.22.1 `solicitud_cuota_version` (Log · cambios de cuotas desde Solicitudes)
+
+Cambios del cronograma de una solicitud **regular** hechos desde Solicitudes antes de que apruebe el Asociado (sin
+adenda). La versión vigente vive en `solicitud.plan_cuotas`; solo se agregan filas. Con la Facturación creada, los
+cambios van a `facturacion_cuota_version` (con adenda).
+
+| Campo | Tipo | Nulo | Descripción |
+| --- | --- | --- | --- |
+| id | id/uuid | No | PK. |
+| solicitudId | id/uuid | No | FK → `solicitud` (borrado en cascada). |
+| version | int | No | Versión reemplazada (1 = cronograma original); la nueva es `version + 1`. |
+| cuotasAnteriores | json | No | Cronograma reemplazado: `[{ numero, monto, fechaVencimiento }]`. |
+| cuotasNuevas | json | No | Cronograma que quedó vigente. |
+| total | decimal(12,2) | No | Total del contrato (no cambia entre versiones). |
+| motivo | string(500) | No | Motivo del cambio. |
+| createdBy | string(200) | Sí | Usuario que hizo el cambio. |
+| createdAt | datetime | No | Fecha y hora del cambio. |
+
+Índice único: `(solicitudId, version)`.
 
 ### 4.23 `solicitud_documento` (Transaccional · adjuntos de la solicitud)
 

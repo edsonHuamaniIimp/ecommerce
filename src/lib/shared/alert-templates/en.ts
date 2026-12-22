@@ -57,4 +57,8 @@ export const PLANTILLAS_ALERTA_EN: { [K in AlertaClave]: (datos: AlertaDatosMap[
     titulo: "Contract regenerated due to representative changes",
     mensaje: `Your company's legal representatives were updated, so the contract for request ${stands} was regenerated with the new signers. Review the new version and sign it.`,
   }),
+  "contrato-cuotas-actualizadas": ({ stands }) => ({
+    titulo: "Contract updated due to installment changes",
+    mensaje: `The IIMP updated the payment installments for request ${stands} and generated a new contract. Review it and sign it in My requests.`,
+  }),
 };

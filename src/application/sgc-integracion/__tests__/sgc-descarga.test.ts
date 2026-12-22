@@ -101,7 +101,7 @@ function clientMock(documentos: SgcDocumentoResumen[]): ISgcClient {
         expiresInSeconds: 300,
       }),
     transferirArchivo: vi.fn().mockResolvedValue(undefined),
-    confirmarSubida: vi
+    reservarSubidaCierre: vi.fn(), forzarFinalizado: vi.fn(), confirmarSubida: vi
       .fn()
       .mockResolvedValue({ outcome: SGC_APPROVAL_RESULT.ACCEPTED }),
     consultarDocumento: vi.fn(),

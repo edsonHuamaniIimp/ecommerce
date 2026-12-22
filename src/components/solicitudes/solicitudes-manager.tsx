@@ -11,8 +11,9 @@ import { Pagination } from "@/components/shared/pagination";
 import { StatsCard } from "@/components/dashboard/stats-card";
 import { authService } from "@/lib/client/api/services/auth-service";
 import { maestraService } from "@/lib/client/api/services/maestra-service";
-import { MAESTRA_TABLAS, ESTADOS_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_PAGO_SOLICITUD_LABELS, RESULTADOS_APROBACION, REVISION_AREAS, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD_MAESTRA_ID, ESTADOS_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, RESULTADOS_APROBACION_LABELS, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_SGC_LABELS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_CONTRATO_LABELS, BANDEJAS_SOLICITUD, SOLICITUDES_ORDEN, SOLICITUDES_ORDEN_LABELS, SOLICITUDES_EXPORT_MAX_FILAS, SOLICITUDES_FILTRO_DD, SOLICITUDES_DD_APTITUD, SOLICITUDES_DD_APTITUD_LABELS, SOLICITUDES_DD_MENSAJES, BADGE_STYLES, PERMISSIONS, SGC_LIFECYCLE_STATUSES, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS, RESPONSABLE_SEGUIMIENTO_LABELS, MONEDAS_SOLICITUD, MONEDAS_SOLICITUD_LABELS, ORDEN_EMBUDO_ETAPAS_SOLICITUD, FACTURACION_ANTICIPADA_TEXTOS, MAX_FACTURACION_ANTICIPADA_LOTE, SOLICITUDES_FILTRO_TIPO, type MonedaSolicitud } from "@/lib/shared/constants";
+import { MAESTRA_TABLAS, ESTADOS_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_PAGO_SOLICITUD_LABELS, RESULTADOS_APROBACION, REVISION_AREAS, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD_MAESTRA_ID, ESTADOS_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, RESULTADOS_APROBACION_LABELS, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_SGC_LABELS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_CONTRATO_LABELS, BANDEJAS_SOLICITUD, SOLICITUDES_ORDEN, SOLICITUDES_ORDEN_LABELS, SOLICITUDES_EXPORT_MAX_FILAS, SOLICITUDES_FILTRO_DD, SOLICITUDES_DD_APTITUD, SOLICITUDES_DD_APTITUD_LABELS, SOLICITUDES_DD_MENSAJES, BADGE_STYLES, PERMISSIONS, SGC_LIFECYCLE_STATUSES, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD_LABELS, RESPONSABLE_SEGUIMIENTO_LABELS, MONEDAS_SOLICITUD, MONEDAS_SOLICITUD_LABELS, ORDEN_EMBUDO_ETAPAS_SOLICITUD, EDICION_CUOTAS_SOLICITUD_TEXTOS, FACTURACION_ANTICIPADA_TEXTOS, MAX_FACTURACION_ANTICIPADA_LOTE, SOLICITUDES_FILTRO_TIPO, type MonedaSolicitud } from "@/lib/shared/constants";
 import { motivoNoFacturacionAnticipada, pendienteAprobacionLegal } from "@/lib/shared/utils/facturacion-anticipada";
+import { motivoNoEditarCuotasSolicitud, puedeEditarCuotasSolicitud } from "@/lib/shared/utils/edicion-cuotas-solicitud";
 import { useConfirm } from "@/hooks/use-confirm";
 import { origenesObservacion } from "@/lib/shared/utils/revision-areas";
 import { etapaSeguimientoSolicitud } from "@/lib/shared/utils/etapa-solicitud";
@@ -34,6 +35,7 @@ import { NotificarModal } from "./notificar-modal";
 import { SolicitudDetallePanel } from "./solicitud-detalle-panel";
 import { EtapaSolicitudBadge } from "./etapa-solicitud-badge";
 import { EditarReservaEmpresaWizard } from "./editar-reserva-empresa-wizard";
+import { EditarCuotasSolicitudDialog } from "./editar-cuotas-solicitud-dialog";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@nrivera-iimp/ui-kit-iimp";
 import { useSearchParams } from "next/navigation";
 import { dateUtils } from "@/lib/shared/utils/date";
@@ -222,6 +224,7 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
   const [bajaRow, setBajaRow] = useState<SolicitudRow | null>(null);
   const [bajaOpen, setBajaOpen] = useState(false);
   const [editarPlanRow, setEditarPlanRow] = useState<SolicitudRow | null>(null);
+  const [editarCuotasRow, setEditarCuotasRow] = useState<SolicitudRow | null>(null);
   const [userPermissions, setUserPermissions] = useState<string[]>([]);
   const [hasViewPerm, setHasViewPerm] = useState(false);
   const [solicitudEstadoLabels, setSolicitudEstadoLabels] = useState<Record<string, string>>({});
@@ -811,6 +814,16 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top"><span>Editar reserva (3 pasos)</span></TooltipContent>
+        </Tooltip>
+      )}
+      {puedeEditarCuotasSolicitud(userPermissions) && motivoNoEditarCuotasSolicitud(row) === null && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="outline" size="sm" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" aria-label={EDICION_CUOTAS_SOLICITUD_TEXTOS.ACCION} onClick={() => setEditarCuotasRow(row)}>
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top"><span>{EDICION_CUOTAS_SOLICITUD_TEXTOS.ACCION} (fechas y montos)</span></TooltipContent>
         </Tooltip>
       )}
       {hasViewPerm &&
@@ -1471,6 +1484,12 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
           onSaved={() => { void load(); }}
         />
       )}
+
+      <EditarCuotasSolicitudDialog
+        solicitud={editarCuotasRow}
+        onOpenChange={(abierto) => { if (!abierto) setEditarCuotasRow(null); }}
+        onGuardado={() => { void load(); }}
+      />
 
       {imgCarousel && (
         <Dialog open={true} onOpenChange={() => setImgCarousel(null)}>

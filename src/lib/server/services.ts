@@ -58,6 +58,9 @@ import { EditarCuotasFacturacionApplicationService } from "@/application/factura
 import { tipoStandImagenRepo } from "@/infrastructure/persistence/tipo-stand-imagen-repository";
 import { TiposStandImagenApplicationService } from "@/application/stands/tipos-stand-imagen-service";
 import { ContratoApplicationService } from "@/application/contratos/contrato-service";
+import { CerrarExpedienteSgcApplicationService } from "@/application/sgc-integracion/cerrar-expediente-sgc-service";
+import { SgcCierrePrismaRepository } from "@/infrastructure/persistence/sgc-cierre-repository";
+import { EditarCuotasSolicitudApplicationService } from "@/application/solicitudes/editar-cuotas-solicitud-service";
 import { AlertasApplicationService } from "@/application/alertas/alertas-service";
 import { ConfiguracionPrismaRepository } from "@/infrastructure/persistence/configuracion-repository";
 import { ConfiguracionApplicationService } from "@/application/configuracion/configuracion-service";
@@ -110,6 +113,7 @@ const empresasApp = new EmpresaApplicationService(empresaRepo, authRepo, roleRep
 const reservaIimpClient = new ReservaIimpClient();
 const sgcConfig = getSgcConfig();
 const sgcRepo = new SgcPrismaRepository();
+const sgcCierreRepo = new SgcCierrePrismaRepository();
 const sgcWebhookRepo = new SgcWebhookPrismaRepository();
 const sgcClient: ISgcClient =
   getSgcMode() === SGC_MODES.REAL
@@ -118,7 +122,7 @@ const sgcClient: ISgcClient =
 const documentoOrigen = new DocumentoOrigen();
 const contratoApp = new ContratoApplicationService(solicitudesRepo, empresaRepo, planoRepo, gessRepo, authRepo, getStorage(), eventoRepo);
 const configuracionApp = new ConfiguracionApplicationService(configuracionRepo);
-const sgcIntegracion = new SgcIntegracionApplicationService(solicitudesRepo, sgcRepo, sgcClient, documentoOrigen, sgcConfig, contratoApp, configuracionApp);
+const sgcIntegracion = new SgcIntegracionApplicationService(solicitudesRepo, sgcRepo, sgcClient, documentoOrigen, sgcConfig, contratoApp, configuracionApp, sgcCierreRepo);
 const sgcWebhook = new SgcWebhookApplicationService(sgcWebhookRepo, sgcRepo, sgcConfig, solicitudesRepo, authRepo, contratoApp, configuracionApp, sgcIntegracion);
 const sgcOutboxRepo = new SgcOutboxPrismaRepository();
 const sgcOutbox = new SgcOutboxApplicationService(sgcOutboxRepo, sgcIntegracion, sgcConfig);
@@ -153,6 +157,8 @@ export const services = {
   sgcWebhook,
   sgcOutbox,
   solicitudes: solicitudesApp,
+  editarCuotasSolicitud: new EditarCuotasSolicitudApplicationService(solicitudesRepo, contratoApp),
+  cerrarExpedienteSgc: new CerrarExpedienteSgcApplicationService(solicitudesRepo, sgcRepo, sgcCierreRepo, sgcClient, documentoOrigen, sgcIntegracion, authRepo),
   sgcVinculo: sgcVinculoApp,
   planos: new PlanoApplicationService(planoRepo),
   empresas: empresasApp,

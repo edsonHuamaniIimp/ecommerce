@@ -29,6 +29,13 @@ describe("alert-templates (campana es/en)", () => {
     expect(getAlertaPlantilla(ALERTA_CLAVES.REVISION_COMPLETADA, "pt", { stands: "A" })).toEqual(es);
   });
 
+  it("contrato actualizado por cambio de cuotas: pide firmar sin mencionar fechas ni montos", () => {
+    const es = getAlertaPlantilla(ALERTA_CLAVES.CONTRATO_CUOTAS_ACTUALIZADAS, "es", { stands: "A-1" });
+    expect(es?.mensaje).toContain("A-1");
+    expect(es?.mensaje).toContain("fírmalo");
+    expect(getAlertaPlantilla(ALERTA_CLAVES.CONTRATO_CUOTAS_ACTUALIZADAS, "en", { stands: "A-1" })?.mensaje).toContain("sign it");
+  });
+
   it("localizarAlerta usa la plantilla y cae al texto guardado (legacy)", () => {
     const fila = { clave: ALERTA_CLAVES.CONTRATO_FIRMADO_SUBIDO, datos: { stands: "B-1" }, titulo: "x", mensaje: "y" };
     expect(localizarAlerta(fila, "en").titulo).toBe("Signed contract uploaded");

@@ -9,6 +9,10 @@ import type { FacturacionAnticipadaRequestDTO } from "@/types/dto/solicitudes/fa
 import type { FacturacionAnticipadaResultDTO } from "@/types/dto/solicitudes/facturacion-anticipada-result.dto";
 import type { ContratoTitularRequestDTO } from "@/types/dto/solicitudes/contrato-titular-request.dto";
 import type { ContratoTitularCambioDTO, ContratoTitularDTO } from "@/types/dto/solicitudes/contrato-titular.dto";
+import type { CerrarSgcRequestDTO } from "@/types/dto/solicitudes/cerrar-sgc-request.dto";
+import type { CerrarSgcResponseDTO } from "@/types/dto/solicitudes/cerrar-sgc-response.dto";
+import type { EditarCuotasSolicitudRequestDTO } from "@/types/dto/solicitudes/editar-cuotas-solicitud-request.dto";
+import type { EdicionCuotasSolicitudResponseDTO, EditarCuotasSolicitudResponseDTO } from "@/types/dto/solicitudes/editar-cuotas-solicitud-response.dto";
 import type { MonedaContrato } from "@/lib/shared/utils/moneda";
 import type { SolicitudesFiltroTipo } from "@/lib/shared/constants";
 
@@ -182,6 +186,21 @@ export const solicitudesService = {
   /** Elige el titular del contrato y regenera el contrato del administrador. */
   cambiarContratoTitular(body: ContratoTitularRequestDTO) {
     return internalApi.post<ContratoTitularCambioDTO>(`/api/solicitudes/contrato-titular`, body);
+  },
+
+  /** Cronograma de cuotas de una solicitud regular, si se puede editar e historial de cambios. */
+  obtenerEdicionCuotas(id: string) {
+    return internalApi.get<EdicionCuotasSolicitudResponseDTO>(`/api/solicitudes/editar-cuotas?id=${encodeURIComponent(id)}`);
+  },
+
+  /** Cambia las cuotas (sin adenda) y regenera el contrato; no cambia el estado ni pasa a Facturacion. */
+  editarCuotas(body: EditarCuotasSolicitudRequestDTO) {
+    return internalApi.post<EditarCuotasSolicitudResponseDTO>(`/api/solicitudes/editar-cuotas`, body);
+  },
+
+  /** Cierra el expediente del SGC con el contrato firmado por el cliente y Gerencia. No tiene deshacer. */
+  cerrarSgc(body: CerrarSgcRequestDTO) {
+    return internalApi.post<CerrarSgcResponseDTO>(`/api/solicitudes/cerrar-sgc`, body);
   },
 
   habilitarContrato(body: { solicitudId: string }) {

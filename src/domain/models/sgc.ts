@@ -1,4 +1,5 @@
 import type {
+  EstadoCierreSgc,
   SgcApprovalMark,
   SgcApprovalResult,
   SgcDocumentCategory,
@@ -306,6 +307,60 @@ export interface SgcExpedienteDetalle {
   history: SgcHistoryItem[];
   /** Ultima devolucion con el motivo completo (opcional: versiones previas de la API no la envian). */
   lastReturn?: SgcUltimaDevolucion | null;
+  /** Si el expediente admite cerrarse con el PDF firmado y, si ya se hizo, con cual (guia §12). Opcional. */
+  forcedFinalization?: SgcFinalizacionForzada | null;
+}
+
+/** Finalizacion forzada del expediente (guia §12.1). */
+export interface SgcFinalizacionForzada {
+  available: boolean;
+  /** Por que no esta disponible. */
+  reason: string | null;
+  /** Ya se forzo: con que version, quien y cuando. */
+  completed: SgcCierreForzadoHecho | null;
+}
+
+export interface SgcCierreForzadoHecho {
+  completedAt: string;
+  documentVersionId: string;
+  operatorEmail: string;
+  sourceName: string;
+}
+
+/** Cuerpo de POST /contracts/{id}/forced-finalization/upload. */
+export interface SgcReservarCierreInput {
+  fileName: string;
+  sizeBytes: number;
+  checksumSha256: string;
+}
+
+/** Cuerpo de POST /contracts/{id}/forced-finalization. */
+export interface SgcForzarFinalizadoInput {
+  documentVersionId: string;
+  /** Correo de quien confirmo el cierre: queda visible en el SGC. */
+  operatorEmail: string;
+}
+
+export interface SgcForzarFinalizadoResult extends SgcCierreForzadoHecho {
+  contractId: string;
+  status: string;
+  forced: boolean;
+}
+
+/** Intento local de cierre con el contrato firmado (`sgc_cierre_forzado`). */
+export interface SgcCierreEntity {
+  id: string;
+  sgcExpedienteId: string;
+  documentoUrl: string;
+  nombre: string;
+  sha256: string;
+  sizeBytes: number;
+  versionId: string | null;
+  estado: EstadoCierreSgc;
+  solicitadoPor: string;
+  ultimoError: string | null;
+  cerradoAt: Date | null;
+  createdAt: Date;
 }
 
 export interface SgcVersion {

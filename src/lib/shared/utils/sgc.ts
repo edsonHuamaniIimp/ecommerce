@@ -514,6 +514,19 @@ export function esErrorRevisionEnCurso(err: unknown): boolean {
   const message = err instanceof Error ? err.message : "";
   return status === 409 && /revisi[oó]n est[aá] en curso|review.*in progress/i.test(message);
 }
+
+/** Motivo legible (`error` del cuerpo) de una respuesta de error del SGC (`SGC 409: {"error":"…"}`); null si no lo trae. */
+export function mensajeErrorSgc(err: unknown): string | null {
+  const texto = err instanceof Error ? err.message : "";
+  const motivo = /"error"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(texto)?.[1];
+  if (!motivo) return null;
+  try {
+    return (JSON.parse(`"${motivo}"`) as string).trim() || null;
+  } catch {
+    return motivo.trim() || null;
+  }
+}
+
 export function normalizarObservacionesSgc(raw: unknown): SgcObservacionDocumento[] | null {
   if (!Array.isArray(raw)) return null;
   const texto = (valor: unknown, max = MAX_TEXTO_OBSERVACION): string | null =>

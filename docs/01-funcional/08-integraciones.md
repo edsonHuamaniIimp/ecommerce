@@ -17,6 +17,30 @@ consume el estado del workflow jurídico.
 - **Eventos**: `workflow.advanced` (stage), `workflow.returned` (observed), `workflow.approved` / `workflow.completed` con `finalization` (active/finalized), `workflow.rejected` (rejected), `contract.closed` (finalized).
   El estado lo decide el `GET /contracts/{id}` (no el aviso) en: `workflow.started`, una devolución que llega con el trámite ya aprobado (retroceso administrativo), una aprobación sin `finalization` (intermedia) y cualquier `advanced`/`returned`/`rejected` con más de 10 min de atraso. Si el GET no responde no se cambia nada y queda el error en el inbox.
 
+### Cerrar con contrato firmado (finalización forzada, guía del SGC §12)
+
+Para una solicitud **regular** que ya tiene expediente en el SGC, pero cuyo contrato se firmó fuera del sistema
+(cliente **y** Gerencia). En Revisar → paso SGC, el administrador o el Asociado sube el PDF firmado y el expediente se
+cierra en el SGC sin esperar su revisión. No aplica a pabellones internacionales (su contrato nunca va al SGC) ni a
+auspicios.
+
+- **Cuándo aparece:** solicitud activa, no rechazada por el Asociado, con expediente creado y sin aprobar, y si el SGC lo
+  permite (`forcedFinalization` de `GET /contracts/{id}`). Si no lo permite, el botón sale deshabilitado con el motivo del SGC.
+  La etapa no importa (borrador, Legal, Gerencia, devuelto o rechazado).
+- **Requisitos:** PDF firmado por ambos y DD **APTA**, sin excepción para administradores.
+- **Confirmación:** muestra empresa, monto y cuotas para compararlos con el PDF. **No tiene deshacer** y el SGC no revisa las
+  firmas. Facturación cobra según el cronograma del sistema, no según el PDF.
+- **Resultado:** el PDF queda como `contrato_firmado` vigente (los anteriores, `reemplazado`), el SGC como cerrado
+  (`finalized`) y se genera la orden de pago. El cliente recibe el correo de aprobación; el SGC le envía además la copia
+  final y avisa a Legal y a Gerencia.
+- **Sin contrato en el SGC:** primero se carga el de la solicitud (el SGC lo exige) y luego se cierra.
+- **Fallos:** nada se aprueba aquí hasta que el SGC confirma. Cada intento queda en `sgc_cierre_forzado`. Si el SGC cerró pero
+  la solicitud no se actualizó, se completa sola al abrirla o con el cron (`completar-cierre.ts`).
+- **Historial:** "Expediente cerrado con contrato firmado", con el archivo y quién lo hizo.
+
+Endpoint: `POST /api/solicitudes/cerrar-sgc`. Regla: `src/lib/shared/utils/cierre-sgc.ts`. Servicio:
+`CerrarExpedienteSgcApplicationService`.
+
 ### Endpoints propios
 
 | Método | Ruta | Auth |

@@ -9,8 +9,11 @@ import type {
   SgcCrearExpedienteResult,
   SgcDocumentoDetalle,
   SgcExpedienteDetalle,
+  SgcForzarFinalizadoInput,
+  SgcForzarFinalizadoResult,
   SgcListarFiltros,
   SgcPaginaExpedientes,
+  SgcReservarCierreInput,
   SgcReservarSubidaInput,
   SgcReservarSubidaResult,
   SgcResendResult,
@@ -171,6 +174,14 @@ export class SgcClient implements ISgcClient {
       throw new SgcApiError(`SGC ${res.status}: ${detalle.slice(0, 300) || res.statusText}`, res.status);
     }
     return (await res.json()) as SgcConfirmarSubidaResult;
+  }
+
+  reservarSubidaCierre(contractId: string, input: SgcReservarCierreInput, idempotencyKey: string): Promise<SgcReservarSubidaResult> {
+    return this.request<SgcReservarSubidaResult>(HTTP_METHODS.POST, SGC_API_PATHS.CONTRACT_FORCED_UPLOAD(contractId), { body: input, idempotencyKey });
+  }
+
+  forzarFinalizado(contractId: string, input: SgcForzarFinalizadoInput, idempotencyKey: string): Promise<SgcForzarFinalizadoResult> {
+    return this.request<SgcForzarFinalizadoResult>(HTTP_METHODS.POST, SGC_API_PATHS.CONTRACT_FORCED_FINALIZATION(contractId), { body: input, idempotencyKey });
   }
 
   consultarDocumento(documentId: string): Promise<SgcDocumentoDetalle> {

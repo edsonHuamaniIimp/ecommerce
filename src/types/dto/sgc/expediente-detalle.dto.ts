@@ -52,4 +52,12 @@ export interface SgcExpedienteDetalleDTO {
   documents: SgcDocumentoResumenDTO[];
   steps: SgcStepDTO[];
   history: SgcHistoryItemDTO[];
+  /** Si el SGC admite cerrar el expediente con el contrato firmado; ausente si no lo informa. */
+  forcedFinalization?: SgcFinalizacionForzadaDTO | null;
+}
+
+export interface SgcFinalizacionForzadaDTO {
+  available: boolean;
+  reason: string | null;
+  completed: { completedAt: string; documentVersionId: string; operatorEmail: string; sourceName: string } | null;
 }

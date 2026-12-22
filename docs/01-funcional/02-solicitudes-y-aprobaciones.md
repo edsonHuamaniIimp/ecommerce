@@ -116,6 +116,7 @@ lógicos y nunca eliminan el archivo ni la fila.
 | `POST` | `/api/solicitudes/orden-pago` | Generar facturación + `pendiente_pago` |
 | `POST` | `/api/solicitudes/modificar` | Resetear revisiones (**sin uso en el cliente**) |
 | `POST` | `/api/solicitudes/upload-doc` · `/eliminar-doc` | Documentos de la solicitud |
+| `POST` | `/api/solicitudes/cerrar-sgc` | Regulares: cierra el expediente del SGC con el contrato firmado por cliente y Gerencia ([08-integraciones.md §1](./08-integraciones.md#cerrar-con-contrato-firmado-finalización-forzada-guía-del-sgc-12)) |
 
 Alertas (campana): `GET /api/alertas/listar`, `POST /api/alertas/marcar-leida`, `POST /api/alertas/marcar-todas-leidas`. Se generan al crear la solicitud, al completar una revisión (siguiente rol) y al terminar todas (admin). Polling cada 30 s.
 

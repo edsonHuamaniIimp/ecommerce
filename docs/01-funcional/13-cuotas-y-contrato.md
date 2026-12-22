@@ -193,6 +193,22 @@ mostrando sus fechas.
   3 cuotas sigue siendo Modalidad 4 aunque sus porcentajes coincidan con 40/30/30.
 - La eliminación de la configuración de la empresa no rompe contratos existentes.
 
+### 6.1 Cambiar las cuotas desde Solicitudes
+
+En la bandeja de Solicitudes (stands regulares) el botón **Editar cuotas** cambia fechas y montos **antes de que
+apruebe el Asociado**, sin adenda. El total no cambia, la solicitud conserva su estado y no pasa a Facturación.
+
+- **Cuándo:** solicitud activa, no rechazada, sin aprobación del Asociado, fuera del SGC y sin Facturación. Con
+  Facturación creada (también la anticipada), las cuotas se cambian en Facturación, con adenda.
+- **Reglas:** de 1 a 9 cuotas, porcentajes enteros (la última recibe el saldo), fechas ascendentes, una fecha nueva vence
+  entre hoy y el 15/07/2027, motivo obligatorio.
+- **Contrato:** se genera uno nuevo con esas cuotas. Si ya estaba firmado, esa firma pasa al historial y hace falta
+  otra: el cliente firma en Mis solicitudes (recibe un aviso en la campana) o el Asociado sube el contrato firmado
+  desde Revisar. Si el contrato vigente se subió como archivo, se reemplaza por el de la plantilla (la pantalla avisa).
+- **Todo o nada:** si la generación del contrato falla, no se guarda ningún cambio.
+- **Historial:** cada cambio guarda la versión anterior, quién, cuándo y por qué (`solicitud_cuota_version`), y se ve
+  en el editor y en el historial de la solicitud.
+
 ## 7. Reglas de permisos
 
 | Acción | Permiso |
@@ -202,6 +218,7 @@ mostrando sus fechas.
 | Ver su cronograma | Cliente titular de la solicitud |
 | Editar porcentajes | Solo si la configuración es legacy (sin `porcentajes`) |
 | Generar/regenerar contrato | Titular o admin según estado de la solicitud |
+| Cambiar cuotas desde Solicitudes | `admin:full`, `solicitudes:upload` o revisor Asociado |
 
 ## 8. Casos límite
 

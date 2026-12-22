@@ -17,6 +17,7 @@ export const ALERTA_CLAVES = {
   /** El area legal (SGC) rechazo la solicitud: subsanable, pero no es una observacion de documentos. */
   SGC_RECHAZADO: "sgc-rechazado",
   CONTRATO_REGENERADO_REPRESENTANTES: "contrato-regenerado-representantes",
+  CONTRATO_CUOTAS_ACTUALIZADAS: "contrato-cuotas-actualizadas",
 } as const;
 
 export type AlertaClave = (typeof ALERTA_CLAVES)[keyof typeof ALERTA_CLAVES];
@@ -35,6 +36,7 @@ export interface AlertaDatosMap {
   "sgc-contrato-observado": { stands: string; empresa?: string | null; autoRegenerado: boolean; motivo?: string | null };
   "sgc-rechazado": { stands: string; motivo?: string | null };
   "contrato-regenerado-representantes": { stands: string };
+  "contrato-cuotas-actualizadas": { stands: string };
 }
 
 export type AlertaDatos = AlertaDatosMap[AlertaClave];

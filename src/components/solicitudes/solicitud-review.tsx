@@ -29,9 +29,11 @@ import {
   FACTURACION_ANTICIPADA_TEXTOS,
   MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES,
   CARGA_FIRMA_ASOCIADO_TEXTOS,
+  CIERRE_SGC_TEXTOS,
   type ResultadoAprobacion,
 } from "@/lib/shared/constants";
 import { puedeAsociadoCargarContratoFirmado } from "@/lib/shared/utils/carga-firma-asociado";
+import { motivoNoCierreSgc, puedeCerrarExpedienteSgc, type CierreSgcDisponible } from "@/lib/shared/utils/cierre-sgc";
 import { motivoNoFacturacionAnticipada, pendienteAprobacionLegal } from "@/lib/shared/utils/facturacion-anticipada";
 import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { useMaestraLabels } from "@/hooks/use-maestra-labels";
@@ -45,6 +47,7 @@ import { useConfirm } from "@/hooks/use-confirm";
 import type { SolicitudDTO } from "@/types/dto/solicitudes/solicitudes-response.dto";
 import type { SolicitudDdEstadoDTO } from "@/types/dto/solicitudes/solicitud-dd-estado.dto";
 import { RevisionStepIndicator } from "./revision-step-indicator";
+import { CerrarSgc } from "./cerrar-sgc";
 import { MontajistaAsignada } from "./montajista-asignada";
 import { useSesion } from "@/hooks/use-sesion";
 import { SgcExpedientePanel } from "@/components/sgc/sgc-expediente-panel";
@@ -127,6 +130,8 @@ export function SolicitudReview({
   const [confirmObservar, setConfirmObservar] = useState(false);
   const [editing, setEditing] = useState(false);
   const [aprobandoBypass, setAprobandoBypass] = useState(false);
+  /** Si el SGC admite cerrar el expediente con el contrato firmado (llega con el detalle del expediente). */
+  const [cierreSgc, setCierreSgc] = useState<CierreSgcDisponible | null>(null);
   const [pasandoFacturacion, setPasandoFacturacion] = useState(false);
   /** Documento en vista previa (modal en la misma vista). */
   const [previewDoc, setPreviewDoc] = useState<{ url: string; nombre: string } | null>(null);
@@ -310,11 +315,13 @@ export function SolicitudReview({
 
   /* Contrato para el SGC, por prioridad (igual que `sgc-integracion-service.seleccionarContrato`):
      1) firmado por el cliente (`contrato_firmado`), 2) v1 del administrador (`userId` null),
-     3) documento legacy (reserva de 1 stand, que sube el contrato al reservar). */
-  const contratoFirmadoCliente = row.docsAdjuntos
+     3) documento legacy (reserva de 1 stand, que sube el contrato al reservar).
+     Los reemplazados son historial (p. ej. la firma anterior a un cambio de cuotas): no viajan al SGC. */
+  const docsNoReemplazados = row.docsAdjuntos.filter((d) => d.estado !== ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO);
+  const contratoFirmadoCliente = docsNoReemplazados
     .filter((d) => d.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO)
     .map((d) => ({ nombre: d.nombre, url: d.url }));
-  const contratosSolicitud = row.docsAdjuntos
+  const contratosSolicitud = docsNoReemplazados
     .filter((d) => d.userId === null)
     .map((d) => ({ nombre: d.nombre, url: d.url }));
   const contratoSgc = [...contratoFirmadoCliente, ...contratosSolicitud];
@@ -535,6 +542,17 @@ export function SolicitudReview({
 
   const requiereSgc = mostrarSgc;
   const sgcOk = sgcAprobado(row.sgcLifecycleStatus);
+  /* Cerrar con contrato firmado: regla unica con el servidor + lo que informa el SGC. Exige DD APTA (sin bypass). */
+  const mostrarCierreSgc =
+    puedeCerrarExpedienteSgc(userPermissions) &&
+    motivoNoCierreSgc(row) === null &&
+    cierreSgc !== null &&
+    (cierreSgc.disponible || cierreSgc.motivo !== null);
+  const motivoBloqueoCierreSgc = !cierreSgc?.disponible
+    ? (cierreSgc?.motivo ?? null)
+    : ddCargando || ddBloqueado
+      ? CIERRE_SGC_TEXTOS.DD_NO_APTA
+      : null;
   /* Facturacion anticipada (alquiler regular): visible en el paso SGC mientras el SGC no apruebe. */
   const puedeFacturacionAnticipada =
     userPermissions.includes(PERMISSIONS.FACTURACION_VIEW) ||
@@ -1012,12 +1030,13 @@ export function SolicitudReview({
               tieneContratoFirmado={
                 modoSubsanacionEfectivo(row) === SGC_SUBSANACION_MODOS.NUEVO_CONTRATO
                   ? hayFirmadoPosteriorAlContratoCorregido(row)
-                  : row.docsAdjuntos.some((d) => d.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO)
+                  : contratoFirmadoCliente.length > 0
               }
               motivo={row.sgcSubsanacionMotivo ?? row.sgcDevolucionMotivo ?? null}
               modo={modoSubsanacionEfectivo(row)}
               onSolicitudChanged={() => onSaved(row)}
               onSynced={(s) => {
+                setCierreSgc(s.cierre);
                 /* Si lo sincronizado difiere de la fila, refrescamos para actualizar
                    el step Legal (SGC) y habilitar la orden de pago (flujo regular). */
                 if (s.lifecycleStatus !== row.sgcLifecycleStatus || s.stage !== row.sgcStage) {
@@ -1071,6 +1090,9 @@ export function SolicitudReview({
               <p className="mt-2 text-[11px] text-warning">
                 Pendiente de aprobacion del SGC. La orden de pago se habilita cuando el contrato pase a Vigencia.
               </p>
+            )}
+            {mostrarCierreSgc && (
+              <CerrarSgc solicitud={row} motivoBloqueo={motivoBloqueoCierreSgc} onCerrado={() => { void refrescarDocumentos(); }} />
             )}
             {isAdmin && !sgcOk && (
               <Button

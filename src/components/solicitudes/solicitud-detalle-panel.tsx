@@ -360,7 +360,7 @@ export function SolicitudDetallePanel({ row, open, onOpenChange, documentoEstado
                     <SgcExpedientePanel
                       solicitudId={row.id}
                       tieneContratoAdmin={adjuntos.some((d) => d.userId === null)}
-                      tieneContratoFirmado={adjuntos.some((d) => d.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO)}
+                      tieneContratoFirmado={adjuntos.some((d) => d.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO && d.estado !== ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO)}
                       tieneAnexos={adjuntos.some((d) => d.userId !== null && d.categoria !== TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO) || documentosLegacy.length > 0}
                       requisitosFaltantes={anexosBloqueantesFaltantes(adjuntos)}
                       motivo={row.sgcSubsanacionMotivo}

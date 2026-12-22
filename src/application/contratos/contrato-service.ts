@@ -26,7 +26,7 @@ import type { ContratoTitularInfo, TerceroPagadorContrato } from "@/domain/model
 import type { PlanoItem } from "@/lib/shared/planos/registry";
 import type { StorageAdapter } from "@/lib/server/storage";
 import { DomainError } from "@/lib/server/router";
-import { API_ERROR_CODES, CONTRATO_TITULARES, MOTIVOS_CONTRATO_TITULAR, MOTIVOS_CONTRATO_TITULAR_MENSAJES, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR, CUOTA_MONTO_MINIMO, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD, IDIOMAS, MAX_CUOTAS_PAGO, MAX_CUOTAS_PERSONALIZADAS, MODOS_CUOTAS, MODOS_PAGO, ORIGENES_DOCUMENTO, PERMISSIONS, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_PERSONA, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_CONTRATO, TIPOS_DOCUMENTO_SOLICITUD, type ContratoTitular, type Idioma, type ModoCuotas, type TipoContrato, type TipoDescuentoGlobal } from "@/lib/shared/constants";
+import { API_ERROR_CODES, CONTRATO_TITULARES, MOTIVOS_CONTRATO_TITULAR, MOTIVOS_CONTRATO_TITULAR_MENSAJES, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR, CUOTA_MONTO_MINIMO, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD, IDIOMAS, MAX_CUOTAS_PAGO, MAX_CUOTAS_PERSONALIZADAS, MODOS_CUOTAS, MODOS_PAGO, ORIGENES_DOCUMENTO, PERMISSIONS, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_PERSONA, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_CONTRATO, TIPOS_DOCUMENTO_SOLICITUD, TOLERANCIA_TOTAL_CUOTAS, type ContratoTitular, type Idioma, type ModoCuotas, type TipoContrato, type TipoDescuentoGlobal } from "@/lib/shared/constants";
 import { esContratoOperador, resolverTipoContrato } from "@/lib/shared/utils/tipo-contrato";
 import { ocultaFechasCuotasAlCrear } from "@/lib/shared/utils/tipo-solicitud";
 import { modoCuotasSolicitado, planPorMontoValidado, type CuotaSolicitada } from "@/application/contratos/cuotas-por-monto";
@@ -222,6 +222,33 @@ export interface GenerarContratoInput {
   estamparFirmas?: boolean;
   /** true = generacion interna de la firma: el cliente ya paso las validaciones de `firmar`. */
   esFirma?: boolean;
+  /** true = cambio interno de cuotas (`prepararCambioCuotas`): cantidad y fechas libres, ya validadas por quien llama. */
+  cronogramaLibre?: boolean;
+}
+
+/** Contrato listo para guardarse: el plan de cuotas ya calculado y la generacion del documento, sin escribir en la BD. */
+interface ContratoPreparado {
+  plan: PlanCuotasSolicitud;
+  renderizar: () => Promise<{ generado: ContratoGenerado; documento: DocumentoContrato }>;
+}
+
+/** Contrato del administrador por registrar en la solicitud. */
+export interface DocumentoContrato {
+  url: string;
+  nombre: string;
+}
+
+/** Cambio de cuotas de una solicitud regular desde Solicitudes (cronograma ya validado). */
+export interface PrepararCambioCuotasInput {
+  solicitudId: string;
+  cuotas: Array<{ porcentaje: number; fechaVencimiento: string }>;
+  /** Total del plan vigente: las cuotas nuevas reparten ese mismo total. */
+  totalVigente: number;
+  /** false = la solicitud aun no tiene contrato: solo se calcula el plan. */
+  conContrato: boolean;
+  userEmail?: string;
+  userSub: string;
+  userPermissions: string[];
 }
 
 export interface FirmarContratoInput {
@@ -294,6 +321,50 @@ export class ContratoApplicationService {
   ) {}
 
   async generar(input: GenerarContratoInput): Promise<ContratoGenerado> {
+    const { plan, renderizar } = await this.prepararContrato(input);
+    /* Snapshot del plan: fuente de verdad para regenerar el contrato y para Facturacion. */
+    await this.solicitudes.guardarPlanCuotas(input.solicitudId, plan);
+    const { generado, documento } = await renderizar();
+    /*
+     * El contrato del administrador se registra al generarlo. Al FIRMAR solo se
+     * produce el archivo firmado: el contrato vigente (version nueva) no se
+     * sobrescribe; el caller lo adjunta como `contrato_firmado`.
+     */
+    if (input.registrarContrato !== false) {
+      await this.solicitudes.upsertContratoSistema(input.solicitudId, documento.url, documento.nombre);
+    }
+    return generado;
+  }
+
+  /**
+   * Cambio de cuotas desde Solicitudes: calcula el plan nuevo y genera el contrato con esas cuotas SIN guardar nada.
+   * Quien llama guarda plan, contrato e historial en una sola transaccion: si la generacion falla, la solicitud queda
+   * igual que antes.
+   */
+  async prepararCambioCuotas(
+    input: PrepararCambioCuotasInput,
+  ): Promise<{ plan: PlanCuotasSolicitud; contrato: DocumentoContrato | null }> {
+    const { plan, renderizar } = await this.prepararContrato({
+      solicitudId: input.solicitudId,
+      cuotas: input.cuotas,
+      userEmail: input.userEmail,
+      userSub: input.userSub,
+      userPermissions: input.userPermissions,
+      cronogramaLibre: true,
+    });
+    const total = plan.total ?? 0;
+    if (Math.abs(total - input.totalVigente) > TOLERANCIA_TOTAL_CUOTAS) {
+      throw new DomainError(
+        `El total del contrato es ahora ${total.toFixed(2)} y el cronograma guardado suma ${input.totalVigente.toFixed(2)} (cambió el precio del stand). Regenera primero el contrato desde Revisar.`,
+        API_ERROR_CODES.CONFLICT,
+        409,
+      );
+    }
+    return { plan, contrato: input.conContrato ? (await renderizar()).documento : null };
+  }
+
+  /** Valida permisos, importes y cuotas, y deja listo el contrato. No escribe en la BD. */
+  private async prepararContrato(input: GenerarContratoInput): Promise<ContratoPreparado> {
     const detalle = await this.solicitudes.detalle(input.solicitudId);
     if (!detalle) throw new DomainError("Solicitud no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
 
@@ -411,8 +482,9 @@ export class ContratoApplicationService {
       ...(planGuardadoPorMonto && c.montoNeto !== undefined ? { montoNeto: c.montoNeto } : {}),
     }));
     /*
-     * Las cuotas se cambian solo desde Facturacion (con adenda). Con la facturacion creada, nadie las cambia aqui;
-     * el cliente las define una sola vez (al enviar la solicitud) y despues rige el plan guardado.
+     * Con la facturacion creada, las cuotas se cambian solo desde Facturacion (con adenda): nadie las cambia aqui.
+     * Antes, el personal las cambia desde Solicitudes (`prepararCambioCuotas`). El cliente las define una sola vez
+     * (al enviar la solicitud) y despues rige el plan guardado.
      */
     if (detalle.tieneFacturacion && input.cuotas?.length) {
       throw new DomainError(
@@ -537,7 +609,7 @@ export class ContratoApplicationService {
       neto,
       cuotasSolicitadas,
       {
-        permitirPersonalizado: isAdmin || usandoPlanPersistido,
+        permitirPersonalizado: isAdmin || usandoPlanPersistido || input.cronogramaLibre === true,
         configCuotas: configCuotasEmpresa,
         modalidadPersistida: usandoPlanPersistido ? detalle.planCuotas?.modalidad : undefined,
         porMonto: modoCuotas === MODOS_CUOTAS.MONTO ? { moneda } : undefined,
@@ -564,8 +636,7 @@ export class ContratoApplicationService {
         })
       : undefined;
 
-    /* Snapshot del plan: fuente de verdad para regenerar el contrato y para Facturacion. */
-    await this.solicitudes.guardarPlanCuotas(input.solicitudId, {
+    const planSolicitud: PlanCuotasSolicitud = {
       modalidad,
       cuotas: plan,
       ...(modoCuotas === MODOS_CUOTAS.MONTO ? { modoCuotas } : {}),
@@ -580,55 +651,50 @@ export class ContratoApplicationService {
       netoDescontado: neto,
       igv: importes.igv,
       total: importes.total,
-    });
+    };
 
-    const base = `contrato-${(detalle.standCode || input.solicitudId.slice(0, 8)).replace(/[^A-Za-z0-9_-]/g, "")}-${Date.now()}`;
-    const generado = await this.renderContrato({
-      idioma,
-      empresa,
-      empresaFallback: detalle.empresa,
-      modulos,
-      gruposPabellon,
-      importes,
-      plan,
-      porcentajes,
-      modalidad,
-      moneda,
-      tipoContrato,
-      /* El contacto comercial de la reserva se conserva aunque quien regenera envie sus propios datos. */
-      contrato: titular
-        ? { ...titular.datos, correoContacto: input.contrato?.correoContacto?.trim() || contratoSnapshot?.correoContacto }
-        : input.contrato
-          ? { ...input.contrato, correoContacto: input.contrato.correoContacto?.trim() || contratoSnapshot?.correoContacto }
-          : contratoSnapshot,
-      terceroPagador: titular?.pagador ?? null,
-      ocultarFechasCuotas: detalle.ocultarFechasCuotas === true,
-      pais: detalle.pais ?? null,
-      tablaEconomica,
-      auspicios: auspiciosContrato,
-      esFirma: input.esFirma === true,
-      firmaExhibidorBase64: input.firmaExhibidorBase64,
-      sellosFirmantes: input.sellosFirmantes,
-      estamparFirmas: input.estamparFirmas,
-      base,
-    });
-
-    /*
-     * El contrato del administrador se registra al generarlo. Al FIRMAR solo se
-     * produce el archivo firmado: el contrato vigente (version nueva) no se
-     * sobrescribe; el caller lo adjunta como `contrato_firmado`.
-     */
-    if (input.registrarContrato !== false) {
-      const urlContrato = generado.pdfUrl ?? generado.docxUrl;
+    const renderizar = async (): Promise<{ generado: ContratoGenerado; documento: DocumentoContrato }> => {
+      const base = `contrato-${(detalle.standCode || input.solicitudId.slice(0, 8)).replace(/[^A-Za-z0-9_-]/g, "")}-${Date.now()}`;
+      const generado = await this.renderContrato({
+        idioma,
+        empresa,
+        empresaFallback: detalle.empresa,
+        modulos,
+        gruposPabellon,
+        importes,
+        plan,
+        porcentajes,
+        modalidad,
+        moneda,
+        tipoContrato,
+        /* El contacto comercial de la reserva se conserva aunque quien regenera envie sus propios datos. */
+        contrato: titular
+          ? { ...titular.datos, correoContacto: input.contrato?.correoContacto?.trim() || contratoSnapshot?.correoContacto }
+          : input.contrato
+            ? { ...input.contrato, correoContacto: input.contrato.correoContacto?.trim() || contratoSnapshot?.correoContacto }
+            : contratoSnapshot,
+        terceroPagador: titular?.pagador ?? null,
+        ocultarFechasCuotas: detalle.ocultarFechasCuotas === true,
+        pais: detalle.pais ?? null,
+        tablaEconomica,
+        auspicios: auspiciosContrato,
+        esFirma: input.esFirma === true,
+        firmaExhibidorBase64: input.firmaExhibidorBase64,
+        sellosFirmantes: input.sellosFirmantes,
+        estamparFirmas: input.estamparFirmas,
+        base,
+      });
       const etiquetaContrato = idioma === IDIOMAS.EN ? "Exhibition contract" : "Contrato de exhibicion";
-      await this.solicitudes.upsertContratoSistema(
-        input.solicitudId,
-        urlContrato,
-        `${etiquetaContrato} (${porcentajes.map((c) => `${porcentajeVisible(c)}%`).join(" / ")}).${generado.pdfUrl ? "pdf" : "docx"}`,
-      );
-    }
+      return {
+        generado,
+        documento: {
+          url: generado.pdfUrl ?? generado.docxUrl,
+          nombre: `${etiquetaContrato} (${porcentajes.map((c) => `${porcentajeVisible(c)}%`).join(" / ")}).${generado.pdfUrl ? "pdf" : "docx"}`,
+        },
+      };
+    };
 
-    return generado;
+    return { plan: planSolicitud, renderizar };
   }
 
   /** Titular del contrato de la solicitud y las empresas entre las que el admin puede elegir. */

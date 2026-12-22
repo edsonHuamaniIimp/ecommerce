@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import {
+  ESTADOS_DOCUMENTO_SOLICITUD,
+  ESTADOS_PAGO_SOLICITUD,
+  ESTADOS_SOLICITUD,
+  MOTIVOS_EDICION_CUOTAS_SOLICITUD as MOTIVOS,
+  MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES,
+  ORIGENES_DOCUMENTO,
+  PERMISSIONS,
+  RESULTADOS_APROBACION,
+  REVISION_AREAS,
+  TIPOS_DOCUMENTO_SOLICITUD,
+  TIPOS_SOLICITUD,
+} from "@/lib/shared/constants";
+import {
+  efectoContratoEdicionCuotas,
+  motivoNoEditarCuotasSolicitud,
+  porcentajesCronogramaSolicitud,
+  puedeEditarCuotasSolicitud,
+  type SolicitudEdicionCuotasLike,
+} from "../edicion-cuotas-solicitud";
+
+const asociado = (estado: string) => [{ area: REVISION_AREAS.ASOCIADO, estado }];
+
+function solicitud(cambios: Partial<SolicitudEdicionCuotasLike> = {}): SolicitudEdicionCuotasLike {
+  return {
+    tipo: null,
+    flgActivo: true,
+    estadoSolicitud: ESTADOS_SOLICITUD.PENDIENTE,
+    revisiones: asociado(RESULTADOS_APROBACION.PENDIENTE),
+    sgcEstadoEnvio: null,
+    sgcLifecycleStatus: null,
+    sgcDocumentosEnviados: false,
+    tieneFacturacion: false,
+    estadoPago: null,
+    planCuotas: { cuotas: [{}] },
+    ...cambios,
+  };
+}
+
+describe("motivoNoEditarCuotasSolicitud", () => {
+  it("regular pendiente del Asociado, fuera del SGC y con cronograma: se puede", () => {
+    expect(motivoNoEditarCuotasSolicitud(solicitud())).toBeNull();
+    expect(motivoNoEditarCuotasSolicitud(solicitud({ estadoSolicitud: ESTADOS_SOLICITUD.OBSERVADO }))).toBeNull();
+  });
+
+  it.each([
+    ["pabellon internacional", { tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA }, MOTIVOS.NO_REGULAR],
+    ["stands y auspicios", { tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO }, MOTIVOS.NO_REGULAR],
+    ["dada de baja", { flgActivo: false }, MOTIVOS.DADA_DE_BAJA],
+    ["rechazada", { estadoSolicitud: ESTADOS_SOLICITUD.RECHAZADO }, MOTIVOS.RECHAZADA],
+    ["aprobada por el Asociado", { revisiones: asociado(RESULTADOS_APROBACION.APROBADO) }, MOTIVOS.APROBADA_ASOCIADO],
+    ["con expediente en el SGC", { sgcEstadoEnvio: "creado" }, MOTIVOS.EN_SGC],
+    ["vinculada a mano al SGC", { sgcVinculo: { contractId: "c" } }, MOTIVOS.EN_SGC],
+    ["con facturacion", { tieneFacturacion: true }, MOTIVOS.EN_FACTURACION],
+    ["con estado de pago", { estadoPago: ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO }, MOTIVOS.EN_FACTURACION],
+    ["en pendiente de pago", { estadoSolicitud: ESTADOS_SOLICITUD.PENDIENTE_PAGO }, MOTIVOS.EN_FACTURACION],
+    ["sin cronograma", { planCuotas: null }, MOTIVOS.SIN_CRONOGRAMA],
+  ])("%s: no se puede", (_caso, cambios, motivo) => {
+    expect(motivoNoEditarCuotasSolicitud(solicitud(cambios as Partial<SolicitudEdicionCuotasLike>))).toBe(motivo);
+    expect(MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES[motivo]).toBeTruthy();
+  });
+
+  it("facturacion anticipada (aprobada, en el SGC y ya en Facturacion): manda a Facturacion", () => {
+    const anticipada = solicitud({ revisiones: asociado(RESULTADOS_APROBACION.APROBADO), sgcEstadoEnvio: "enviado", tieneFacturacion: true });
+    expect(motivoNoEditarCuotasSolicitud(anticipada)).toBe(MOTIVOS.EN_FACTURACION);
+  });
+});
+
+describe("puedeEditarCuotasSolicitud", () => {
+  it("administrador y revisor Asociado; nadie mas", () => {
+    expect(puedeEditarCuotasSolicitud([PERMISSIONS.ADMIN_FULL])).toBe(true);
+    expect(puedeEditarCuotasSolicitud([PERMISSIONS.SOLICITUDES_UPLOAD])).toBe(true);
+    expect(puedeEditarCuotasSolicitud([PERMISSIONS.SOLICITUDES_REVIEW_ASOCIADO])).toBe(true);
+    expect(puedeEditarCuotasSolicitud([PERMISSIONS.SOLICITUDES_REVIEW_LEGAL, PERMISSIONS.FACTURACION_VIEW])).toBe(false);
+    expect(puedeEditarCuotasSolicitud([])).toBe(false);
+  });
+});
+
+describe("efectoContratoEdicionCuotas", () => {
+  const contrato = { categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO, userId: null, origen: ORIGENES_DOCUMENTO.GENERADO };
+  const firmado = { categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO, userId: "u" };
+
+  it("sin contrato no regenera", () => {
+    expect(efectoContratoEdicionCuotas([])).toEqual({ regenera: false, firmado: false, subidoComoArchivo: false });
+    expect(efectoContratoEdicionCuotas([{ categoria: TIPOS_DOCUMENTO_SOLICITUD.ANEXO, userId: "u" }]).regenera).toBe(false);
+  });
+
+  it("con contrato generado regenera; con firma vigente, pide una nueva", () => {
+    expect(efectoContratoEdicionCuotas([contrato])).toEqual({ regenera: true, firmado: false, subidoComoArchivo: false });
+    expect(efectoContratoEdicionCuotas([contrato, firmado])).toEqual({ regenera: true, firmado: true, subidoComoArchivo: false });
+  });
+
+  it("una firma reemplazada es historial y no cuenta", () => {
+    expect(efectoContratoEdicionCuotas([contrato, { ...firmado, estado: ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO }]).firmado).toBe(false);
+  });
+
+  it("avisa cuando el contrato vigente se subio como archivo", () => {
+    expect(efectoContratoEdicionCuotas([{ ...contrato, origen: ORIGENES_DOCUMENTO.PERSONALIZADO }]).subidoComoArchivo).toBe(true);
+  });
+});
+
+describe("porcentajesCronogramaSolicitud", () => {
+  const vigentes = [
+    { numero: 1, monto: 500, porcentaje: 50 },
+    { numero: 2, monto: 500, porcentaje: 50 },
+  ];
+  const cuota = (numero: number, monto: number) => ({ numero, monto, fechaVencimiento: "2027-03-01" });
+
+  it("cuotas nuevas: porcentajes enteros que suman 100", () => {
+    expect(porcentajesCronogramaSolicitud(vigentes, [cuota(1, 300), cuota(2, 300), cuota(3, 400)], 1000)).toEqual([30, 30, 40]);
+  });
+
+  it("si el monto no cambia conserva el porcentaje guardado (planes antiguos con decimales)", () => {
+    const antiguos = [
+      { numero: 1, monto: 333.3, porcentaje: 33.33 },
+      { numero: 2, monto: 333.3, porcentaje: 33.33 },
+      { numero: 3, monto: 333.4, porcentaje: 33.34 },
+    ];
+    expect(porcentajesCronogramaSolicitud(antiguos, [cuota(1, 333.3), cuota(2, 333.3), cuota(3, 333.4)], 1000)).toEqual([33.33, 33.33, 33.34]);
+  });
+
+  it("la ultima cuota recibe lo que falta para 100", () => {
+    const total = 7611.35;
+    const porcentajes = porcentajesCronogramaSolicitud([], [cuota(1, 2511.75), cuota(2, 2511.75), cuota(3, 2587.85)], total);
+    expect(porcentajes).toEqual([33, 33, 34]);
+  });
+});

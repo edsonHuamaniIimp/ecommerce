@@ -1,12 +1,12 @@
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/server/db";
-import type { ISolicitudesRepository, OpcionesOrdenPago, PaisConteo, SolicitudesListParams, SolicitudesPaginatedResult } from "@/domain/ports/solicitudes-repository";
+import type { EdicionCuotasSolicitudData, ISolicitudesRepository, OpcionesOrdenPago, PaisConteo, SolicitudCuotaVersionRow, SolicitudesListParams, SolicitudesPaginatedResult } from "@/domain/ports/solicitudes-repository";
 import { CUOTA_CON_MOVIMIENTO } from "@/infrastructure/persistence/facturacion-movimientos";
 import type { SolicitudRow, RevisionEntity, RevisionHistorialEntity, ReevaluacionEntity, PlanCuotasSolicitud, DatosFacturacionSolicitud } from "@/domain/models/entities";
 import type { SolicitudAuspicioEntity, SolicitudAuspicioInput } from "@/domain/models/solicitud-auspicio";
 import { DomainError } from "@/domain/errors/domain-error";
-import { ACCIONES_FACTURACION, ADMIN_USER_ID, API_ERROR_CODES, MENSAJE_ORDEN_PAGO_SOLICITUD_DADA_DE_BAJA,REVISION_AREAS, RESULTADOS_APROBACION, ESTADOS_SOLICITUD, ESTADOS_REVISION, ESTADOS_REEVALUACION, ESTADOS_CUOTA, ESTADOS_STAND, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_FACTURACION, IDIOMAS, IIMP_NUMERO_SOLICITUD_PREFIJO, MODOS_PAGO, TIPOS_FACTURACION, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ORIGENES_DOCUMENTO, MONEDAS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_TIPO, normalizarCategorias, type ContratoTitular, type SolicitudesFiltroTipo } from "@/lib/shared/constants";
+import { ACCIONES_FACTURACION, ADMIN_USER_ID, API_ERROR_CODES, MENSAJE_ORDEN_PAGO_SOLICITUD_DADA_DE_BAJA, MOTIVOS_EDICION_CUOTAS_SOLICITUD, MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES, REVISION_AREAS, RESULTADOS_APROBACION, ESTADOS_SOLICITUD, ESTADOS_REVISION, ESTADOS_REEVALUACION, ESTADOS_CIERRE_SGC, ESTADOS_CUOTA, ESTADOS_STAND, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_FACTURACION, IDIOMAS, IIMP_NUMERO_SOLICITUD_PREFIJO, MODOS_PAGO, TIPOS_FACTURACION, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ORIGENES_DOCUMENTO, MONEDAS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_TIPO, normalizarCategorias, type ContratoTitular, type MotivoEdicionCuotasSolicitud, type SolicitudesFiltroTipo } from "@/lib/shared/constants";
 import { esContratoTitular } from "@/lib/shared/utils/contrato-titular";
 import { getAppUrl } from "@/lib/server/app-url";
 import { getAlertaPlantilla } from "@/lib/shared/alert-templates";
@@ -17,7 +17,7 @@ import { resolverPrecioStand } from "@/lib/shared/utils/precio-stand";
 import { areaComercialStand } from "@/lib/shared/utils/tipo-stand";
 import { sumarMontos } from "@/lib/shared/utils/importes";
 import { validarPlanFacturacion } from "@/lib/shared/utils/cuotas";
-import { planConCuotasVigentes } from "@/lib/shared/utils/edicion-cuotas";
+import { mismoCronograma, planConCuotasVigentes, type CuotaCronograma } from "@/lib/shared/utils/edicion-cuotas";
 import { convertirNeto, simboloMoneda } from "@/lib/shared/utils/moneda";
 import { documentoDesdeEmailProvisional } from "@/lib/shared/utils/email";
 import { usuariosDeEmpresa } from "@/infrastructure/persistence/empresa-usuarios";
@@ -1354,7 +1354,7 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
       }),
     ]);
 
-    const [subsanaciones, webhooks] = sgcExpediente
+    const [subsanaciones, webhooks, cierres] = sgcExpediente
       ? await Promise.all([
         prisma.sgcSubsanacion.findMany({
           where: { sgcExpedienteId: sgcExpediente.id },
@@ -1366,8 +1366,12 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
             orderBy: { createdAt: "asc" },
           })
           : Promise.resolve([]),
+        prisma.sgcCierreForzado.findMany({
+          where: { sgcExpedienteId: sgcExpediente.id, estado: ESTADOS_CIERRE_SGC.CERRADO },
+          orderBy: { createdAt: "asc" },
+        }),
       ])
-      : [[], []];
+      : [[], [], []];
 
     const sgcEventos = [
       ...subsanaciones.flatMap((s) => [
@@ -1394,6 +1398,13 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
         detalle: motivoWebhookSgc(w.payload),
         actor: "SGC",
         createdAt: w.createdAt,
+      })),
+      ...cierres.map((c) => ({
+        id: c.id,
+        tipo: "cierre_contrato_firmado",
+        detalle: `Contrato firmado por el cliente y Gerencia: ${c.nombre}`,
+        actor: c.solicitadoPor,
+        createdAt: c.cerradoAt ?? c.createdAt,
       })),
     ].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 
@@ -1593,6 +1604,117 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
     await prisma.solicitud.update({
       where: { id: solicitudId },
       data: { planCuotas: plan as never },
+    });
+  }
+
+  async versionesCuotas(solicitudId: string): Promise<SolicitudCuotaVersionRow[]> {
+    const rows = await prisma.solicitudCuotaVersion.findMany({ where: { solicitudId }, orderBy: { version: "asc" } });
+    return rows.map((r) => ({
+      id: r.id,
+      version: r.version,
+      cuotasAnteriores: (r.cuotasAnteriores ?? []) as unknown as CuotaCronograma[],
+      cuotasNuevas: (r.cuotasNuevas ?? []) as unknown as CuotaCronograma[],
+      total: Number(r.total),
+      motivo: r.motivo,
+      createdBy: r.createdBy,
+      createdAt: r.createdAt.toISOString(),
+    }));
+  }
+
+  async aplicarEdicionCuotas(
+    solicitudId: string,
+    data: EdicionCuotasSolicitudData,
+  ): Promise<{ versionVigente: number; firmasReemplazadas: number; firmaHabilitada: boolean }> {
+    return prisma.$transaction(async (tx) => {
+      /* Dos cambios a la vez sobre la misma solicitud se ordenan: el segundo ve el cronograma del primero. */
+      await tx.$queryRaw`SELECT id FROM solicitud WHERE id = ${solicitudId} FOR UPDATE`;
+      const actual = await tx.solicitud.findUnique({
+        where: { id: solicitudId },
+        select: {
+          planCuotas: true,
+          flgActivo: true,
+          estadoPago: true,
+          contratoHabilitado: true,
+          revisiones: { where: { area: REVISION_AREAS.ASOCIADO }, select: { estado: true } },
+          sgcExpediente: { select: { id: true } },
+          facturaciones: { where: { flgActivo: true }, select: { id: true } },
+        },
+      });
+      if (!actual) throw new DomainError("Solicitud no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
+
+      /* Mientras se generaba el contrato la solicitud pudo avanzar: se vuelve a mirar antes de escribir. */
+      const rechazar = (motivo: MotivoEdicionCuotasSolicitud): never => {
+        throw new DomainError(MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES[motivo], API_ERROR_CODES.CONFLICT, 409);
+      };
+      if (!actual.flgActivo) rechazar(MOTIVOS_EDICION_CUOTAS_SOLICITUD.DADA_DE_BAJA);
+      if (actual.facturaciones.length > 0 || actual.estadoPago) rechazar(MOTIVOS_EDICION_CUOTAS_SOLICITUD.EN_FACTURACION);
+      if (actual.revisiones.some((r) => r.estado === RESULTADOS_APROBACION.APROBADO)) {
+        rechazar(MOTIVOS_EDICION_CUOTAS_SOLICITUD.APROBADA_ASOCIADO);
+      }
+      if (actual.sgcExpediente) rechazar(MOTIVOS_EDICION_CUOTAS_SOLICITUD.EN_SGC);
+      const planActual = (actual.planCuotas ?? null) as PlanCuotasSolicitud | null;
+      if (!mismoCronograma(planActual?.cuotas ?? [], data.anteriores)) {
+        throw new DomainError("Las cuotas cambiaron mientras editabas. Vuelve a abrir el editor.", API_ERROR_CODES.CONFLICT, 409);
+      }
+
+      /* La firma anterior es de otro cronograma: queda como historial y no viaja al SGC. */
+      const firmas = await tx.solicitudDocumento.updateMany({
+        where: {
+          solicitudId,
+          flgActivo: true,
+          estado: ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO,
+          categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO,
+        },
+        data: { estado: ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO },
+      });
+      if (data.contrato) {
+        await tx.solicitudDocumento.updateMany({
+          where: {
+            solicitudId,
+            flgActivo: true,
+            userId: null,
+            estado: ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO,
+            categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO,
+          },
+          data: { estado: ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO },
+        });
+        await tx.solicitudDocumento.create({
+          data: {
+            solicitudId,
+            url: data.contrato.url,
+            nombre: data.contrato.nombre,
+            uploadedBy: "sistema",
+            userId: null,
+            categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO,
+            origen: ORIGENES_DOCUMENTO.GENERADO,
+          },
+        });
+      }
+
+      const firmaHabilitada = actual.contratoHabilitado || firmas.count > 0;
+      await tx.solicitud.update({
+        where: { id: solicitudId },
+        data: { planCuotas: data.plan as never, contratoHabilitado: firmaHabilitada, updatedBy: data.actor },
+      });
+
+      const ultima = await tx.solicitudCuotaVersion.findFirst({
+        where: { solicitudId },
+        orderBy: { version: "desc" },
+        select: { version: true },
+      });
+      const version = (ultima?.version ?? 0) + 1;
+      await tx.solicitudCuotaVersion.create({
+        data: {
+          solicitudId,
+          version,
+          cuotasAnteriores: data.anteriores as never,
+          cuotasNuevas: data.nuevas as never,
+          total: data.plan.total ?? 0,
+          motivo: data.motivo,
+          createdBy: data.actor,
+        },
+      });
+      return { versionVigente: version + 1, firmasReemplazadas: firmas.count, firmaHabilitada };
     });
   }
 

@@ -19,10 +19,8 @@ import {
 } from "@/lib/shared/constants";
 import type { SgcStage } from "@/lib/shared/constants";
 import type { SgcIntegracionConfig } from "@/application/sgc-integracion/sgc-integracion-service";
-import { resolverIdiomaDestinatario } from "@/application/idioma/resolver-idioma";
-import { enviarEmailPlantilla } from "@/lib/server/email";
-import { permiteCorreosSolicitud } from "@/lib/shared/utils/correos-solicitud";
 import { debeNotificarDevolucionSgc, documentosAvisoDevolucionSgc, esEventoSgcAtrasado, normalizarObservacionesSgc, recortarTextoSgc } from "@/lib/shared/utils/sgc";
+import { notificarAprobacionSgc } from "./notificar-aprobacion";
 import { notificarDevolucionSgc } from "./notificar-devolucion";
 import { notificarContratoObservadoSgc, procesarContratoObservadoSgc } from "./contrato-observado";
 import type { ContratoApplicationService } from "@/application/contratos/contrato-service";
@@ -366,28 +364,7 @@ export class SgcWebhookApplicationService {
   /** Correo "resultado de revision" al cliente cuando Legal (SGC) aprueba. Best-effort. */
   private async notificarAprobacion(solicitudId: string): Promise<void> {
     if (!this.solicitudes || !this.auth) return;
-    try {
-      const detalle = await this.solicitudes.detalle(solicitudId);
-      if (!detalle?.email || !permiteCorreosSolicitud(detalle.tipo)) return;
-      const idioma = await resolverIdiomaDestinatario(this.auth, detalle.email);
-      const nombre = detalle.userId ? (await this.solicitudes.findNombreUsuario(detalle.userId)) ?? "Estimad@" : "Estimad@";
-      await enviarEmailPlantilla({
-        to: detalle.email,
-        plantilla: "revision-resultado",
-        idioma,
-        datos: {
-          standCode: detalle.standCode,
-          empresa: detalle.empresa ?? "-",
-          nombre,
-          email: detalle.email,
-          gessStandId: detalle.id,
-          modo: "automatico",
-          revisiones: detalle.revisiones.map((r) => ({ area: r.area, estado: r.estado, comentario: r.comentario })),
-        },
-      });
-    } catch {
-      /* best-effort: un fallo de correo no revierte la aprobacion del SGC */
-    }
+    await notificarAprobacionSgc(this.solicitudes, this.auth, solicitudId);
   }
 }
 

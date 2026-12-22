@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { CONTRATO_TITULARES_VALORES, ESTADOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD, MAX_FACTURACION_ANTICIPADA_LOTE, MODOS_NOTIFICACION, MONEDAS, MONEDAS_SOLICITUD, REVISION_AREAS, RESULTADOS_APROBACION, REGEX_PAIS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_DD, SOLICITUDES_FILTRO_TIPO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_ORDEN } from "@/lib/shared/constants";
+import { cronogramaCuotasShape } from "@/validators/facturacion.validator";
+import { CIERRE_SGC_TEXTOS, CONTRATO_TITULARES_VALORES, ESTADOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD, MAX_FACTURACION_ANTICIPADA_LOTE, MAX_NOMBRE_DOCUMENTO, MODOS_NOTIFICACION, MONEDAS, MONEDAS_SOLICITUD, REVISION_AREAS, RESULTADOS_APROBACION, REGEX_PAIS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_DD, SOLICITUDES_FILTRO_TIPO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_ORDEN, UPLOADS_URL_PREFIX } from "@/lib/shared/constants";
 
 export const solicitudesListarSchema = z.object({
   eventoId: z.string().uuid(),
@@ -71,6 +72,22 @@ export const solicitudesHabilitarContratoSchema = z.object({
 export const solicitudesContratoTitularSchema = z.object({
   solicitudId: z.string().uuid(),
   titular: z.enum(CONTRATO_TITULARES_VALORES),
+});
+
+/** Cuerpo de POST `/api/solicitudes/editar-cuotas`: cronograma nuevo completo y motivo, sin adenda. */
+export const solicitudesEditarCuotasSchema = z.object({
+  solicitudId: z.string().uuid(),
+  ...cronogramaCuotasShape,
+});
+
+/** Cuerpo de POST `/api/solicitudes/cerrar-sgc`: contrato firmado por el cliente y Gerencia (PDF ya subido). */
+export const solicitudesCerrarSgcSchema = z.object({
+  solicitudId: z.string().uuid(),
+  /* Solo archivos propios: la URL no puede apuntar a otro servidor. */
+  url: z.string().max(500).startsWith(UPLOADS_URL_PREFIX, CIERRE_SGC_TEXTOS.PDF_ILEGIBLE),
+  nombre: z.string().trim().max(MAX_NOMBRE_DOCUMENTO).regex(/\.pdf$/i, CIERRE_SGC_TEXTOS.PDF_INVALIDO),
+  firmadoCliente: z.literal(true, CIERRE_SGC_TEXTOS.FALTAN_FIRMAS),
+  firmadoGerencia: z.literal(true, CIERRE_SGC_TEXTOS.FALTAN_FIRMAS),
 });
 
 /** Facturacion anticipada: una o varias solicitudes regulares (accion individual o masiva de la bandeja). */

@@ -13,6 +13,7 @@ export const { GET, POST } = createRouter({
     "dd-estado": (req) => solicitudesController.ddEstado(req),
     historial: (req) => solicitudesController.historial(req),
     "contrato-titular": (req) => solicitudesController.contratoTitular(req),
+    "editar-cuotas": (req) => solicitudesController.edicionCuotas(req),
   },
   POST: {
     revisar: (req) => solicitudesController.revisar(req),
@@ -27,6 +28,8 @@ export const { GET, POST } = createRouter({
     "facturacion-anticipada": (req) => solicitudesController.facturacionAnticipada(req),
     "habilitar-contrato": (req) => solicitudesController.habilitarContrato(req),
     "contrato-titular": (req) => solicitudesController.cambiarContratoTitular(req),
+    "editar-cuotas": (req) => solicitudesController.editarCuotas(req),
+    "cerrar-sgc": (req) => solicitudesController.cerrarSgc(req),
     "upload-doc": (req) => solicitudesController.uploadDocumento(req),
     "recorte-plano": (req) => solicitudesController.guardarRecortePlano(req),
     "eliminar-doc": (req) => solicitudesController.eliminarDocumento(req),

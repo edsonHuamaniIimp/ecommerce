@@ -1928,6 +1928,125 @@ export const CARGA_FIRMA_ASOCIADO_TEXTOS = {
     "La Debida Diligencia de la empresa no está APTA: no se puede registrar el contrato firmado por el cliente y Gerencia (aprobaría la solicitud sin la DD).",
 } as const;
 
+/**
+ * Motivos por los que una solicitud regular NO se puede cerrar en el SGC con el contrato firmado (finalizacion forzada,
+ * guia del SGC §12). Son las reglas propias; ademas el SGC informa en `forcedFinalization` si el expediente lo admite.
+ */
+export const MOTIVOS_NO_CIERRE_SGC = {
+  NO_REGULAR: "no_regular",
+  DADA_DE_BAJA: "dada_de_baja",
+  RECHAZADA_ASOCIADO: "rechazada_asociado",
+  SIN_EXPEDIENTE: "sin_expediente",
+  YA_APROBADA: "ya_aprobada",
+} as const;
+
+export type MotivoNoCierreSgc = (typeof MOTIVOS_NO_CIERRE_SGC)[keyof typeof MOTIVOS_NO_CIERRE_SGC];
+
+export const MOTIVOS_NO_CIERRE_SGC_MENSAJES: Record<MotivoNoCierreSgc, string> = {
+  [MOTIVOS_NO_CIERRE_SGC.NO_REGULAR]: "Solo las solicitudes regulares se cierran en el SGC con el contrato firmado.",
+  [MOTIVOS_NO_CIERRE_SGC.DADA_DE_BAJA]: "La solicitud está dada de baja.",
+  [MOTIVOS_NO_CIERRE_SGC.RECHAZADA_ASOCIADO]: "La solicitud fue rechazada por el Asociado.",
+  [MOTIVOS_NO_CIERRE_SGC.SIN_EXPEDIENTE]:
+    "La solicitud no tiene expediente en el SGC: carga el contrato firmado en la revisión del Asociado.",
+  [MOTIVOS_NO_CIERRE_SGC.YA_APROBADA]: "El expediente ya está aprobado o cerrado.",
+};
+
+/** Intento de cierre del expediente en el SGC con el contrato firmado (`sgc_cierre_forzado.estado`). */
+export const ESTADOS_CIERRE_SGC = {
+  PENDIENTE: "pendiente",
+  CERRADO: "cerrado",
+  ERROR: "error",
+} as const;
+
+export type EstadoCierreSgc = (typeof ESTADOS_CIERRE_SGC)[keyof typeof ESTADOS_CIERRE_SGC];
+
+/** Textos del cierre del expediente del SGC con el contrato firmado. */
+export const CIERRE_SGC_TEXTOS = {
+  ACCION: "Cerrar con contrato firmado",
+  TITULO: "Cerrar el expediente del SGC",
+  DESCRIPCION:
+    "Sube el contrato ya firmado por el cliente y por Gerencia. El expediente se cierra en el SGC y la solicitud pasa a Facturación.",
+  AYUDA: "¿El contrato ya se firmó fuera del sistema? Ciérralo aquí sin esperar la revisión del SGC.",
+  SIN_DESHACER: "No se puede deshacer. El SGC no revisa las firmas del PDF: confirma que sea el contrato correcto y esté completo.",
+  CORREOS:
+    "El SGC enviará por correo la copia final al cliente y avisará a Legal y a Gerencia que ya no requiere su revisión.",
+  CUOTAS:
+    "Compara el monto y las cuotas con el PDF: Facturación cobra según este cronograma. Si no coinciden, corrígelas después en Facturación, con adenda.",
+  FALTAN_FIRMAS: "El contrato debe estar firmado por el cliente y por Gerencia.",
+  DD_NO_APTA: "La Debida Diligencia de la empresa no está APTA: no se puede cerrar el expediente con el contrato firmado.",
+  COMENTARIO_ASOCIADO: "Contrato firmado por el cliente y por Gerencia; el expediente se cerró en el SGC.",
+  EXITO: "Expediente cerrado en el SGC. La solicitud pasó a Facturación.",
+  SIN_CONFIRMAR:
+    "No se pudo confirmar si el SGC cerró el expediente. Vuelve a abrir la solicitud para ver su estado antes de intentarlo otra vez.",
+  FALTA_COMPLETAR:
+    "El SGC cerró el expediente, pero faltó actualizar la solicitud. Se completará al volver a abrirla.",
+  YA_CERRADO: "El expediente ya estaba cerrado en el SGC. Se actualizó la solicitud.",
+  OTRO_ARCHIVO: "El expediente ya se cerró en el SGC con otro archivo.",
+  SIN_CONTRATO:
+    "El expediente no tiene contrato en el SGC y la solicitud tampoco tiene uno para cargar. Genera el contrato de la solicitud y vuelve a intentarlo.",
+  NO_DISPONIBLE: "El SGC no permite cerrar este expediente.",
+  SGC_NO_RESPONDE: "El SGC no respondió. No se cambió nada: inténtalo de nuevo.",
+  PDF_RECHAZADO: "El SGC rechazó el archivo. Revisa que el PDF se abra correctamente y vuelve a subirlo.",
+  PDF_INVALIDO: "El archivo no es un PDF válido.",
+  PDF_ILEGIBLE: "No se pudo leer el archivo subido. Vuelve a subirlo.",
+  PDF_DE_OTRA_SOLICITUD: "Este contrato firmado ya fue adjuntado a otra solicitud. Sube el contrato de esta solicitud.",
+} as const;
+
+/** Primeros bytes de todo PDF. */
+export const FIRMA_PDF = "%PDF-";
+
+/** Ruta interna de los archivos subidos con `/api/upload` (unico origen admitido del contrato firmado). */
+export const UPLOADS_URL_PREFIX = "/uploads/";
+
+/** Largo maximo del nombre de un documento de la solicitud (`solicitud_documento.nombre`). */
+export const MAX_NOMBRE_DOCUMENTO = 200;
+
+/**
+ * Motivos por los que el personal no puede cambiar las cuotas de una solicitud regular desde Solicitudes. Misma
+ * ventana que la carga del contrato firmado: antes de que apruebe el Asociado y fuera del SGC. Con la solicitud ya
+ * en Facturacion, las cuotas se cambian alli (con adenda).
+ */
+export const MOTIVOS_EDICION_CUOTAS_SOLICITUD = {
+  NO_REGULAR: "no_regular",
+  DADA_DE_BAJA: MOTIVOS_CARGA_FIRMA_ASOCIADO.DADA_DE_BAJA,
+  RECHAZADA: MOTIVOS_CARGA_FIRMA_ASOCIADO.RECHAZADA,
+  EN_FACTURACION: "en_facturacion",
+  APROBADA_ASOCIADO: MOTIVOS_CARGA_FIRMA_ASOCIADO.APROBADA_ASOCIADO,
+  EN_SGC: MOTIVOS_CARGA_FIRMA_ASOCIADO.EN_SGC,
+  SIN_CRONOGRAMA: "sin_cronograma",
+} as const;
+
+export type MotivoEdicionCuotasSolicitud =
+  (typeof MOTIVOS_EDICION_CUOTAS_SOLICITUD)[keyof typeof MOTIVOS_EDICION_CUOTAS_SOLICITUD];
+
+export const MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES: Record<MotivoEdicionCuotasSolicitud, string> = {
+  [MOTIVOS_EDICION_CUOTAS_SOLICITUD.NO_REGULAR]:
+    "Las cuotas de las reservas administrativas se cambian con «Editar reserva».",
+  [MOTIVOS_EDICION_CUOTAS_SOLICITUD.DADA_DE_BAJA]: "La solicitud está dada de baja.",
+  [MOTIVOS_EDICION_CUOTAS_SOLICITUD.RECHAZADA]: "La solicitud está rechazada.",
+  [MOTIVOS_EDICION_CUOTAS_SOLICITUD.EN_FACTURACION]:
+    "La solicitud ya está en Facturación: sus cuotas se cambian desde Facturación, con adenda.",
+  [MOTIVOS_EDICION_CUOTAS_SOLICITUD.APROBADA_ASOCIADO]:
+    "La solicitud ya fue aprobada por el Asociado: sus cuotas ya no se cambian desde Solicitudes.",
+  [MOTIVOS_EDICION_CUOTAS_SOLICITUD.EN_SGC]:
+    "La solicitud ya está en el SGC con este cronograma: sus cuotas ya no se cambian desde Solicitudes.",
+  [MOTIVOS_EDICION_CUOTAS_SOLICITUD.SIN_CRONOGRAMA]: "La solicitud no tiene un cronograma de cuotas guardado.",
+};
+
+/** Textos del editor de cuotas de la bandeja de Solicitudes. */
+export const EDICION_CUOTAS_SOLICITUD_TEXTOS = {
+  ACCION: "Editar cuotas",
+  DESCRIPCION:
+    "Cambia fechas y montos de las cuotas. El total no cambia, la solicitud sigue en su mismo estado y no pasa a Facturación.",
+  SIN_CONTRATO: "La solicitud aún no tiene contrato: solo se guardará el cronograma nuevo.",
+  REGENERA: "Al guardar se genera un contrato nuevo con estas cuotas; el anterior queda en el historial de documentos.",
+  FIRMA_ANTERIOR:
+    "El contrato ya está firmado. Al guardar, esa firma deja de valer (queda en el historial) y se necesita una nueva: el cliente firma en Mis solicitudes o el Asociado sube el contrato firmado en Revisar.",
+  CONTRATO_SUBIDO:
+    "El contrato actual se subió como archivo. Se reemplazará por el generado desde la plantilla: los cambios hechos a mano en ese archivo no se conservan.",
+  ESPERAR_FIRMA: "Espera la nueva firma antes de aprobar la solicitud.",
+} as const;
+
 /** Estados de la solicitud de factura programada (solicitudes internas). */
 export const ESTADOS_FACTURACION_PROGRAMADA = {
   PENDIENTE: "pendiente",
@@ -5573,6 +5692,10 @@ export const SGC_API_PATHS = {
   CONTRACT_DOCUMENTS: (id: string) => `/contracts/${encodeURIComponent(id)}/documents`,
   /** Reabre el tramite tras subir la correccion de una devolucion (subsanacion). */
   CONTRACT_RESEND: (id: string) => `/contracts/${encodeURIComponent(id)}/resend`,
+  /** Finalizacion forzada (guia §12): reserva la subida del PDF firmado; no cambia el expediente. */
+  CONTRACT_FORCED_UPLOAD: (id: string) => `/contracts/${encodeURIComponent(id)}/forced-finalization/upload`,
+  /** Finalizacion forzada (guia §12): cierra el expediente con el PDF confirmado. Sin deshacer. */
+  CONTRACT_FORCED_FINALIZATION: (id: string) => `/contracts/${encodeURIComponent(id)}/forced-finalization`,
   CONTRACT_TYPES: "/contract-types",
   DOCUMENT: (id: string) => `/documents/${encodeURIComponent(id)}`,
   DOCUMENT_VERSION: (id: string) => `/document-versions/${encodeURIComponent(id)}`,
@@ -5721,6 +5844,8 @@ export const SGC_IDEMPOTENCY_DOC_PREFIX = "stands/documento";
 export const SGC_IDEMPOTENCY_RETRY_PREFIX = "retry";
 /** Prefijo de la Idempotency-Key al reabrir el tramite tras subsanar (POST /resend). */
 export const SGC_IDEMPOTENCY_RESEND_PREFIX = "stands/resend";
+/** Prefijo de la Idempotency-Key del cierre con contrato firmado (guia §12): una clave por intento y paso. */
+export const SGC_IDEMPOTENCY_CIERRE_PREFIX = "stands/forzar";
 export const SGC_WEBHOOK_TOLERANCE_SECONDS = 300;
 export const SGC_WEBHOOK_SIGNATURE_HEADER = "x-sgc-signature";
 export const SGC_WEBHOOK_DELIVERY_HEADER = "x-sgc-delivery";

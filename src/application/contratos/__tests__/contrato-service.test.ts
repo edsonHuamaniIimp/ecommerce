@@ -1958,3 +1958,71 @@ describe("ContratoApplicationService: tercero pagador en ingles", () => {
     expect(texto).toContain("BINARIX S.A.C. is not a party to this Contract");
   });
 });
+
+describe("ContratoApplicationService.prepararCambioCuotas (Editar cuotas en Solicitudes)", () => {
+  const ID = "11111111-1111-4111-8111-111111111111";
+  const planCuotas = {
+    modalidad: "cuotas",
+    total: 2360,
+    cuotas: [
+      { numero: 1, porcentaje: 50, monto: 1180, fechaVencimiento: "2027-01-15" },
+      { numero: 2, porcentaje: 50, monto: 1180, fechaVencimiento: "2027-03-15" },
+    ],
+  } as unknown as SolicitudRow["planCuotas"];
+  const base = { solicitudId: ID, totalVigente: 2360, conContrato: true, userSub: "aso", userPermissions: [PERMISSIONS.SOLICITUDES_REVIEW_ASOCIADO] };
+  const tresCuotas = [
+    { porcentaje: 20, fechaVencimiento: "2027-01-20" },
+    { porcentaje: 30, fechaVencimiento: "2027-02-20" },
+    { porcentaje: 50, fechaVencimiento: "2027-04-20" },
+  ];
+
+  it("genera el contrato con cuotas y fechas libres (tambien el Asociado) sin guardar nada", async () => {
+    const { svc, solicitudes, storage } = build({ detalle: { planCuotas } });
+
+    const { plan, contrato } = await svc.prepararCambioCuotas({ ...base, cuotas: tresCuotas });
+
+    expect(plan.cuotas).toEqual([
+      { numero: 1, porcentaje: 20, monto: 472, fechaVencimiento: "2027-01-20" },
+      { numero: 2, porcentaje: 30, monto: 708, fechaVencimiento: "2027-02-20" },
+      { numero: 3, porcentaje: 50, monto: 1180, fechaVencimiento: "2027-04-20" },
+    ]);
+    expect(plan.total).toBe(2360);
+    expect(contrato?.nombre).toContain("(20% / 30% / 50%)");
+    expect(storage.upload).toHaveBeenCalled();
+    const texto = textoDocx(vi.mocked(storage.upload).mock.calls[0]?.[0] as Buffer);
+    expect(texto).toContain("472.00");
+    expect(texto).toContain("708.00");
+    expect(solicitudes.guardarPlanCuotas).not.toHaveBeenCalled();
+    expect(solicitudes.upsertContratoSistema).not.toHaveBeenCalled();
+  });
+
+  it("sin contrato previo solo calcula el plan", async () => {
+    const { svc, storage } = build({ detalle: { planCuotas } });
+    const { plan, contrato } = await svc.prepararCambioCuotas({ ...base, conContrato: false, cuotas: tresCuotas });
+    expect(plan.cuotas).toHaveLength(3);
+    expect(contrato).toBeNull();
+    expect(storage.upload).not.toHaveBeenCalled();
+  });
+
+  it("si el precio del stand cambio y el total ya no es el del plan: 409 antes de generar", async () => {
+    const { svc, storage } = build({ detalle: { planCuotas, precio: 2500 } });
+    await expect(svc.prepararCambioCuotas({ ...base, cuotas: tresCuotas })).rejects.toMatchObject({ status: 409 });
+    expect(storage.upload).not.toHaveBeenCalled();
+  });
+
+  it("con las fechas ocultas al cliente, cambiar solo fechas deja el mismo texto en el contrato", async () => {
+    const generarCon = async (fechas: [string, string]) => {
+      const { svc, storage } = build({ detalle: { planCuotas, ocultarFechasCuotas: true } });
+      await svc.prepararCambioCuotas({ ...base, cuotas: fechas.map((fechaVencimiento) => ({ porcentaje: 50, fechaVencimiento })) });
+      return textoDocx(vi.mocked(storage.upload).mock.calls[0]?.[0] as Buffer);
+    };
+    expect(await generarCon(["2027-01-20", "2027-04-20"])).toBe(await generarCon(["2027-02-10", "2027-05-10"]));
+  });
+
+  it("el Asociado sigue limitado a las modalidades fijas fuera de este cambio", async () => {
+    const { svc } = build({ detalle: { planCuotas } });
+    await expect(
+      svc.generar({ solicitudId: ID, cuotas: tresCuotas, userSub: "aso", userPermissions: [PERMISSIONS.SOLICITUDES_REVIEW_ASOCIADO] }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+});

@@ -19,6 +19,7 @@ import {
   SGC_SUBSANACION_MODOS,
   SGC_SUBSANACION_SUGERENCIAS,
 } from "@/lib/shared/constants";
+import { cierreSgcDisponible, type CierreSgcDisponible } from "@/lib/shared/utils/cierre-sgc";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { repararTextoSgc } from "@/lib/shared/utils/sgc";
 
@@ -50,7 +51,7 @@ export function SgcExpedientePanel({
 }: {
   solicitudId: string;
   /** Notifica el estado sincronizado desde el SGC (para refrescar el flujo/step del padre). */
-  onSynced?: (estado: { lifecycleStatus: string | null; stage: string | null }) => void;
+  onSynced?: (estado: { lifecycleStatus: string | null; stage: string | null; cierre: CierreSgcDisponible }) => void;
   /** Hay un contrato del administrador adjunto a la solicitud. */
   tieneContratoAdmin?: boolean;
   /** El admin ya adjunto un contrato **posterior** al ultimo firmado del cliente. */
@@ -90,7 +91,11 @@ export function SgcExpedientePanel({
   useEffect(() => {
     if (data && !syncedRef.current) {
       syncedRef.current = true;
-      onSyncedRef.current?.({ lifecycleStatus: data.lifecycleStatus ?? null, stage: data.stage ?? null });
+      onSyncedRef.current?.({
+        lifecycleStatus: data.lifecycleStatus ?? null,
+        stage: data.stage ?? null,
+        cierre: cierreSgcDisponible(data),
+      });
     }
   }, [data]);
 

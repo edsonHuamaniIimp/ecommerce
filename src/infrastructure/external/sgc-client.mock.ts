@@ -9,8 +9,11 @@ import type {
   SgcCrearExpedienteResult,
   SgcDocumentoDetalle,
   SgcExpedienteDetalle,
+  SgcForzarFinalizadoInput,
+  SgcForzarFinalizadoResult,
   SgcListarFiltros,
   SgcPaginaExpedientes,
+  SgcReservarCierreInput,
   SgcReservarSubidaInput,
   SgcReservarSubidaResult,
   SgcResendResult,
@@ -19,7 +22,7 @@ import type {
   SgcVersion,
   SgcVersionResuelta,
 } from "@/domain/models/sgc";
-import { SGC_APPROVAL_RESULT, SGC_CREATE_STATUS, SGC_STAGES, SGC_VERSION_STATUS } from "@/lib/shared/constants";
+import { SGC_APPROVAL_RESULT, SGC_CREATE_STATUS, SGC_DOCUMENT_CATEGORIES, SGC_LIFECYCLE_STATUSES, SGC_STAGES, SGC_VERSION_STATUS } from "@/lib/shared/constants";
 
 const MOCK_BASE_URL = "https://mock-sgc.local";
 const MOCK_EXPIRES_UPLOAD_SECONDS = 300;
@@ -178,6 +181,10 @@ export class SgcClientMock implements ISgcClient {
 
     const resumen = exp.documents.find((d) => d.documentId === documentId);
     if (resumen) resumen.currentVersionId = versionId;
+    /* Con el contrato cargado, el SGC admite cerrar el expediente con el PDF firmado (guia §12.1). */
+    if (input.category === SGC_DOCUMENT_CATEGORIES.CONTRACT && !exp.forcedFinalization?.completed) {
+      exp.forcedFinalization = { available: true, reason: null, completed: null };
+    }
 
     return {
       uploadUrl: `${MOCK_BASE_URL}/upload/${versionId}`,
@@ -200,6 +207,34 @@ export class SgcClientMock implements ISgcClient {
     const doc = [...this.documentos.values()].find((d) => d.versions.some((v) => v.versionId === versionId));
     if (!doc) throw new SgcApiError(`Version no encontrada: ${versionId}`, 404);
     return { outcome: SGC_APPROVAL_RESULT.ACCEPTED, previewStatus: SGC_VERSION_STATUS.AVAILABLE };
+  }
+
+  async reservarSubidaCierre(contractId: string, input: SgcReservarCierreInput): Promise<SgcReservarSubidaResult> {
+    const exp = await this.consultarExpediente(contractId);
+    const contrato = exp.documents.find((d) => d.category === SGC_DOCUMENT_CATEGORIES.CONTRACT);
+    if (!contrato) throw new SgcApiError('SGC 409: {"error":"El expediente todavía no tiene el contrato cargado."}', 409);
+    return this.reservarSubida(contractId, {
+      ...input,
+      category: SGC_DOCUMENT_CATEGORIES.CONTRACT,
+      title: contrato.title,
+      declaredMimeType: "application/pdf",
+      replacementReason: "PDF firmado para finalización forzada.",
+      documentId: contrato.documentId,
+    });
+  }
+
+  async forzarFinalizado(contractId: string, input: SgcForzarFinalizadoInput): Promise<SgcForzarFinalizadoResult> {
+    const exp = await this.consultarExpediente(contractId);
+    const completed = {
+      completedAt: new Date().toISOString(),
+      documentVersionId: input.documentVersionId,
+      operatorEmail: input.operatorEmail,
+      sourceName: "MOCK",
+    };
+    exp.lifecycleStatus = SGC_LIFECYCLE_STATUSES.FINALIZED;
+    exp.stage = SGC_STAGES.APPROVAL;
+    exp.forcedFinalization = { available: false, reason: "El expediente ya tiene una finalización forzada.", completed };
+    return { contractId, status: SGC_LIFECYCLE_STATUSES.FINALIZED, forced: true, ...completed };
   }
 
   async consultarDocumento(documentId: string): Promise<SgcDocumentoDetalle> {

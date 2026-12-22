@@ -11,10 +11,14 @@ import type { SolicitudDdEstadoDTO } from "@/types/dto/solicitudes/solicitud-dd-
 import type { ExpedienteSgcVinculadoDTO } from "@/types/dto/sgc/expediente-sgc-vinculado.dto";
 import { sgcDocumentoVinculadoSchema, sgcExpedienteVinculadoSchema } from "@/validators/integracion-sgc.validator";
 import { getSession } from "@/lib/server/auth";
-import { solicitudesListarSchema, solicitudesEstadisticasSchema, solicitudesPaisesSchema, solicitudesDetalleSchema, solicitudesCambiarMonedaSchema, solicitudesRevisarSchema, solicitudesNotificarSchema, solicitudesReenviarObservacionSchema, solicitudesHabilitarContratoSchema, solicitudesContratoTitularSchema, solicitudesFacturacionAnticipadaSchema, uploadDocumentoSchema, solicitudesRecortePlanoSchema } from "@/validators/solicitudes.validator";
+import { solicitudesListarSchema, solicitudesEstadisticasSchema, solicitudesPaisesSchema, solicitudesDetalleSchema, solicitudesCambiarMonedaSchema, solicitudesRevisarSchema, solicitudesNotificarSchema, solicitudesReenviarObservacionSchema, solicitudesHabilitarContratoSchema, solicitudesContratoTitularSchema, solicitudesEditarCuotasSchema, solicitudesCerrarSgcSchema, solicitudesFacturacionAnticipadaSchema, uploadDocumentoSchema, solicitudesRecortePlanoSchema } from "@/validators/solicitudes.validator";
 import type { FacturacionAnticipadaRequestDTO } from "@/types/dto/solicitudes/facturacion-anticipada-request.dto";
 import type { ContratoTitularRequestDTO } from "@/types/dto/solicitudes/contrato-titular-request.dto";
 import type { ContratoTitularCambioDTO, ContratoTitularDTO } from "@/types/dto/solicitudes/contrato-titular.dto";
+import type { CerrarSgcRequestDTO } from "@/types/dto/solicitudes/cerrar-sgc-request.dto";
+import type { CerrarSgcResponseDTO } from "@/types/dto/solicitudes/cerrar-sgc-response.dto";
+import type { EditarCuotasSolicitudRequestDTO } from "@/types/dto/solicitudes/editar-cuotas-solicitud-request.dto";
+import type { EdicionCuotasSolicitudResponseDTO, EditarCuotasSolicitudResponseDTO } from "@/types/dto/solicitudes/editar-cuotas-solicitud-response.dto";
 import type { FacturacionAnticipadaResultDTO } from "@/types/dto/solicitudes/facturacion-anticipada-result.dto";
 import { REVISION_AREA_LABELS, REVISION_AREA_PERMISSIONS, RESULTADOS_APROBACION, ESTADOS_REEVALUACION, ESTADOS_REVISION, PERMISSIONS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_DD_APTITUD, SOLICITUDES_DD_MENSAJES, SOLICITUDES_FILTRO_DD, VER_COMO } from "@/lib/shared/constants";
 import { areasRevisionLocal } from "@/lib/shared/utils/revision-areas";
@@ -54,6 +58,13 @@ async function auditarEntidad(
       metadata: { accion, ...metadata },
     })
     .catch(() => {});
+}
+
+/** DD APTA de la empresa de la solicitud (sin bypass de administradores). */
+async function ddAptaParaContratar(detalle: SolicitudRow, eventoSesion: string | null | undefined): Promise<boolean> {
+  const eventoId = detalle.eventoId ?? eventoSesion;
+  if (!eventoId) return false;
+  return (await services.debidaDiligencia.evaluacionDeUsuario(detalle.email, eventoId, detalle.empresa)).aptoParaContratar;
 }
 
 /** Registra la operacion en el log central y actualiza la auditoria de la fila. */
@@ -754,6 +765,8 @@ export const solicitudesController = {
       "workflow.approved": "SGC aprobó el trámite",
       "workflow.rejected": "SGC rechazó el trámite",
       "contract.closed": "SGC cerró el contrato",
+      "workflow.completed": "SGC finalizó el trámite",
+      cierre_contrato_firmado: "Expediente cerrado con contrato firmado",
       subsanacion_declarada: "Subsanación declarada",
       subsanacion_reenviada: "Subsanación reenviada al SGC",
     };
@@ -768,13 +781,20 @@ export const solicitudesController = {
       });
     }
 
-    /* Cambios del cronograma de cuotas hechos en Facturacion (solo personal interno): la version anterior y lo que cambio. */
+    /* Cambios del cronograma de cuotas (solo personal interno), en Solicitudes y en Facturacion: la version anterior y lo que cambio. */
     if (puedeVerTodas(session)) {
-      const versiones = await services.editarCuotasFacturacion.versionesDeSolicitud(gessStandId).catch(() => []);
+      const [enSolicitudes, enFacturacion] = await Promise.all([
+        services.editarCuotasSolicitud.versiones(gessStandId).catch(() => []),
+        services.editarCuotasFacturacion.versionesDeSolicitud(gessStandId).catch(() => []),
+      ]);
+      const versiones = [
+        ...enSolicitudes.map((v) => ({ ...v, area: "Solicitudes" })),
+        ...enFacturacion.map((v) => ({ ...v, area: "Facturación" })),
+      ];
       for (const v of versiones) {
         items.push({
           fecha: v.createdAt,
-          area: "Facturación",
+          area: v.area,
           accion: `Cambio de cuotas (versión ${v.version} → ${v.versionNueva})`,
           detalle: [
             `Motivo: "${v.motivo}"`,
@@ -791,6 +811,79 @@ export const solicitudesController = {
 
     items.sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
     return success(items);
+  },
+
+  /** Editor de cuotas de una solicitud regular: cronograma vigente, si se puede editar e historial (GET ?id=). */
+  async edicionCuotas(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+
+    const { id } = solicitudesDetalleSchema.parse({ id: new URL(request.url).searchParams.get("id") ?? "" });
+    const sinAcceso = await exigirAccesoABandejaPorId(session, id);
+    if (sinAcceso) return sinAcceso;
+
+    const result: EdicionCuotasSolicitudResponseDTO = await services.editarCuotasSolicitud.obtener(id, {
+      sub: session.sub,
+      email: session.email ?? null,
+      permisos: session.permissions,
+    });
+    return success(result);
+  },
+
+  /** @request EditarCuotasSolicitudRequestDTO — cambia las cuotas antes de la aprobacion del Asociado y regenera el contrato. */
+  async editarCuotas(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+
+    const parsed = solicitudesEditarCuotasSchema.safeParse(await request.json().catch(() => ({})));
+    if (!parsed.success) return error(API_ERROR_CODES.VALIDATION, parsed.error.issues.map((i) => i.message).join("; "), 400);
+    const dto: EditarCuotasSolicitudRequestDTO = parsed.data;
+    const sinAcceso = await exigirAccesoABandejaPorId(session, dto.solicitudId);
+    if (sinAcceso) return sinAcceso;
+
+    const result: EditarCuotasSolicitudResponseDTO = await services.editarCuotasSolicitud.aplicar(dto, {
+      sub: session.sub,
+      email: session.email ?? null,
+      permisos: session.permissions,
+    });
+    await auditarOperacion(
+      request,
+      session,
+      "editar-cuotas",
+      dto.solicitudId,
+      `Cambió las cuotas de la solicitud (versión ${result.versionVigente})`,
+      { ...result, motivo: dto.motivo },
+    );
+    return success(result);
+  },
+
+  /** @request CerrarSgcRequestDTO — cierra el expediente del SGC con el contrato firmado (solo regulares). Sin deshacer. */
+  async cerrarSgc(request: Request): Promise<NextResponse> {
+    const session = await getSession();
+    if (!session) return error(API_ERROR_CODES.UNAUTHORIZED, "No autorizado", 401);
+
+    const parsed = solicitudesCerrarSgcSchema.safeParse(await request.json().catch(() => ({})));
+    if (!parsed.success) {
+      return error(API_ERROR_CODES.VALIDATION, [...new Set(parsed.error.issues.map((i) => i.message))].join("; "), 400);
+    }
+    const dto: CerrarSgcRequestDTO = parsed.data;
+    const sinAcceso = await exigirAccesoABandejaPorId(session, dto.solicitudId);
+    if (sinAcceso) return sinAcceso;
+
+    const result: CerrarSgcResponseDTO = await services.cerrarExpedienteSgc.cerrar(
+      dto,
+      { email: session.email, permisos: session.permissions },
+      (detalle) => ddAptaParaContratar(detalle, session.eventoId),
+    );
+    await auditarOperacion(
+      request,
+      session,
+      "cerrar-sgc",
+      dto.solicitudId,
+      "Cerró el expediente del SGC con el contrato firmado por el cliente y Gerencia",
+      { ...result, archivoEnviado: dto.nombre },
+    );
+    return success(result);
   },
 
   /** Titular del contrato y empresas elegibles (caso especial; solo administrador). */
@@ -897,11 +990,7 @@ export const solicitudesController = {
       firmadoCliente: raw.firmadoCliente === true,
       firmadoGerencia: raw.firmadoGerencia === true,
       /* Solo se consulta en una regular firmada por el cliente y Gerencia: DD APTA obligatoria (sin bypass). */
-      ddApto: async (detalle) => {
-        const eventoId = detalle.eventoId ?? session.eventoId;
-        if (!eventoId) return false;
-        return (await services.debidaDiligencia.evaluacionDeUsuario(detalle.email, eventoId, detalle.empresa)).aptoParaContratar;
-      },
+      ddApto: (detalle) => ddAptaParaContratar(detalle, session.eventoId),
       subirContratoAsociado: raw.subirContratoAsociado === true,
       subirAnexoAsociado: raw.subirAnexoAsociado === true,
       sgcObservationId: raw.sgcObservationId ?? null,

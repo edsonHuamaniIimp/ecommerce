@@ -7,8 +7,11 @@ import type {
   SgcCrearExpedienteResult,
   SgcDocumentoDetalle,
   SgcExpedienteDetalle,
+  SgcForzarFinalizadoInput,
+  SgcForzarFinalizadoResult,
   SgcListarFiltros,
   SgcPaginaExpedientes,
+  SgcReservarCierreInput,
   SgcReservarSubidaInput,
   SgcReservarSubidaResult,
   SgcResendResult,
@@ -38,6 +41,10 @@ export interface ISgcClient {
   reservarSubida(contractId: string, input: SgcReservarSubidaInput, opciones?: SgcReservarSubidaOpciones): Promise<SgcReservarSubidaResult>;
   transferirArchivo(uploadUrl: string, headers: Record<string, string>, binario: Uint8Array): Promise<void>;
   confirmarSubida(versionId: string): Promise<SgcConfirmarSubidaResult>;
+  /** Reserva la subida del PDF firmado para cerrar el expediente (guia §12). No cambia el expediente. */
+  reservarSubidaCierre(contractId: string, input: SgcReservarCierreInput, idempotencyKey: string): Promise<SgcReservarSubidaResult>;
+  /** Cierra el expediente desde cualquier etapa con el PDF ya confirmado (guia §12). No tiene deshacer. */
+  forzarFinalizado(contractId: string, input: SgcForzarFinalizadoInput, idempotencyKey: string): Promise<SgcForzarFinalizadoResult>;
   consultarDocumento(documentId: string): Promise<SgcDocumentoDetalle>;
   resolverVersion(versionId: string): Promise<SgcVersionResuelta>;
   obtenerUrlDescarga(versionId: string): Promise<SgcUrlDescarga>;

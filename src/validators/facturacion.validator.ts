@@ -22,9 +22,8 @@ export const actualizarDatosFacturacionSchema = z.object({
   solicitudId: z.string().trim().min(1, "solicitudId requerido").max(100),
 });
 
-/** Cuerpo de POST `/api/facturacion/editar-cuotas`: cronograma nuevo completo y motivo (las reglas de negocio, en el servicio). */
-export const editarCuotasSchema = z.object({
-  facturacionId: z.string().trim().min(1, "facturacionId requerido").max(100),
+/** Cronograma nuevo completo y motivo de un cambio de cuotas (Facturacion y Solicitudes). */
+export const cronogramaCuotasShape = {
   cuotas: z
     .array(
       z.object({
@@ -40,6 +39,12 @@ export const editarCuotasSchema = z.object({
     .trim()
     .min(MIN_MOTIVO_EDICION_CUOTAS, "Indica el motivo del cambio")
     .max(MAX_MOTIVO_EDICION_CUOTAS, "Motivo demasiado largo"),
+};
+
+/** Cuerpo de POST `/api/facturacion/editar-cuotas`: cronograma nuevo completo y motivo (las reglas de negocio, en el servicio). */
+export const editarCuotasSchema = z.object({
+  facturacionId: z.string().trim().min(1, "facturacionId requerido").max(100),
+  ...cronogramaCuotasShape,
   adendas: z
     .array(
       z.object({

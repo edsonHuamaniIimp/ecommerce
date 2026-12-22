@@ -1,4 +1,5 @@
 import type { ISgcRepository } from "@/domain/ports/sgc-repository";
+import type { ISgcCierreRepository } from "@/domain/ports/sgc-cierre-repository";
 import type { ISgcClient } from "@/domain/ports/sgc-client";
 import type { IDocumentoOrigen } from "@/domain/ports/documento-origen";
 import type { ISolicitudesRepository } from "@/domain/ports/solicitudes-repository";
@@ -49,6 +50,7 @@ import { construirIdempotencyKey, debeActualizarMotivoDevolucion, debeNotificarD
 import type { DocumentoUrl } from "@/lib/shared/utils/sgc";
 import type { SolicitudRow } from "@/domain/models/entities";
 import { mapSolicitudToExpediente } from "@/lib/shared/mappers/sgc";
+import { completarCierreSgc } from "./completar-cierre";
 import { habilitarOrdenPagoAutomatica } from "./orden-pago-automatica";
 import { notificarDevolucionSgc } from "./notificar-devolucion";
 import { notificarContratoObservadoSgc, procesarContratoObservadoSgc } from "./contrato-observado";
@@ -92,7 +94,26 @@ export class SgcIntegracionApplicationService {
     private readonly config: SgcIntegracionConfig,
     private readonly contrato?: ContratoApplicationService,
     private readonly configuracion?: ConfiguracionApplicationService,
+    /* Opcional: termina aqui los cierres con contrato firmado que quedaron a medias. */
+    private readonly cierres?: ISgcCierreRepository,
   ) {}
+
+  /**
+   * El SGC informa que el expediente se cerro con el contrato firmado: si se hizo desde aqui y la solicitud no llego
+   * a actualizarse (corte a mitad), se completa. Best-effort: la siguiente sincronizacion lo reintenta.
+   */
+  private async completarCierrePendiente(expediente: SgcExpedienteEntity, detalle: SgcExpedienteDetalle): Promise<void> {
+    const hecho = detalle.forcedFinalization?.completed;
+    if (!hecho || !this.cierres) return;
+    try {
+      await completarCierreSgc({ solicitudes: this.solicitudRepo, cierres: this.cierres, expediente, hecho });
+    } catch (err) {
+      console.error("[sgc] No se pudo completar el cierre con contrato firmado", {
+        solicitudId: expediente.solicitudId,
+        error: err instanceof Error ? err.message : err,
+      });
+    }
+  }
 
   /** True si la integracion SGC esta activada en el servidor (`SGC_ENABLED=1`). */
   estaHabilitado(): boolean {
@@ -404,6 +425,7 @@ export class SgcIntegracionApplicationService {
           ? {}
           : { contratoRegeneradoObservationId: null, contratoRegeneradoAt: null }),
       });
+      await this.completarCierrePendiente(expediente, detalle);
       /* Aprobado en el SGC (Vigente o cerrado): la solicitud pasa a pendiente_pago con su
        * orden (idempotente). Cubre los casos sin webhook (QA esta en sink / webhook perdido). */
       if (!preservar && esAprobadoSgc(detalle.lifecycleStatus) && !esAprobadoSgc(expediente.lifecycleStatus)) {
@@ -526,6 +548,7 @@ export class SgcIntegracionApplicationService {
           ...cambiosObservaciones,
           ...motivoRespaldo,
         });
+        await this.completarCierrePendiente(expediente, detalle);
         /* Cron (polling): aprobado sin webhook -> habilita la orden de pago (idempotente). */
         if (!expediente.bypassAprobado && esAprobadoSgc(detalle.lifecycleStatus) && !esAprobadoSgc(expediente.lifecycleStatus)) {
           await habilitarOrdenPagoAutomatica(this.solicitudRepo, expediente.solicitudId);

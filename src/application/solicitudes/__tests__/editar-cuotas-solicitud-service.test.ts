@@ -1,0 +1,239 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SolicitudRow } from "@/domain/models/entities";
+import {
+  ESTADOS_DOCUMENTO_SOLICITUD,
+  ESTADOS_SOLICITUD,
+  ORIGENES_DOCUMENTO,
+  PERMISSIONS,
+  RESULTADOS_APROBACION,
+  REVISION_AREAS,
+  TIPOS_DOCUMENTO_SOLICITUD,
+  TIPOS_SOLICITUD,
+} from "@/lib/shared/constants";
+import { dateUtils } from "@/lib/shared/utils/date";
+import { EditarCuotasSolicitudApplicationService } from "../editar-cuotas-solicitud-service";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/server/router", () => ({
+  DomainError: class DomainError extends Error {
+    constructor(message: string, public readonly code: string, public readonly status = 400) {
+      super(message);
+    }
+  },
+}));
+
+const ID = "11111111-1111-4111-8111-111111111111";
+const HOY = "2026-12-21";
+const ADMIN = { sub: "admin", email: "admin@iimp.org.pe", permisos: [PERMISSIONS.ADMIN_FULL] };
+const ASOCIADO = { sub: "aso", email: "aso@iimp.org.pe", permisos: [PERMISSIONS.SOLICITUDES_REVIEW_ASOCIADO] };
+const CONTRATO = { categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO, userId: null, origen: ORIGENES_DOCUMENTO.GENERADO, estado: ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO };
+const FIRMADO = { categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO, userId: "cliente", estado: ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO };
+
+const PLAN = {
+  modalidad: "cuotas",
+  moneda: "USD",
+  total: 1000,
+  cuotas: [
+    { numero: 1, porcentaje: 50, monto: 500, fechaVencimiento: "2027-01-15" },
+    { numero: 2, porcentaje: 50, monto: 500, fechaVencimiento: "2027-03-15" },
+  ],
+};
+
+function build(cambios: Record<string, unknown> = {}, resultado: Record<string, unknown> = {}) {
+  const detalle = {
+    id: ID,
+    tipo: null,
+    flgActivo: true,
+    userId: "cliente",
+    standCode: "A-1",
+    standCodes: ["A-1"],
+    moneda: "USD",
+    estadoSolicitud: ESTADOS_SOLICITUD.PENDIENTE,
+    estadoPago: null,
+    tieneFacturacion: false,
+    revisiones: [{ area: REVISION_AREAS.ASOCIADO, estado: RESULTADOS_APROBACION.PENDIENTE }],
+    sgcEstadoEnvio: null,
+    sgcLifecycleStatus: null,
+    sgcDocumentosEnviados: false,
+    docsAdjuntos: [CONTRATO, FIRMADO],
+    planCuotas: PLAN,
+    ...cambios,
+  } as unknown as SolicitudRow;
+  const repo = {
+    detalle: vi.fn(async (): Promise<SolicitudRow | null> => detalle),
+    versionesCuotas: vi.fn(async () => []),
+    aplicarEdicionCuotas: vi.fn(async () => ({ versionVigente: 2, firmasReemplazadas: 1, firmaHabilitada: true, ...resultado })),
+    crearAlertaReserva: vi.fn(async () => undefined),
+  };
+  const contratos = {
+    prepararCambioCuotas: vi.fn(async (input: { cuotas: Array<{ porcentaje: number; fechaVencimiento: string }>; conContrato: boolean }) => ({
+      plan: {
+        ...PLAN,
+        modalidad: "personalizado",
+        cuotas: input.cuotas.map((c, i) => ({ numero: i + 1, porcentaje: c.porcentaje, monto: c.porcentaje * 10, fechaVencimiento: c.fechaVencimiento })),
+      },
+      contrato: input.conContrato ? { url: "/uploads/nuevo.pdf", nombre: "Contrato nuevo.pdf" } : null,
+    })),
+  };
+  const svc = new EditarCuotasSolicitudApplicationService(repo as never, contratos as never);
+  return { svc, repo, contratos };
+}
+
+const TRES = [
+  { numero: 1, monto: 300, fechaVencimiento: "2027-01-15" },
+  { numero: 2, monto: 300, fechaVencimiento: "2027-02-15" },
+  { numero: 3, monto: 400, fechaVencimiento: "2027-04-15" },
+];
+const body = (cuotas = TRES, motivo = "La empresa pidió 3 cuotas") => ({ solicitudId: ID, cuotas, motivo });
+
+beforeEach(() => {
+  vi.spyOn(dateUtils, "todayLimaInputValue").mockReturnValue(HOY);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("EditarCuotasSolicitudApplicationService.aplicar", () => {
+  it("regenera el contrato con las cuotas nuevas y guarda todo junto", async () => {
+    const { svc, repo, contratos } = build();
+
+    const resultado = await svc.aplicar(body(), ASOCIADO);
+
+    expect(contratos.prepararCambioCuotas).toHaveBeenCalledWith(
+      expect.objectContaining({
+        solicitudId: ID,
+        totalVigente: 1000,
+        conContrato: true,
+        userPermissions: ASOCIADO.permisos,
+        cuotas: [
+          { porcentaje: 30, fechaVencimiento: "2027-01-15" },
+          { porcentaje: 30, fechaVencimiento: "2027-02-15" },
+          { porcentaje: 40, fechaVencimiento: "2027-04-15" },
+        ],
+      }),
+    );
+    expect(repo.aplicarEdicionCuotas).toHaveBeenCalledWith(
+      ID,
+      expect.objectContaining({
+        anteriores: PLAN.cuotas.map(({ numero, monto, fechaVencimiento }) => ({ numero, monto, fechaVencimiento })),
+        nuevas: TRES,
+        contrato: { url: "/uploads/nuevo.pdf", nombre: "Contrato nuevo.pdf" },
+        motivo: "La empresa pidió 3 cuotas",
+        actor: "aso@iimp.org.pe",
+      }),
+    );
+    expect(resultado).toMatchObject({ versionVigente: 2, contratoRegenerado: true, requiereNuevaFirma: true });
+    expect(resultado.cambios).toContain("Cuota 3: nueva por 400.00 al 2027-04-15");
+  });
+
+  it("avisa al cliente en la campana cuando puede firmar el contrato nuevo", async () => {
+    const { svc, repo } = build();
+    await svc.aplicar(body(), ADMIN);
+    expect(repo.crearAlertaReserva).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "cliente", solicitudId: ID, clave: "contrato-cuotas-actualizadas", datos: { stands: "A-1" } }),
+    );
+  });
+
+  it("no avisa si la firma aun no esta habilitada", async () => {
+    const { svc, repo } = build({ docsAdjuntos: [CONTRATO] }, { firmasReemplazadas: 0, firmaHabilitada: false });
+    const resultado = await svc.aplicar(body(), ADMIN);
+    expect(resultado.requiereNuevaFirma).toBe(false);
+    expect(repo.crearAlertaReserva).not.toHaveBeenCalled();
+  });
+
+  it("sin contrato solo guarda el cronograma", async () => {
+    const { svc, repo, contratos } = build({ docsAdjuntos: [] }, { firmasReemplazadas: 0 });
+    const resultado = await svc.aplicar(body(), ADMIN);
+    expect(contratos.prepararCambioCuotas).toHaveBeenCalledWith(expect.objectContaining({ conContrato: false }));
+    expect(repo.aplicarEdicionCuotas).toHaveBeenCalledWith(ID, expect.objectContaining({ contrato: null }));
+    expect(resultado.contratoRegenerado).toBe(false);
+    expect(repo.crearAlertaReserva).not.toHaveBeenCalled();
+  });
+
+  it("si la generacion del contrato falla no guarda nada", async () => {
+    const { svc, repo, contratos } = build();
+    contratos.prepararCambioCuotas.mockRejectedValueOnce(new Error("fallo de plantilla"));
+    await expect(svc.aplicar(body(), ADMIN)).rejects.toThrow("fallo de plantilla");
+    expect(repo.aplicarEdicionCuotas).not.toHaveBeenCalled();
+    expect(repo.crearAlertaReserva).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["aprobada por el Asociado", { revisiones: [{ area: REVISION_AREAS.ASOCIADO, estado: RESULTADOS_APROBACION.APROBADO }] }, "aprobada por el Asociado"],
+    ["en el SGC", { sgcEstadoEnvio: "creado" }, "ya está en el SGC"],
+    ["en Facturacion", { tieneFacturacion: true }, "desde Facturación"],
+    ["administrativa", { tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA }, "Editar reserva"],
+  ])("%s: 409 y no toca nada", async (_caso, cambios, mensaje) => {
+    const { svc, repo, contratos } = build(cambios);
+    await expect(svc.aplicar(body(), ADMIN)).rejects.toMatchObject({ status: 409, message: expect.stringContaining(mensaje) });
+    expect(contratos.prepararCambioCuotas).not.toHaveBeenCalled();
+    expect(repo.aplicarEdicionCuotas).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["no suma el total", [{ numero: 1, monto: 900, fechaVencimiento: "2027-01-15" }], "deben sumar el total"],
+    ["fecha nueva pasada", [{ numero: 1, monto: 1000, fechaVencimiento: "2026-12-01" }], "no puede vencer antes de hoy"],
+    [
+      "porcentaje con decimales",
+      [{ numero: 1, monto: 333.3, fechaVencimiento: "2027-01-15" }, { numero: 2, monto: 666.7, fechaVencimiento: "2027-03-15" }],
+      "porcentaje entero",
+    ],
+    ["sin cambios", PLAN.cuotas.map(({ numero, monto, fechaVencimiento }) => ({ numero, monto, fechaVencimiento })), "No hay cambios"],
+  ])("%s: 400", async (_caso, cuotas, mensaje) => {
+    const { svc, repo } = build();
+    await expect(svc.aplicar(body(cuotas), ADMIN)).rejects.toMatchObject({ status: 400, message: expect.stringContaining(mensaje) });
+    expect(repo.aplicarEdicionCuotas).not.toHaveBeenCalled();
+  });
+
+  it("exige motivo", async () => {
+    const { svc } = build();
+    await expect(svc.aplicar(body(TRES, "  no "), ADMIN)).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("sin permiso de administrador o Asociado: 403", async () => {
+    const { svc, repo } = build();
+    const legal = { sub: "l", email: null, permisos: [PERMISSIONS.SOLICITUDES_REVIEW_LEGAL] };
+    await expect(svc.aplicar(body(), legal)).rejects.toMatchObject({ status: 403 });
+    await expect(svc.obtener(ID, legal)).rejects.toMatchObject({ status: 403 });
+    expect(repo.detalle).not.toHaveBeenCalled();
+  });
+});
+
+describe("EditarCuotasSolicitudApplicationService.obtener", () => {
+  it("devuelve el cronograma, el historial y el efecto en el contrato", async () => {
+    const { svc, repo } = build();
+    repo.versionesCuotas.mockResolvedValueOnce([
+      { id: "v1", version: 1, cuotasAnteriores: [{ numero: 1, monto: 1000, fechaVencimiento: "2027-01-15" }], cuotasNuevas: [{ numero: 1, monto: 1000, fechaVencimiento: "2027-02-15" }], total: 1000, motivo: "m", createdBy: "x", createdAt: "2026-12-20T00:00:00.000Z" },
+    ] as never);
+
+    const r = await svc.obtener(ID, ADMIN);
+
+    expect(r).toMatchObject({
+      solicitudId: ID,
+      moneda: "USD",
+      total: 1000,
+      versionVigente: 2,
+      editable: true,
+      motivoNoEditable: null,
+      porcentajeEntero: true,
+      contrato: { regenera: true, firmado: true, subidoComoArchivo: false },
+    });
+    expect(r.cuotas).toHaveLength(2);
+    expect(r.cuotas.every((c) => c.bloqueo === null)).toBe(true);
+    expect(r.versiones[0]?.cambios).toEqual(["Cuota 1: vencimiento 2027-01-15 → 2027-02-15"]);
+  });
+
+  it("fuera de la ventana responde no editable con el motivo; un plan antiguo sin total suma sus cuotas", async () => {
+    const { svc } = build({ tieneFacturacion: true, planCuotas: { ...PLAN, total: undefined } });
+    const r = await svc.obtener(ID, ADMIN);
+    expect(r.editable).toBe(false);
+    expect(r.motivoNoEditable).toContain("desde Facturación");
+    expect(r.total).toBe(1000);
+  });
+
+  it("404 si la solicitud no existe", async () => {
+    const { svc, repo } = build();
+    repo.detalle.mockResolvedValueOnce(null);
+    await expect(svc.obtener(ID, ADMIN)).rejects.toMatchObject({ status: 404 });
+  });
+});

@@ -1,10 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Badge,
   Button,
-  Input,
   Label,
   Sheet,
   SheetContent,
@@ -18,43 +17,36 @@ import {
   TabsTrigger,
   Textarea,
 } from "@nrivera-iimp/ui-kit-iimp";
-import { ArrowLeft, CalendarDays, Equal, Eye, FileText, History, Info, Layers, Loader2, Lock, Plus, Save, Trash2, Upload, Wallet, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, Eye, FileText, History, Info, Layers, Loader2, Lock, Save, Upload, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { facturacionService } from "@/lib/client/api/services/facturacion-service";
 import { uploadService } from "@/lib/client/api/services/upload-service";
 import { dateUtils } from "@/lib/shared/utils/date";
-import { etiquetaMoneda, formatearMonto, monedaContratoDesdeSimbolo } from "@/lib/shared/utils/moneda";
+import { formatearMonto, monedaContratoDesdeSimbolo } from "@/lib/shared/utils/moneda";
 import { redondear2 } from "@/lib/shared/utils/importes";
 import { cambiosCronograma, mismoCronograma, validarCronogramaNuevo, type CuotaCronograma } from "@/lib/shared/utils/edicion-cuotas";
 import {
   ADENDA_CUOTAS_ACCEPT,
   ADENDA_CUOTAS_EXTENSIONES,
-  BLOQUEOS_CUOTA_EDICION_LABELS,
-  CUOTAS_PORCENTAJE_PASO,
-  CUOTAS_PORCENTAJE_TOTAL,
-  ESTADO_CUOTA_LABELS,
   MAX_ADENDAS_EDICION_CUOTAS,
-  MAX_CUOTAS_PERSONALIZADAS,
   MAX_MOTIVO_EDICION_CUOTAS,
   MIN_ADENDAS_EDICION_CUOTAS,
   MIN_MOTIVO_EDICION_CUOTAS,
-  TIPOS_DOCUMENTO_EDICION_CUOTAS,
-  TIPOS_DOCUMENTO_EDICION_CUOTAS_LABELS,
   UPLOAD_MAX_BYTES,
 } from "@/lib/shared/constants";
 import {
-  agregarCuota,
-  cambiarFecha,
-  cambiarMonto,
-  cambiarPorcentaje,
-  fechaMinima,
-  filasDesdeCuotas,
-  quitarCuota,
-  repartirIgual,
-  resumenFilas,
-  type FilaCronograma,
-} from "@/components/facturacion/editar-cuotas-logica";
-import type { CuotaVersionDTO, EdicionCuotasResponseDTO, VersionCuotasDTO } from "@/types/dto/facturacion";
+  CLASE_CONTADOR,
+  CLASE_PESTANA,
+  CronogramaEditor,
+  CronogramaVersion,
+  ETIQUETA_ADENDA,
+  ListaAdendas,
+  SeccionPanel,
+  TarjetaVersion,
+  aCronograma,
+} from "@/components/facturacion/cronograma-cuotas";
+import { filasDesdeCuotas, type FilaCronograma } from "@/components/facturacion/editar-cuotas-logica";
+import type { EdicionCuotasResponseDTO } from "@/types/dto/facturacion";
 
 /** Fila de la bandeja que abre el editor. */
 export interface FilaEdicionCuotas {
@@ -85,33 +77,9 @@ type Paso = (typeof PASOS)[keyof typeof PASOS];
 
 const PESTANAS = { CUOTAS: "cuotas", HISTORIAL: "historial" } as const;
 
-/* Mismo estilo de pestanas que el panel de detalle de solicitudes. */
-const CLASE_PESTANA =
-  "group relative flex h-auto min-w-0 items-center justify-center gap-1.5 rounded-none border-b-2 border-transparent bg-transparent px-1.5 pt-2.5 pb-2 text-xs font-medium text-muted-foreground shadow-none transition-colors hover:bg-secondary/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 data-[state=active]:border-primary data-[state=active]:bg-primary/5 data-[state=active]:text-primary data-[state=active]:shadow-none";
-const CLASE_CONTADOR =
-  "inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-secondary px-1 text-[10px] font-semibold tabular-nums leading-none text-foreground ring-1 ring-border group-data-[state=active]:bg-primary group-data-[state=active]:text-primary-foreground group-data-[state=active]:ring-primary";
-
-const ETIQUETA_ADENDA = TIPOS_DOCUMENTO_EDICION_CUOTAS_LABELS[TIPOS_DOCUMENTO_EDICION_CUOTAS.ADENDA];
-
-function aCronograma(filas: FilaCronograma[]): CuotaCronograma[] {
-  return filas.map((f, i) => ({ numero: i + 1, monto: redondear2(Number(f.monto)), fechaVencimiento: f.fecha || null }));
-}
-
 function extensionPermitida(nombre: string): boolean {
   const ext = nombre.slice(nombre.lastIndexOf(".")).toLowerCase();
   return (ADENDA_CUOTAS_EXTENSIONES as readonly string[]).includes(ext);
-}
-
-function Seccion({ titulo, extra, children }: { titulo: string; extra?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{titulo}</h4>
-        {extra}
-      </div>
-      {children}
-    </section>
-  );
 }
 
 /**
@@ -161,8 +129,6 @@ export function EditarCuotasFacturacionDialog({ fila, onOpenChange, onGuardado }
   );
   const nuevas = useMemo(() => aCronograma(filas), [filas]);
   const cuotasCambiaron = datos !== null && !mismoCronograma(vigentes, nuevas);
-  const resumen = resumenFilas(filas, datos?.total ?? 0);
-  const cuadra = Math.abs(resumen.diferencia) < 0.005;
   /* Datos antiguos: cuotas que no suman el total de la facturacion (positivo = falta). Se avisa; no se adivina cual vale. */
   const descuadreVigente = datos ? redondear2(datos.total - vigentes.reduce((s, c) => s + c.monto, 0)) : 0;
   const hoy = dateUtils.todayLimaInputValue();
@@ -195,8 +161,6 @@ export function EditarCuotasFacturacionDialog({ fila, onOpenChange, onGuardado }
           ? "Indica el motivo del cambio."
           : null;
 
-  /* Una cuota se puede quitar si no esta fija y ninguna fija va despues (quitarla renumeraria a la fija). */
-  const ultimaFija = filas.reduce((ultima, f, i) => (f.bloqueo ? i : ultima), -1);
   const editable = datos?.editable ?? false;
   /* Stands regulares: porcentajes enteros (el SIE no acepta decimales); auspicios: por monto. */
   const entero = datos?.porcentajeEntero ?? false;
@@ -334,150 +298,22 @@ export function EditarCuotasFacturacionDialog({ fila, onOpenChange, onGuardado }
                       </p>
                     )}
 
-                    <Seccion
-                      titulo={`Cronograma · ${filas.length} ${filas.length === 1 ? "cuota" : "cuotas"}`}
-                      extra={editable ? (
-                        <div className="flex gap-1.5">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 gap-1.5 rounded-full text-[11px]"
-                            onClick={() => setFilas((actuales) => repartirIgual(actuales, datos.total, entero))}
-                            title="Reparte lo que no está fijo en partes iguales entre las cuotas editables"
-                          >
-                            <Equal className="h-3 w-3" />
-                            <span>Repartir igual</span>
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-7 gap-1.5 rounded-full text-[11px]"
-                            onClick={() => setFilas((actuales) => agregarCuota(actuales, datos.total, hoy, entero))}
-                            disabled={filas.length >= MAX_CUOTAS_PERSONALIZADAS}
-                          >
-                            <Plus className="h-3 w-3" />
-                            <span>Agregar cuota</span>
-                          </Button>
-                        </div>
-                      ) : undefined}
-                    >
-                      <div className="space-y-2">
-                        {filas.map((f, i) => {
-                          const fija = !editable || f.bloqueo !== null;
-                          const removible = editable && !f.bloqueo && i > ultimaFija && filas.length > 1;
-                          return (
-                            <div
-                              key={f.clave}
-                              className={`flex items-start gap-2 rounded-lg border border-border p-2.5 ${fija ? "bg-secondary/60" : "bg-secondary/30"}`}
-                            >
-                              <span className="mt-5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-card text-[11px] font-bold text-foreground">
-                                {i + 1}
-                              </span>
-                              <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-3">
-                                <div className="space-y-1">
-                                  <Label htmlFor={`fact-cuota-fecha-${f.clave}`} className="text-[10px] text-muted-foreground">
-                                    <span>Fecha de vencimiento</span>
-                                  </Label>
-                                  <Input
-                                    id={`fact-cuota-fecha-${f.clave}`}
-                                    type="date"
-                                    min={fija ? undefined : fechaMinima(filas, i, hoy)}
-                                    className="h-8 text-xs"
-                                    value={f.fecha}
-                                    disabled={fija}
-                                    onChange={(e) => setFilas((actuales) => cambiarFecha(actuales, i, e.target.value))}
-                                  />
-                                </div>
-                                <div className="space-y-1">
-                                  <Label htmlFor={`fact-cuota-porcentaje-${f.clave}`} className="text-[10px] text-muted-foreground">
-                                    <span>Porcentaje</span>
-                                  </Label>
-                                  <div className="flex items-center gap-1.5">
-                                    <Input
-                                      id={`fact-cuota-porcentaje-${f.clave}`}
-                                      type="number"
-                                      min={entero ? 1 : CUOTAS_PORCENTAJE_PASO}
-                                      max={CUOTAS_PORCENTAJE_TOTAL}
-                                      step={entero ? 1 : CUOTAS_PORCENTAJE_PASO}
-                                      inputMode={entero ? "numeric" : "decimal"}
-                                      className="h-8 text-xs"
-                                      value={f.porcentaje}
-                                      disabled={fija}
-                                      onChange={(e) => setFilas((actuales) => cambiarPorcentaje(actuales, i, e.target.value, datos.total, entero))}
-                                    />
-                                    <span className="text-xs text-muted-foreground">%</span>
-                                  </div>
-                                </div>
-                                <div className="space-y-1">
-                                  <Label htmlFor={`fact-cuota-monto-${f.clave}`} className="text-[10px] text-muted-foreground">
-                                    <span>Monto ({etiquetaMoneda(moneda)})</span>
-                                  </Label>
-                                  <Input
-                                    id={`fact-cuota-monto-${f.clave}`}
-                                    type="number"
-                                    min={0}
-                                    step="0.01"
-                                    inputMode="decimal"
-                                    className="h-8 text-xs"
-                                    value={f.monto}
-                                    disabled={fija}
-                                    readOnly={entero}
-                                    title={entero ? "Se calcula del porcentaje" : undefined}
-                                    onChange={(e) => setFilas((actuales) => cambiarMonto(actuales, i, e.target.value, datos.total))}
-                                  />
-                                </div>
-                                <div className="text-[10px] text-muted-foreground sm:col-span-3">
-                                  {f.bloqueo ? (
-                                    <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                                      <Lock className="h-3 w-3" />
-                                      <span>{BLOQUEOS_CUOTA_EDICION_LABELS[f.bloqueo]}: no se puede cambiar</span>
-                                    </span>
-                                  ) : (
-                                    <span>{f.estado ? (ESTADO_CUOTA_LABELS[f.estado] ?? f.estado) : "Cuota nueva"}</span>
-                                  )}
-                                </div>
-                              </div>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="mt-5 h-7 w-7 shrink-0 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                                title={removible ? "Quitar cuota" : "Esta cuota no se puede quitar"}
-                                disabled={!removible}
-                                onClick={() => setFilas((actuales) => quitarCuota(actuales, i, datos.total))}
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      <div className="space-y-1 text-[11px]">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={cuadra ? "font-medium text-success" : "font-medium text-warning"}>
-                            Suma de porcentajes: {resumen.sumaPorcentajes}% de {CUOTAS_PORCENTAJE_TOTAL}%
-                          </span>
-                          {!resumen.completas && <span className="text-warning">Completa fecha y monto de cada cuota.</span>}
-                        </div>
-                        {entero && editable && (
-                          <p className="text-muted-foreground">
-                            Stands: el porcentaje de cada cuota es entero (el SIE no acepta decimales) y el monto se calcula solo; la última cuota recibe el saldo.
-                          </p>
-                        )}
-                        <div className={cuadra ? "text-muted-foreground" : "font-medium text-warning"}>
-                          Suma de montos: {monto(resumen.sumaMontos)} de {monto(datos.total)}
-                          {!cuadra && <> · {resumen.diferencia > 0 ? "falta" : "sobra"} {monto(Math.abs(resumen.diferencia))}</>}
-                        </div>
-                      </div>
-                      {cuotasCambiaron && errorCronograma && cuadra && (
-                        <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">{errorCronograma}</p>
-                      )}
-                    </Seccion>
+                    <CronogramaEditor
+                      filas={filas}
+                      onCambiar={setFilas}
+                      total={datos.total}
+                      moneda={moneda}
+                      editable={editable}
+                      entero={entero}
+                      hoy={hoy}
+                      error={cuotasCambiaron ? errorCronograma : null}
+                      idPrefijo="fact-cuota"
+                      monto={monto}
+                    />
 
                     {editable && (
                       <>
-                        <Seccion titulo={`${ETIQUETA_ADENDA} (${adendasListas.length})`}>
+                        <SeccionPanel titulo={`${ETIQUETA_ADENDA} (${adendasListas.length})`}>
                           <p className="text-[11px] text-muted-foreground">
                             Obligatorio: sube la {ETIQUETA_ADENDA.toLowerCase()} firmada que sustenta el cambio (mínimo {MIN_ADENDAS_EDICION_CUOTAS}).
                           </p>
@@ -532,9 +368,9 @@ export function EditarCuotasFacturacionDialog({ fila, onOpenChange, onGuardado }
                             <span className="font-medium">Subir {ETIQUETA_ADENDA.toLowerCase()}</span>
                             <span className="text-[10px]">{ADENDA_CUOTAS_EXTENSIONES.join(", ")} · hasta {UPLOAD_MAX_BYTES / 1024 / 1024} MB</span>
                           </button>
-                        </Seccion>
+                        </SeccionPanel>
 
-                        <Seccion titulo="Motivo">
+                        <SeccionPanel titulo="Motivo">
                           <Label htmlFor="motivo-cuotas" className="sr-only">Motivo del cambio de cuotas</Label>
                           <Textarea
                             id="motivo-cuotas"
@@ -545,7 +381,7 @@ export function EditarCuotasFacturacionDialog({ fila, onOpenChange, onGuardado }
                             placeholder="Ej.: la empresa pidió pasar la segunda cuota a marzo (adenda firmada el 05/12)"
                           />
                           <p className="text-right text-[10px] text-muted-foreground">{motivo.length}/{MAX_MOTIVO_EDICION_CUOTAS}</p>
-                        </Seccion>
+                        </SeccionPanel>
                       </>
                     )}
                   </TabsContent>
@@ -582,21 +418,21 @@ export function EditarCuotasFacturacionDialog({ fila, onOpenChange, onGuardado }
             {datos && paso === PASOS.CONFIRMAR && (
               <>
                 <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
-                  <Seccion titulo="Cambios">
+                  <SeccionPanel titulo="Cambios">
                     <ul className="list-disc space-y-1 pl-5 text-xs text-foreground">
                       {cambios.map((c) => <li key={c}>{c}</li>)}
                     </ul>
-                  </Seccion>
+                  </SeccionPanel>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <CronogramaVersion titulo={`Actual (versión ${datos.versionVigente})`} cuotas={vigentes} monto={monto} />
                     <CronogramaVersion titulo={`Nueva (versión ${datos.versionVigente + 1})`} cuotas={nuevas} monto={monto} />
                   </div>
-                  <Seccion titulo={`${ETIQUETA_ADENDA} (${adendasListas.length})`}>
+                  <SeccionPanel titulo={`${ETIQUETA_ADENDA} (${adendasListas.length})`}>
                     <ListaAdendas documentos={adendasListas} />
-                  </Seccion>
-                  <Seccion titulo="Motivo">
+                  </SeccionPanel>
+                  <SeccionPanel titulo="Motivo">
                     <p className="text-xs text-foreground">{motivo.trim()}</p>
-                  </Seccion>
+                  </SeccionPanel>
                   <p className="flex gap-2 rounded-md bg-secondary/60 p-3 text-xs text-muted-foreground">
                     <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>
@@ -621,67 +457,5 @@ export function EditarCuotasFacturacionDialog({ fila, onOpenChange, onGuardado }
         )}
       </SheetContent>
     </Sheet>
-  );
-}
-
-/** Un cambio del historial: versiones, motivo, adendas y cronogramas antes/despues. */
-function TarjetaVersion({ version: v, monto }: { version: VersionCuotasDTO; monto: (valor: number) => string }) {
-  return (
-    <div className="space-y-3 rounded-lg border border-border p-3 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 font-semibold text-foreground">
-          <History className="h-3.5 w-3.5 text-muted-foreground" />
-          <span>Versión {v.version} → {v.versionNueva}</span>
-        </span>
-        <span className="text-[11px] text-muted-foreground">
-          {dateUtils.formatDateTime(v.createdAt)}{v.createdBy ? ` · ${v.createdBy}` : ""}
-        </span>
-      </div>
-      <p><span className="font-medium">Motivo:</span> {v.motivo}</p>
-      {v.cambios.length > 0 && (
-        <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
-          {v.cambios.map((c) => <li key={c}>{c}</li>)}
-        </ul>
-      )}
-      {v.documentos.length > 0 && <ListaAdendas documentos={v.documentos} />}
-      <div className="grid gap-2 sm:grid-cols-2">
-        <CronogramaVersion titulo={`Versión ${v.version} (anterior)`} cuotas={v.cuotasAnteriores} monto={monto} />
-        <CronogramaVersion titulo={`Versión ${v.versionNueva}`} cuotas={v.cuotasNuevas} monto={monto} />
-      </div>
-    </div>
-  );
-}
-
-/** Adendas con enlace para abrirlas. */
-function ListaAdendas({ documentos }: { documentos: Array<{ nombre: string; url: string }> }) {
-  return (
-    <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-      {documentos.map((d) => (
-        <li key={d.url} className="flex items-center gap-2.5 px-3 py-1.5">
-          <FileText className="h-3.5 w-3.5 shrink-0 text-primary" />
-          <a href={d.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-xs font-medium text-foreground hover:text-primary hover:underline" title={d.nombre}>
-            {d.nombre}
-          </a>
-          <span className="text-[10px] text-muted-foreground">{ETIQUETA_ADENDA}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Tabla compacta de un cronograma (para comparar versiones). */
-function CronogramaVersion({ titulo, cuotas, monto }: { titulo: string; cuotas: CuotaVersionDTO[]; monto: (valor: number) => string }) {
-  return (
-    <div className="rounded-lg bg-secondary/60 p-2.5">
-      <p className="mb-1 text-[11px] font-semibold text-foreground">{titulo}</p>
-      <ul className="space-y-0.5 text-[11px] text-muted-foreground">
-        {[...cuotas].sort((a, b) => a.numero - b.numero).map((c) => (
-          <li key={c.numero} className="flex justify-between gap-2">
-            <span>{c.numero}) {c.fechaVencimiento ? dateUtils.format(c.fechaVencimiento) : "—"}</span>
-            <span className="font-mono">{monto(c.monto)}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
