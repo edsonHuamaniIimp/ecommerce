@@ -47,6 +47,8 @@ function construirGuia(guia) {
 
   let html = readFileSync(tmpPath, "utf8");
   html = html.replace(/src="img\//g, 'src="/manual/img/');
+  /* La ficha de portada (Tema, Sistema, Version...) ya sale en la cabecera de la pagina. */
+  html = html.replace(/<blockquote>\s*<p><strong>Tema:[\s\S]*?<\/blockquote>\s*/, "");
   html = html.replace(/<table>/g, '<div class="manual-table-wrap"><table>');
   html = html.replace(/<\/table>/g, "</table></div>");
 

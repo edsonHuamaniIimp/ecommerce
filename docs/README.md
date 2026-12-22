@@ -18,7 +18,8 @@ orden de lectura recomendado.
 | [`05-integraciones/`](./05-integraciones) | Sistemas externos | `integracion-sgc.md`, `api-sistema-montaje.md`, `guia-consumo-servicio-persona.md` |
 | [`06-operacion/`](./06-operacion) | Operación y DevOps | `infraestructura-devops.md`, `pruebas-produccion.md` |
 | [`07-seguridad/`](./07-seguridad) | Auditoría de seguridad | `run-1/`, `run-2/` |
-| [`08-manual/`](./08-manual) | Manuales de usuario | `manual-exhibidor.md` |
+| [`08-manual/`](./08-manual) | Manuales de usuario | `manual-exhibidor.md`, `manual-asociado.md`, `manual-administrador.md` |
+| [`09-procesos/`](./09-procesos) | Diagramas de proceso (BPMN 2.0, para Bizagi) | `01-solicitud-regular.bpmn` |
 
 ## Detalle
 
@@ -93,6 +94,38 @@ Ver [`07-seguridad/README.md`](./07-seguridad/README.md).
 | Documento | Contenido |
 |---|---|
 | [manual-exhibidor.md](./08-manual/manual-exhibidor.md) | Manual del exhibidor (Portal del Cliente): acceso, selección de evento, plano, reserva en 4 pasos, contrato, seguimiento, pagos y perfil |
+| [manual-debida-diligencia.md](./08-manual/manual-debida-diligencia.md) | Guía de debida diligencia para la empresa |
+| [manual-asociado.md](./08-manual/manual-asociado.md) | Interno: solicitudes de alquiler regulares |
+| [manual-facturacion-interno.md](./08-manual/manual-facturacion-interno.md) | Interno: facturas, pagos y programación |
+| [manual-pi-auspicios.md](./08-manual/manual-pi-auspicios.md) | Interno: pabellones internacionales y stands por auspicio |
+| [manual-debida-diligencia-interno.md](./08-manual/manual-debida-diligencia-interno.md) | Interno: evaluación de empresas (SIG, Comunicaciones y Legal) |
+| [manual-administrador.md](./08-manual/manual-administrador.md) | Interno: accesos, empresas, evento, stands y configuración |
+
+Cada manual existe en `.md` (fuente), `.docx` y `.pdf`. Los internos no se publican en `/manual`.
+Para regenerarlos (Windows con Word y Chrome; las capturas usan datos inventados y el portal local):
+
+```bash
+node scripts/manuales/capturas-asociado.mjs            # imagenes (un guion por manual)
+node scripts/manuales/manual-a-word.mjs docs/08-manual/manual-asociado.md
+powershell -File scripts/manuales/word-a-pdf.ps1 -Docx <ruta.docx> -Pdf <ruta.pdf>
+node scripts/procesos/bpmn.mjs scripts/procesos/01-solicitud-regular.mjs
+node scripts/build-manual-page.mjs                     # pagina publica /manual
+```
+
+El personal del IIMP ve los manuales internos y los diagramas en el portal: menú **Documentación → Manuales y diagramas**
+(`/dashboard/documentacion`, permiso `documentacion:view`; el del Administrador, solo administradores).
+- Para sumar un documento: agregarlo en `src/lib/shared/documentacion-interna.ts`.
+- El portal lee los PDF, PNG y BPMN de estas carpetas, copiados al desplegar. Un commit que solo cambia `docs/` **no**
+  dispara el despliegue: hay que lanzarlo a mano en GitHub Actions para que se vea la versión nueva.
+
+### 09 — Procesos
+| Documento | Contenido |
+|---|---|
+| [01-solicitud-regular.bpmn](./09-procesos/01-solicitud-regular.bpmn) | Proceso de una solicitud regular, de la reserva al pago (BPMN 2.0; vista en `.png` y `.svg`) |
+| [02-facturacion.bpmn](./09-procesos/02-facturacion.bpmn) | Facturación y pago de una solicitud |
+| [03-pabellon-internacional.bpmn](./09-procesos/03-pabellon-internacional.bpmn) | Reserva y contrato de un pabellón internacional |
+| [04-stands-auspicios.bpmn](./09-procesos/04-stands-auspicios.bpmn) | Stands entregados por un auspicio |
+| [05-debida-diligencia.bpmn](./09-procesos/05-debida-diligencia.bpmn) | Evaluación de debida diligencia |
 
 ## Publicación en Confluence
 

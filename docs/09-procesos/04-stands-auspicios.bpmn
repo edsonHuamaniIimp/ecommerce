@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definiciones_StandsAuspicios" targetNamespace="https://iimp.org.pe/procesos/contratos-stands">
+  <bpmn:collaboration id="Colaboracion_1">
+    <bpmn:participant id="Participante_1" name="Solicitud de stands y auspicios" processRef="Proceso_StandsAuspicios" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proceso_StandsAuspicios" name="Solicitud de stands y auspicios" isExecutable="false">
+    <bpmn:laneSet id="Carriles_1">
+      <bpmn:lane id="Lane_Admin" name="Administrador">
+        <bpmn:flowNodeRef>Inicio</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Crear</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_SGC" name="Área legal (SGC)">
+        <bpmn:flowNodeRef>T_Contrato</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Vincular</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Portal" name="Portal (automático)">
+        <bpmn:flowNodeRef>S_Generar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Par</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>S_Aprobar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin_Aprobada</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Facturacion" name="Facturación (IIMP)">
+        <bpmn:flowNodeRef>T_Factura</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Seguir</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Quedan</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin_Pagado</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Inicio" name="Acuerdo con la empresa">
+      <bpmn:outgoing>F01</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="T_Crear" name="Crear la solicitud con stands y auspicios">
+      <bpmn:documentation>Auspicios &gt; Stands y auspicios. Puede tener solo stands, solo auspicios o ambos.</bpmn:documentation>
+      <bpmn:incoming>F01</bpmn:incoming>
+      <bpmn:outgoing>F02</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="S_Generar" name="Generar el contrato y la orden de pago">
+      <bpmn:incoming>F02</bpmn:incoming>
+      <bpmn:outgoing>F03</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:parallelGateway id="G_Par" name="">
+      <bpmn:incoming>F03</bpmn:incoming>
+      <bpmn:outgoing>F04</bpmn:outgoing>
+      <bpmn:outgoing>F08</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:userTask id="T_Contrato" name="Trabajar y firmar el contrato en el SGC">
+      <bpmn:incoming>F04</bpmn:incoming>
+      <bpmn:outgoing>F05</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Vincular" name="Vincular el expediente con la solicitud">
+      <bpmn:documentation>El RUC del expediente debe ser el mismo de la solicitud.</bpmn:documentation>
+      <bpmn:incoming>F05</bpmn:incoming>
+      <bpmn:outgoing>F06</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="S_Aprobar" name="Aprobar la solicitud">
+      <bpmn:incoming>F06</bpmn:incoming>
+      <bpmn:outgoing>F07</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="Fin_Aprobada" name="Solicitud aprobada">
+      <bpmn:incoming>F07</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="T_Factura" name="Solicitar la factura de la cuota">
+      <bpmn:incoming>F08</bpmn:incoming>
+      <bpmn:incoming>F11</bpmn:incoming>
+      <bpmn:outgoing>F09</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Seguir" name="Hacer seguimiento al pago">
+      <bpmn:documentation>El SIE informa el pago. No se confirma en el portal.</bpmn:documentation>
+      <bpmn:incoming>F09</bpmn:incoming>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="G_Quedan" name="¿Quedan cuotas?">
+      <bpmn:incoming>F10</bpmn:incoming>
+      <bpmn:outgoing>F11</bpmn:outgoing>
+      <bpmn:outgoing>F12</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="Fin_Pagado" name="Solicitud pagada">
+      <bpmn:incoming>F12</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F01" sourceRef="Inicio" targetRef="T_Crear" />
+    <bpmn:sequenceFlow id="F02" sourceRef="T_Crear" targetRef="S_Generar" />
+    <bpmn:sequenceFlow id="F03" sourceRef="S_Generar" targetRef="G_Par" />
+    <bpmn:sequenceFlow id="F04" sourceRef="G_Par" targetRef="T_Contrato" />
+    <bpmn:sequenceFlow id="F05" sourceRef="T_Contrato" targetRef="T_Vincular" />
+    <bpmn:sequenceFlow id="F06" sourceRef="T_Vincular" targetRef="S_Aprobar" />
+    <bpmn:sequenceFlow id="F07" sourceRef="S_Aprobar" targetRef="Fin_Aprobada" />
+    <bpmn:sequenceFlow id="F08" sourceRef="G_Par" targetRef="T_Factura" />
+    <bpmn:sequenceFlow id="F09" sourceRef="T_Factura" targetRef="T_Seguir" />
+    <bpmn:sequenceFlow id="F10" sourceRef="T_Seguir" targetRef="G_Quedan" />
+    <bpmn:sequenceFlow id="F11" name="Sí" sourceRef="G_Quedan" targetRef="T_Factura" />
+    <bpmn:sequenceFlow id="F12" name="No" sourceRef="G_Quedan" targetRef="Fin_Pagado" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagrama_1" name="Solicitud de stands y auspicios">
+    <bpmndi:BPMNPlane id="Plano_1" bpmnElement="Colaboracion_1">
+      <bpmndi:BPMNShape id="Participante_1_di" bpmnElement="Participante_1" isHorizontal="true"><dc:Bounds x="160" y="60" width="1380" height="680" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Admin_di" bpmnElement="Lane_Admin" isHorizontal="true"><dc:Bounds x="190" y="60" width="1350" height="170" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_SGC_di" bpmnElement="Lane_SGC" isHorizontal="true"><dc:Bounds x="190" y="230" width="1350" height="170" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Portal_di" bpmnElement="Lane_Portal" isHorizontal="true"><dc:Bounds x="190" y="400" width="1350" height="170" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Facturacion_di" bpmnElement="Lane_Facturacion" isHorizontal="true"><dc:Bounds x="190" y="570" width="1350" height="170" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Inicio_di" bpmnElement="Inicio"><dc:Bounds x="244" y="127" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="217" y="168" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Crear_di" bpmnElement="T_Crear"><dc:Bounds x="345" y="98" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Generar_di" bpmnElement="S_Generar"><dc:Bounds x="515" y="438" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Par_di" bpmnElement="G_Par"><dc:Bounds x="705" y="460" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Contrato_di" bpmnElement="T_Contrato"><dc:Bounds x="805" y="268" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Vincular_di" bpmnElement="T_Vincular"><dc:Bounds x="995" y="268" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Aprobar_di" bpmnElement="S_Aprobar"><dc:Bounds x="1155" y="438" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_Aprobada_di" bpmnElement="Fin_Aprobada"><dc:Bounds x="1352" y="467" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1325" y="508" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Factura_di" bpmnElement="T_Factura"><dc:Bounds x="805" y="608" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Seguir_di" bpmnElement="T_Seguir"><dc:Bounds x="995" y="608" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Quedan_di" bpmnElement="G_Quedan" isMarkerVisible="true"><dc:Bounds x="1195" y="630" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1170" y="605" width="100" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_Pagado_di" bpmnElement="Fin_Pagado"><dc:Bounds x="1352" y="637" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1325" y="678" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F01_di" bpmnElement="F01"><di:waypoint x="280" y="145" /><di:waypoint x="345" y="145" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F02_di" bpmnElement="F02"><di:waypoint x="475" y="145" /><di:waypoint x="580" y="145" /><di:waypoint x="580" y="438" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F03_di" bpmnElement="F03"><di:waypoint x="645" y="485" /><di:waypoint x="705" y="485" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F04_di" bpmnElement="F04"><di:waypoint x="730" y="460" /><di:waypoint x="730" y="315" /><di:waypoint x="805" y="315" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F05_di" bpmnElement="F05"><di:waypoint x="935" y="315" /><di:waypoint x="995" y="315" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F06_di" bpmnElement="F06"><di:waypoint x="1125" y="315" /><di:waypoint x="1220" y="315" /><di:waypoint x="1220" y="438" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F07_di" bpmnElement="F07"><di:waypoint x="1285" y="485" /><di:waypoint x="1352" y="485" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F08_di" bpmnElement="F08"><di:waypoint x="730" y="510" /><di:waypoint x="730" y="655" /><di:waypoint x="805" y="655" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F09_di" bpmnElement="F09"><di:waypoint x="935" y="655" /><di:waypoint x="995" y="655" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10"><di:waypoint x="1125" y="655" /><di:waypoint x="1195" y="655" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11"><di:waypoint x="1220" y="680" /><di:waypoint x="1220" y="725" /><di:waypoint x="870" y="725" /><di:waypoint x="870" y="702" /><bpmndi:BPMNLabel><dc:Bounds x="1228" y="688" width="14" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F12_di" bpmnElement="F12"><di:waypoint x="1245" y="655" /><di:waypoint x="1352" y="655" /><bpmndi:BPMNLabel><dc:Bounds x="1262" y="636" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

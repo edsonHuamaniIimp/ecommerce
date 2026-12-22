@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definiciones_PabellonInternacional" targetNamespace="https://iimp.org.pe/procesos/contratos-stands">
+  <bpmn:collaboration id="Colaboracion_1">
+    <bpmn:participant id="Participante_1" name="Reserva de pabellón internacional" processRef="Proceso_PabellonInternacional" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proceso_PabellonInternacional" name="Reserva de pabellón internacional" isExecutable="false">
+    <bpmn:laneSet id="Carriles_1">
+      <bpmn:lane id="Lane_Admin" name="Administrador">
+        <bpmn:flowNodeRef>Inicio</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Pre</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Crear</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Firmas" name="Cliente y Gerencia">
+        <bpmn:flowNodeRef>T_Firmar</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Asociado" name="Asociado (IIMP)">
+        <bpmn:flowNodeRef>T_Descargar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Subir</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Portal" name="Portal (automático)">
+        <bpmn:flowNodeRef>S_Generar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Par</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>S_Aprobar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin_Aprobada</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Facturacion" name="Facturación (IIMP)">
+        <bpmn:flowNodeRef>P_Cobro</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin_Pagado</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Inicio" name="Acuerdo con la empresa">
+      <bpmn:outgoing>F01</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="T_Pre" name="Pre-reservar los stands (opcional)">
+      <bpmn:documentation>Separa los stands sin crear una solicitud. Se hace en Gestión de Stands &gt; Pre-reservas.</bpmn:documentation>
+      <bpmn:incoming>F01</bpmn:incoming>
+      <bpmn:outgoing>F02</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Crear" name="Crear la reserva: empresa, stands, descuento y cuotas">
+      <bpmn:documentation>Reservas &gt; Reservar para empresa.</bpmn:documentation>
+      <bpmn:incoming>F02</bpmn:incoming>
+      <bpmn:outgoing>F03</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="S_Generar" name="Generar el contrato y la orden de pago">
+      <bpmn:incoming>F03</bpmn:incoming>
+      <bpmn:outgoing>F04</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:parallelGateway id="G_Par" name="">
+      <bpmn:incoming>F04</bpmn:incoming>
+      <bpmn:outgoing>F05</bpmn:outgoing>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:userTask id="T_Descargar" name="Descargar el contrato y enviarlo a firmar">
+      <bpmn:incoming>F05</bpmn:incoming>
+      <bpmn:outgoing>F06</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Firmar" name="Firmar el contrato">
+      <bpmn:incoming>F06</bpmn:incoming>
+      <bpmn:outgoing>F07</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Subir" name="Subir el PDF y marcar las dos firmas">
+      <bpmn:documentation>Solicitudes PI &gt; Revisar &gt; Subir contrato firmado por el cliente. Marcar Firmado por el cliente y Firmado por Gerencia.</bpmn:documentation>
+      <bpmn:incoming>F07</bpmn:incoming>
+      <bpmn:outgoing>F08</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="S_Aprobar" name="Aprobar la solicitud sin enviarla al SGC">
+      <bpmn:incoming>F08</bpmn:incoming>
+      <bpmn:outgoing>F09</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="Fin_Aprobada" name="Solicitud aprobada">
+      <bpmn:incoming>F09</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:subProcess id="P_Cobro" name="Facturar y cobrar las cuotas">
+      <bpmn:documentation>Proceso aparte: Facturación y pagos. No espera la firma del contrato.</bpmn:documentation>
+      <bpmn:incoming>F10</bpmn:incoming>
+      <bpmn:outgoing>F11</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:endEvent id="Fin_Pagado" name="Stands pagados">
+      <bpmn:incoming>F11</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F01" sourceRef="Inicio" targetRef="T_Pre" />
+    <bpmn:sequenceFlow id="F02" sourceRef="T_Pre" targetRef="T_Crear" />
+    <bpmn:sequenceFlow id="F03" sourceRef="T_Crear" targetRef="S_Generar" />
+    <bpmn:sequenceFlow id="F04" sourceRef="S_Generar" targetRef="G_Par" />
+    <bpmn:sequenceFlow id="F05" sourceRef="G_Par" targetRef="T_Descargar" />
+    <bpmn:sequenceFlow id="F06" sourceRef="T_Descargar" targetRef="T_Firmar" />
+    <bpmn:sequenceFlow id="F07" sourceRef="T_Firmar" targetRef="T_Subir" />
+    <bpmn:sequenceFlow id="F08" sourceRef="T_Subir" targetRef="S_Aprobar" />
+    <bpmn:sequenceFlow id="F09" sourceRef="S_Aprobar" targetRef="Fin_Aprobada" />
+    <bpmn:sequenceFlow id="F10" sourceRef="G_Par" targetRef="P_Cobro" />
+    <bpmn:sequenceFlow id="F11" sourceRef="P_Cobro" targetRef="Fin_Pagado" />
+    <bpmn:textAnnotation id="Nota_SGC"><bpmn:text>El contrato de pabellones no va al SGC. Por eso el PDF se sube siempre con las dos firmas.</bpmn:text></bpmn:textAnnotation>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagrama_1" name="Reserva de pabellón internacional">
+    <bpmndi:BPMNPlane id="Plano_1" bpmnElement="Colaboracion_1">
+      <bpmndi:BPMNShape id="Participante_1_di" bpmnElement="Participante_1" isHorizontal="true"><dc:Bounds x="160" y="60" width="1420" height="820" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Admin_di" bpmnElement="Lane_Admin" isHorizontal="true"><dc:Bounds x="190" y="60" width="1390" height="170" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Firmas_di" bpmnElement="Lane_Firmas" isHorizontal="true"><dc:Bounds x="190" y="230" width="1390" height="160" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Asociado_di" bpmnElement="Lane_Asociado" isHorizontal="true"><dc:Bounds x="190" y="390" width="1390" height="170" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Portal_di" bpmnElement="Lane_Portal" isHorizontal="true"><dc:Bounds x="190" y="560" width="1390" height="170" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Facturacion_di" bpmnElement="Lane_Facturacion" isHorizontal="true"><dc:Bounds x="190" y="730" width="1390" height="150" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Inicio_di" bpmnElement="Inicio"><dc:Bounds x="244" y="127" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="217" y="168" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Pre_di" bpmnElement="T_Pre"><dc:Bounds x="335" y="98" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Crear_di" bpmnElement="T_Crear"><dc:Bounds x="505" y="98" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Generar_di" bpmnElement="S_Generar"><dc:Bounds x="675" y="598" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Par_di" bpmnElement="G_Par"><dc:Bounds x="865" y="620" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Descargar_di" bpmnElement="T_Descargar"><dc:Bounds x="825" y="428" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Firmar_di" bpmnElement="T_Firmar"><dc:Bounds x="985" y="263" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Subir_di" bpmnElement="T_Subir"><dc:Bounds x="1145" y="428" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Aprobar_di" bpmnElement="S_Aprobar"><dc:Bounds x="1145" y="598" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_Aprobada_di" bpmnElement="Fin_Aprobada"><dc:Bounds x="1352" y="627" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1325" y="668" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P_Cobro_di" bpmnElement="P_Cobro" isExpanded="false"><dc:Bounds x="825" y="765" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_Pagado_di" bpmnElement="Fin_Pagado"><dc:Bounds x="1032" y="787" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1005" y="828" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Nota_SGC_di" bpmnElement="Nota_SGC"><dc:Bounds x="1330" y="430" width="210" height="92" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F01_di" bpmnElement="F01"><di:waypoint x="280" y="145" /><di:waypoint x="335" y="145" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F02_di" bpmnElement="F02"><di:waypoint x="465" y="145" /><di:waypoint x="505" y="145" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F03_di" bpmnElement="F03"><di:waypoint x="635" y="145" /><di:waypoint x="740" y="145" /><di:waypoint x="740" y="598" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F04_di" bpmnElement="F04"><di:waypoint x="805" y="645" /><di:waypoint x="865" y="645" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F05_di" bpmnElement="F05"><di:waypoint x="890" y="620" /><di:waypoint x="890" y="522" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F06_di" bpmnElement="F06"><di:waypoint x="955" y="475" /><di:waypoint x="1050" y="475" /><di:waypoint x="1050" y="357" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F07_di" bpmnElement="F07"><di:waypoint x="1115" y="310" /><di:waypoint x="1210" y="310" /><di:waypoint x="1210" y="428" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F08_di" bpmnElement="F08"><di:waypoint x="1210" y="522" /><di:waypoint x="1210" y="598" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F09_di" bpmnElement="F09"><di:waypoint x="1275" y="645" /><di:waypoint x="1352" y="645" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10"><di:waypoint x="890" y="670" /><di:waypoint x="890" y="765" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11"><di:waypoint x="955" y="805" /><di:waypoint x="1032" y="805" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -16,7 +16,7 @@ export default function ManualDebidaDiligenciaPage() {
       titulo="Manual de Debida Diligencia"
       subtitulo="Cumplimiento y prevención LA/FT"
       descripcion="Guía para completar el formulario de Debida Diligencia, cargar tus documentos, consultar la vigencia y regularizar una evaluación de otro evento."
-      version="1.0"
+      version="2.0"
       audiencia="Empresas exhibidoras"
       actualizado="2026"
       metadatos={[

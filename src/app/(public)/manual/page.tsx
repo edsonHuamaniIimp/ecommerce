@@ -16,7 +16,7 @@ export default function ManualPage() {
       titulo="Manual del Exhibidor"
       subtitulo="Reserva de stands"
       descripcion="Guía práctica para reservar stands, firmar el contrato de exhibición, hacer seguimiento de tu solicitud y gestionar tus pagos en los eventos del IIMP."
-      version="1.0"
+      version="2.0"
       audiencia="Empresas exhibidoras"
       actualizado="2026"
       metadatos={[
