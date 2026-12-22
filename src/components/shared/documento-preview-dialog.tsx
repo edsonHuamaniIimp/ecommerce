@@ -14,16 +14,20 @@ function tipoPreview(url: string): "pdf" | "imagen" | "otro" {
 interface Props {
   documento: { url: string; nombre: string } | null;
   onClose: () => void;
+  /** Modal grande, para diagramas y manuales con texto pequeño. */
+  amplio?: boolean;
 }
 
 /**
  * Vista previa de un documento en un modal de la misma vista (PDF o imagen),
  * con acciones para descargarlo o abrirlo en otra pestaña.
  */
-export function DocumentoPreviewDialog({ documento, onClose }: Props) {
+export function DocumentoPreviewDialog({ documento, onClose, amplio = false }: Props) {
+  const alto = amplio ? "h-[75vh]" : "h-[65vh]";
+  const altoMaximo = amplio ? "max-h-[75vh]" : "max-h-[65vh]";
   return (
     <Dialog open={!!documento} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-4xl">
+      <DialogContent className={amplio ? "max-w-[95vw] sm:max-w-[95vw] xl:max-w-7xl" : "max-w-4xl"}>
         <DialogHeader>
           <DialogTitle className="truncate pr-6 text-sm font-semibold"><span>{documento?.nombre ?? ""}</span></DialogTitle>
         </DialogHeader>
@@ -33,14 +37,14 @@ export function DocumentoPreviewDialog({ documento, onClose }: Props) {
               <iframe
                 src={documento.url}
                 title={documento.nombre}
-                className="h-[65vh] w-full rounded-lg border border-border bg-white"
+                className={`${alto} w-full rounded-lg border border-border bg-white`}
               />
             )}
             {tipoPreview(documento.url) === "imagen" && (
               <img
                 src={documento.url}
                 alt={documento.nombre}
-                className="mx-auto max-h-[65vh] rounded-lg border border-border object-contain"
+                className={`mx-auto ${altoMaximo} rounded-lg border border-border object-contain`}
               />
             )}
             {tipoPreview(documento.url) === "otro" && (

@@ -16,6 +16,10 @@ CLAUDE.md
 bitacora.md
 workspace/
 docs/
+# Excepcion: manuales (PDF) y diagramas que sirve /api/documentacion (con sesion y permiso).
+!docs/08-manual/manual-*.pdf
+!docs/09-procesos/*.png
+!docs/09-procesos/*.bpmn
 
 # Dependencies (ya instaladas en la imagen)
 node_modules/

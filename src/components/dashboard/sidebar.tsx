@@ -2,14 +2,14 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Button, Input } from "@nrivera-iimp/ui-kit-iimp";
-import { LayoutDashboard, Building2, Map as MapIcon, Wrench, Shield, Calendar, FileText, FileCheck2, ClipboardList, ClipboardCheck, FolderOpen, X, Gem, CreditCard, FlaskConical, Wallet, Users, Bookmark, Settings, BarChart3, Megaphone, ShieldCheck, Scale, Table2, History, UserPlus, Search, ChevronDown, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Building2, Map as MapIcon, Wrench, Shield, Calendar, FileText, FileCheck2, ClipboardList, ClipboardCheck, FolderOpen, X, Gem, CreditCard, FlaskConical, Wallet, Users, Bookmark, Settings, BarChart3, Megaphone, ShieldCheck, Scale, Table2, History, UserPlus, Search, ChevronDown, SlidersHorizontal, BookOpen, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@nrivera-iimp/ui-kit-iimp";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/shared/utils";
 import { authService } from "@/lib/client/api/services/auth-service";
-import { BANDEJAS_SOLICITUD, DD_RUTAS, PERMISSIONS, ROLES, SOLICITUDES_FILTRO_TIPO } from "@/lib/shared/constants";
+import { BANDEJAS_SOLICITUD, DD_RUTAS, DOCUMENTACION_RUTA, PERMISSIONS, ROLES, SOLICITUDES_FILTRO_TIPO } from "@/lib/shared/constants";
 
 interface NavItem {
   href: string;
@@ -76,6 +76,8 @@ const navItems: NavItem[] = [
   { href: DD_RUTAS.REPOSITORIO, label: "Centro documental", icon: FolderOpen, permission: PERMISSIONS.DD_REPOSITORIO, section: "Debida Diligencia" },
   { href: DD_RUTAS.LEGAL, label: "Revisión legal", icon: Scale, permission: PERMISSIONS.DD_LEGAL, section: "Debida Diligencia" },
   { href: DD_RUTAS.REPUTACION, label: "Revisión reputacional", icon: Megaphone, permission: PERMISSIONS.DD_REPUTACION, section: "Debida Diligencia" },
+
+  { href: DOCUMENTACION_RUTA, label: "Manuales y diagramas", icon: BookOpen, permission: PERMISSIONS.DOCUMENTACION_VIEW, section: "Documentación" },
 ];
 
 interface Props {

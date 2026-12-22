@@ -89,6 +89,9 @@ COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 COPY --from=builder --chown=nextjs:nodejs /app/prisma.config.ts ./prisma.config.ts
 # Plantillas del contrato (DOCX etiquetado) para el generador (RF-11).
 COPY --from=builder --chown=nextjs:nodejs /app/plantillas ./plantillas
+# Manuales (PDF) y diagramas internos para /dashboard/documentacion (el .dockerignore solo deja pasar esos archivos).
+COPY --from=builder --chown=nextjs:nodejs /app/docs/08-manual ./docs/08-manual
+COPY --from=builder --chown=nextjs:nodejs /app/docs/09-procesos ./docs/09-procesos
 
 # Deps de PRODUCCION (cubre los externals que el standalone no traza: @prisma/adapter-pg, jose, zod, dotenv...).
 COPY --from=prod-deps --chown=nextjs:nodejs /app/node_modules ./node_modules

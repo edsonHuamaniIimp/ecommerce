@@ -433,6 +433,7 @@ export const ROLES_PERMISSIONS: Record<Rol, string[]> = {
     "empresas:manage",
     "dashboard:view",
     "eventos:datos",
+    "documentacion:view",
     "stands:vinculacion",
     "stands:manage",
     "stands:pre_reservar",
@@ -475,12 +476,12 @@ export const ROLES_PERMISSIONS: Record<Rol, string[]> = {
     "dd:importar",
     "dd:admin",
   ],
-  [ROLES.ASOCIADO]: ["dashboard:view", "eventos:datos", "stands:plano", "auspicios:view", "read:reservas", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "solicitudes:review:asociado"],
-  [ROLES.LOGISTICA]: ["dashboard:view", "eventos:datos", "stands:manage", "stands:pre_reservar", "stands:plano", "auspicios:view", "read:reservas", "approve:logistica", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "dd:ver", "dd:panel", "dd:revision", "dd:matriz", "dd:importar"],
-  [ROLES.LEGAL]: ["dashboard:view", "eventos:datos", "stands:plano", "auspicios:view", "read:reservas", "approve:legal", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "solicitudes:review:legal", "dd:ver", "dd:legal"],
-  [ROLES.COMUNICACION]: ["dashboard:view", "eventos:datos", "stands:plano", "auspicios:view", "read:reservas", "approve:comunicacion", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "dd:ver", "dd:reputacion"],
+  [ROLES.ASOCIADO]: ["dashboard:view", "eventos:datos", "documentacion:view", "stands:plano", "auspicios:view", "read:reservas", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "solicitudes:review:asociado"],
+  [ROLES.LOGISTICA]: ["dashboard:view", "eventos:datos", "documentacion:view", "stands:manage", "stands:pre_reservar", "stands:plano", "auspicios:view", "read:reservas", "approve:logistica", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "dd:ver", "dd:panel", "dd:revision", "dd:matriz", "dd:importar"],
+  [ROLES.LEGAL]: ["dashboard:view", "eventos:datos", "documentacion:view", "stands:plano", "auspicios:view", "read:reservas", "approve:legal", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "solicitudes:review:legal", "dd:ver", "dd:legal"],
+  [ROLES.COMUNICACION]: ["dashboard:view", "eventos:datos", "documentacion:view", "stands:plano", "auspicios:view", "read:reservas", "approve:comunicacion", "solicitudes:view", "solicitudes:gestion", "solicitudes:pi", "solicitudes:auspicios", "dd:ver", "dd:reputacion"],
   [ROLES.CLIENTE]: ["eventos:datos", "stands:plano", "mis-reservas:view", "write:reservas", "pagos:view", "pagos:manage", "dd:formulario"],
-  [ROLES.CONTABILIDAD]: ["dashboard:view", "eventos:datos", "facturacion:view", "facturacion:solicitar"],
+  [ROLES.CONTABILIDAD]: ["dashboard:view", "eventos:datos", "documentacion:view", "facturacion:view", "facturacion:solicitar"],
 };
 
 export const ALL_PERMISSIONS = [
@@ -489,6 +490,7 @@ export const ALL_PERMISSIONS = [
   // Dashboard general
   { key: "dashboard:view", label: "Panel de Control", descripcion: "Acceder al panel de control principal", section: "dashboard" },
   { key: "eventos:datos", label: "Datos del Evento", descripcion: "Ver datos y precios de la version del evento", section: "dashboard" },
+  { key: "documentacion:view", label: "Manuales y diagramas", descripcion: "Ver los manuales y diagramas internos (solo personal del IIMP)", section: "dashboard" },
   // Stands
   { key: "stands:vinculacion", label: "Vinculacion de Stands", descripcion: "Vincular stands de GESS como disponibles", section: "stands" },
   { key: "stands:manage", label: "Gestion de Stands", descripcion: "Administrar y editar stands del evento", section: "stands" },
@@ -559,6 +561,8 @@ export const PERMISSIONS = {
   ADMIN_FULL: "admin:full",
   DASHBOARD_VIEW: "dashboard:view",
   EVENTOS_DATOS: "eventos:datos",
+  /** Manuales y diagramas internos: nunca al rol cliente. */
+  DOCUMENTACION_VIEW: "documentacion:view",
   STANDS_VINCULACION: "stands:vinculacion",
   STANDS_MANAGE: "stands:manage",
   STANDS_PRE_RESERVAR: "stands:pre_reservar",
@@ -671,6 +675,28 @@ export const PERMISSION_SECTION_LABELS: Record<string, string> = {
   [PERMISSION_SECTIONS.EMPRESAS]: "Empresas",
   [PERMISSION_SECTIONS.DEBIDA_DILIGENCIA]: "Debida Diligencia",
 };
+
+/* ================================================================
+   Manuales y diagramas internos
+   ================================================================ */
+export const DOCUMENTACION_RUTA = "/dashboard/documentacion";
+export const DOCUMENTACION_API_BASE = "/api/documentacion";
+
+export const DOCUMENTACION_TIPOS = {
+  MANUAL: "manual",
+  DIAGRAMA: "diagrama",
+} as const;
+
+export type DocumentacionTipo = (typeof DOCUMENTACION_TIPOS)[keyof typeof DOCUMENTACION_TIPOS];
+
+/** Los .bpmn son XML; se descargan para abrirlos en Bizagi. */
+export const DOCUMENTACION_BPMN_CONTENT_TYPE = "application/xml";
+
+export const DOCUMENTACION_MENSAJES = {
+  NO_AUTORIZADO: "No autorizado",
+  SIN_PERMISO: "No tienes permiso para ver este documento",
+  NO_ENCONTRADO: "El documento no está disponible",
+} as const;
 
 /* ================================================================
    Reportes
