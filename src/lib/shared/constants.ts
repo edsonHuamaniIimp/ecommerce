@@ -1981,6 +1981,7 @@ export const CIERRE_SGC_TEXTOS = {
   FALTA_COMPLETAR:
     "El SGC cerró el expediente, pero faltó actualizar la solicitud. Se completará al volver a abrirla.",
   YA_CERRADO: "El expediente ya estaba cerrado en el SGC. Se actualizó la solicitud.",
+  CERRADO_SIN_REVISION: "Cerrado con el contrato firmado: no requirió la revisión de Legal ni la aprobación de Gerencia en el SGC.",
   OTRO_ARCHIVO: "El expediente ya se cerró en el SGC con otro archivo.",
   SIN_CONTRATO:
     "El expediente no tiene contrato en el SGC y la solicitud tampoco tiene uno para cargar. Genera el contrato de la solicitud y vuelve a intentarlo.",

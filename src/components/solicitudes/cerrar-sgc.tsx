@@ -50,6 +50,8 @@ export function CerrarSgc({ solicitud, motivoBloqueo, onCerrado }: Props) {
   const total = solicitud.planCuotas?.total ?? sumarMontos(cuotas);
   const stands = solicitud.standCodes.join(", ") || solicitud.standCode;
   const listo = firmadoCliente && firmadoGerencia && archivo !== null;
+  /* Con decimales: se compara con el PDF. */
+  const monto = (valor: number) => formatearMonto(valor, moneda, { decimales: 2 });
 
   function abrir() {
     setFirmadoCliente(false);
@@ -134,13 +136,13 @@ export function CerrarSgc({ solicitud, motivoBloqueo, onCerrado }: Props) {
                 <dt className="text-muted-foreground">Stand</dt>
                 <dd className="font-medium text-foreground">{stands || "—"}</dd>
                 <dt className="text-muted-foreground">Monto total</dt>
-                <dd className="font-mono font-medium text-foreground">{formatearMonto(total, moneda)}</dd>
+                <dd className="font-mono font-medium text-foreground">{monto(total)}</dd>
               </dl>
               {cuotas.length > 0 && (
                 <CronogramaVersion
                   titulo="Cuotas que cobrará Facturación"
                   cuotas={cuotas}
-                  monto={(valor) => formatearMonto(valor, moneda)}
+                  monto={monto}
                 />
               )}
               <p className="flex gap-2 text-[11px] text-muted-foreground">

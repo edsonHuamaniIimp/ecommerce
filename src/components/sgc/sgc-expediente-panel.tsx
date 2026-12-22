@@ -9,6 +9,7 @@ import { sgcService } from "@/lib/client/api/services/sgc-service";
 import {
   ANEXOS_REQUERIDOS,
   BADGE_STYLES,
+  CIERRE_SGC_TEXTOS,
   RUTAS_CONTRATO_FIRMADO_SGC,
   SGC_APPROVAL_MARK_LABELS,
   SGC_DOCUMENT_CATEGORIES,
@@ -193,6 +194,7 @@ export function SgcExpedientePanel({
   const aprobado =
     data.lifecycleStatus === SGC_LIFECYCLE_STATUSES.ACTIVE ||
     data.lifecycleStatus === SGC_LIFECYCLE_STATUSES.FINALIZED;
+  const cierreForzado = data.forcedFinalization?.completed ?? null;
   const contratoEnviado = (data.documents ?? []).some((d) => d.category === SGC_DOCUMENT_CATEGORIES.CONTRACT);
 
   return (
@@ -210,7 +212,20 @@ export function SgcExpedientePanel({
         ID SGC: <span className="font-mono">{data.contractId}</span>
       </p>
 
-      {data.steps.length > 0 && (
+      {/* Cerrado con contrato firmado: el SGC deja los pasos sin completar; mostrarlos como pendientes confunde. */}
+      {cierreForzado && (
+        <div className="flex items-start gap-2">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium">{CIERRE_SGC_TEXTOS.CERRADO_SIN_REVISION}</p>
+            <p className="text-[11px] text-muted-foreground">
+              {dateUtils.formatDateTime(cierreForzado.completedAt)} · {cierreForzado.operatorEmail}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {!cierreForzado && data.steps.length > 0 && (
         <div className="space-y-2">
           {data.steps.map((step, idx) => (
             <div key={step.code || `${idx}-${step.name}`} className="flex items-start gap-2">
@@ -377,11 +392,13 @@ export function SgcExpedientePanel({
         </div>
       ) : (
         <div className="space-y-2">
-          <p className="text-[11px] text-muted-foreground">
-            {contratoEnviado
-              ? "El contrato ya está en el SGC. Cuando el SGC lo apruebe, aquí podrás descargar el contrato firmado."
-              : "Antes de enviar: adjunta abajo el contrato del administrador y los documentos adjuntos del cliente. Después envíalos juntos al SGC."}
-          </p>
+          {!aprobado && (
+            <p className="text-[11px] text-muted-foreground">
+              {contratoEnviado
+                ? "El contrato ya está en el SGC. Cuando el SGC lo apruebe, aquí podrás descargar el contrato firmado."
+                : "Antes de enviar: adjunta abajo el contrato del administrador y los documentos adjuntos del cliente. Después envíalos juntos al SGC."}
+            </p>
+          )}
 
           {!contratoEnviado && !(tieneContratoAdmin && tieneAnexos) && (
             <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-700">
