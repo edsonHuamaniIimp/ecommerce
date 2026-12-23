@@ -21,6 +21,8 @@ import {
   SGC_OBSERVACION_ESTADOS,
   SGC_TITULOS_DOCUMENTO,
   ESTADOS_DOCUMENTO_SOLICITUD,
+  ORIGENES_DOCUMENTO,
+  TIPOS_DOCUMENTO_SOLICITUD,
 } from "@/lib/shared/constants";
 import { nombreArchivoSgc, sha256Hex } from "@/lib/shared/utils/sgc";
 const CONFIG: SgcIntegracionConfig = {
@@ -483,6 +485,27 @@ describe("SgcIntegracionApplicationService.subirAnexosDeSolicitud", () => {
     );
   });
 
+  it("envia todos los documentos adicionales, incluidos los que adjunto el Asociado", async () => {
+    const client = clientMock();
+    const adicional = (id: string, nombre: string, origen: string | null) => ({
+      id, url: `/uploads/${id}.pdf`, nombre, userId: "user-1", uploadedBy: null,
+      categoria: TIPOS_DOCUMENTO_SOLICITUD.ANEXO, requisito: null, origen, createdAt: new Date(),
+    });
+    const row = detalle({
+      userId: "user-1",
+      docsAdjuntos: [
+        adicional("d1", "carta.pdf", null),
+        adicional("d2", "carta (2).pdf", ORIGENES_DOCUMENTO.SUBIDO_ASOCIADO),
+        adicional("d3", "poder especial.pdf", ORIGENES_DOCUMENTO.SUBIDO_ASOCIADO),
+      ],
+    });
+    const svc = build(sgcRepoMock(), client, documentoOrigenMock(), solicitudRepoMock(row));
+
+    await svc.subirAnexosDeSolicitud("sol-1");
+
+    const titulos = vi.mocked(client.reservarSubida).mock.calls.map(([, reserva]) => reserva.title).sort();
+    expect(titulos).toEqual(["carta", "carta (2)", "poder especial"]);
+  });
   it("envia titulo legible y fileName del requisito (no el nombre random)", async () => {
     const client = clientMock();
     const url = "/uploads/1792421435025_jwc6v4.pdf";

@@ -3,7 +3,10 @@
  * Uso: node scripts/manuales/capturas-asociado.mjs [id-de-captura ...]
  */
 import { capturar, idDe } from "./captura.mjs";
-import { NUEVA, FIRMADA, POR_FIRMAR, NO_APTA, EN_SGC, FILAS, filtrarSolicitudes, porId, EXPEDIENTE, HISTORIAL, EDICION } from "./demo-solicitudes.mjs";
+import { NUEVA, FIRMADA, POR_FIRMAR, NO_APTA, EN_SGC, CON_ADICIONALES, FILAS, filtrarSolicitudes, porId, EXPEDIENTE, HISTORIAL, EDICION } from "./demo-solicitudes.mjs";
+
+/** Pagina que muestra solo la solicitud con documentos adicionales. */
+const VISTA_ADICIONALES = "adicionales";
 
 /* ---------- Capturas ---------- */
 const CAPTURAS = [
@@ -62,6 +65,7 @@ const CAPTURAS = [
   },
   {
     id: "07-observar",
+    vista: { width: 1440, height: 1480 },
     pasos: async (c) => {
       await c.revisar(NUEVA);
       const marca = c.ventana().getByText("Observar", { exact: true }).nth(1);
@@ -152,6 +156,18 @@ const CAPTURAS = [
       await c.tramo(null, ultimo);
     },
   },
+  {
+    id: "16-adjuntar-documentos",
+    ruta: `/dashboard/solicitudes?demo=${VISTA_ADICIONALES}`,
+    listo: (c) => c.fila(CON_ADICIONALES).waitFor({ timeout: 45000 }),
+    vista: { width: 1440, height: 1480 },
+    pasos: async (c) => {
+      await c.revisar(CON_ADICIONALES);
+      const boton = c.ventana().getByRole("button", { name: "Adjuntar más documentos" });
+      await c.resaltar(boton);
+      await c.tramo(c.documento("Carta de autorización"), boton);
+    },
+  },
 ];
 
 await capturar({
@@ -162,7 +178,8 @@ await capturar({
   capturas: CAPTURAS,
   datos: {
     "solicitudes/listar": (route) => {
-      const filas = filtrarSolicitudes(FILAS, route.request().url());
+      const adicionales = route.request().frame().url().includes(`demo=${VISTA_ADICIONALES}`);
+      const filas = adicionales ? [CON_ADICIONALES] : filtrarSolicitudes(FILAS, route.request().url());
       return { data: filas, total: filas.length, page: 1, perPage: 10, totalPages: 1 };
     },
     "solicitudes/detalle": (route) => porId(idDe(route)),

@@ -1028,6 +1028,8 @@ export const solicitudesController = {
     const raw = await request.json() as { docId: string };
     if (!raw.docId) return error(API_ERROR_CODES.VALIDATION, "docId requerido", 400);
     const documento = await services.solicitudes.repo.findDocumento(raw.docId);
+    const sinAcceso = documento ? await exigirAccesoABandejaPorId(session, documento.solicitudId) : null;
+    if (sinAcceso) return sinAcceso;
     await services.solicitudes.eliminarDocumento({ docId: raw.docId, userSub: session.sub, userPermissions: session.permissions });
     if (documento) await auditarOperacion(request, session, "eliminar-documento", documento.solicitudId, "Se eliminó un documento", { docId: raw.docId });
     return success({ ok: true });

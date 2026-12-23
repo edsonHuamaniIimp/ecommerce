@@ -27,7 +27,8 @@ import { TableSkeleton } from "@/components/shared/table-skeleton";
 import { ModificarSolicitudModal } from "./modificar-solicitud-modal";
 import { ClienteUploadModal } from "./cliente-upload-modal";
 import { RecortePlano, type RecortePlanoHandle } from "@/components/plano/recorte-plano";
-import { RESULTADOS_APROBACION, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_SOLICITUD, ESTADOS_REEVALUACION, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, MAESTRA_TABLAS, BADGE_STYLES, SGC_LIFECYCLE_STATUSES, SGC_OBSERVACION_ESTADOS, NIUBIZ_HABILITADO, TIPOS_DOCUMENTO_SOLICITUD, VISTAS_BANDEJA, PERMISSIONS } from "@/lib/shared/constants";
+import { esAnexoDelAsociado } from "@/lib/shared/utils/anexos-asociado";
+import { ANEXO_ASOCIADO_TEXTOS, RESULTADOS_APROBACION, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_SOLICITUD, ESTADOS_REEVALUACION, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, MAESTRA_TABLAS, BADGE_STYLES, SGC_LIFECYCLE_STATUSES, SGC_OBSERVACION_ESTADOS, NIUBIZ_HABILITADO, TIPOS_DOCUMENTO_SOLICITUD, VISTAS_BANDEJA, PERMISSIONS } from "@/lib/shared/constants";
 import { areasRevisionLocal, legalDelegadaAlSgc } from "@/lib/shared/utils/revision-areas";
 import { formatearPrecioSolicitud } from "@/lib/shared/utils/moneda";
 import { resumenTiposStand } from "@/lib/shared/utils/tipo-stand";
@@ -76,6 +77,7 @@ function contratoFirmadoReservaPendienteAprobacion(row: SolicitudRow) {
 /** Estado de la subsanacion local: que falta reemplazar/firmar y si ya se puede reenviar. */
 /** Solo se puede eliminar lo subido en la iteracion actual (posterior a la ultima revision). */
 function puedeEliminarDocumentoActual(row: SolicitudRow, doc: SolicitudRow["docsAdjuntos"][number]) {
+  if (esAnexoDelAsociado(doc)) return false;
   if (doc.estado && doc.estado !== ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO) return false;
   const ultimaRevision = (row.revisiones ?? []).reduce<string | Date | null>(
     (ultima, r) => (!ultima || dateUtils.isAfter(r.updatedAt, ultima) ? r.updatedAt : ultima),
@@ -1319,7 +1321,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                                   <FileText className="h-4 w-4 shrink-0 text-success" />
                                   <div className="min-w-0 flex-1">
                                     <a href={doc.url} target="_blank" className="block truncate font-medium text-success hover:underline">{doc.nombre}</a>
-                                    <span className="block truncate text-[10px] text-muted-foreground">{doc.uploadedBy ? `${doc.uploadedBy} · ` : ""}{dateUtils.formatDateTime(doc.createdAt)}</span>
+                                    <span className="block truncate text-[10px] text-muted-foreground">{esAnexoDelAsociado(doc) ? `${ANEXO_ASOCIADO_TEXTOS.SUBIDO_POR_IIMP} · ` : doc.uploadedBy ? `${doc.uploadedBy} · ` : ""}{dateUtils.formatDateTime(doc.createdAt)}</span>
                                   </div>
                                   {doc.estado === ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO && (
                                     <Badge className={`pointer-events-none shrink-0 text-[9px] ${BADGE_STYLES.WARNING}`} title={doc.motivoObservacion ?? undefined}><span>{documentoEstadoLabels[ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO]}</span></Badge>

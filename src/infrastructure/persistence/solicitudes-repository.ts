@@ -1458,7 +1458,7 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
   }
 
   async findDocumento(docId: string) {
-    const doc = await prisma.solicitudDocumento.findUnique({ where: { id: docId }, select: { id: true, userId: true, solicitudId: true, createdAt: true, estado: true, flgActivo: true } });
+    const doc = await prisma.solicitudDocumento.findUnique({ where: { id: docId }, select: { id: true, userId: true, solicitudId: true, createdAt: true, estado: true, flgActivo: true, categoria: true, origen: true } });
     return doc ?? null;
   }
 

@@ -3,7 +3,7 @@
 import { esSolicitudAdministrativa, esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
 import { useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription, Button, Badge, Textarea, Label, Dialog, DialogContent, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DialogFooter, DialogHeader, DialogTitle } from "@nrivera-iimp/ui-kit-iimp";
-import { AlertCircle, CheckCircle2, XCircle, Clock, UserCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, Pencil, Eye, Download, ExternalLink, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, CheckCircle2, XCircle, Clock, UserCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, Pencil, Eye, Download, ExternalLink, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import {
   REVISION_AREAS,
   REVISION_AREA_LABELS,
@@ -28,17 +28,20 @@ import {
   SOLICITUDES_DD_MENSAJES,
   FACTURACION_ANTICIPADA_TEXTOS,
   MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES,
+  ANEXO_ASOCIADO_TEXTOS,
   CARGA_FIRMA_ASOCIADO_TEXTOS,
   CIERRE_SGC_TEXTOS,
+  MOTIVOS_CARGA_ANEXO_ASOCIADO_MENSAJES,
   type ResultadoAprobacion,
 } from "@/lib/shared/constants";
+import { esAnexoDelAsociado, motivoNoCargaAnexoAsociado, puedeGestionarAnexosAsociado, puedeQuitarAnexoAsociado } from "@/lib/shared/utils/anexos-asociado";
 import { puedeAsociadoCargarContratoFirmado } from "@/lib/shared/utils/carga-firma-asociado";
 import { cierreSgcDisponible, motivoNoCierreSgc, puedeCerrarExpedienteSgc, type CierreSgcDisponible } from "@/lib/shared/utils/cierre-sgc";
 import { motivoNoFacturacionAnticipada, pendienteAprobacionLegal } from "@/lib/shared/utils/facturacion-anticipada";
 import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { useMaestraLabels } from "@/hooks/use-maestra-labels";
 import { areasRevisionLocal, legalDelegadaAlSgc } from "@/lib/shared/utils/revision-areas";
-import { anexosBloqueantesFaltantes, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, contratoFirmadoSubidoPorAsociado, esObservacionSgcContrato, hayContratoAdminNuevoParaFirmar, hayFirmadoPosteriorAlContratoCorregido, modoSubsanacionEfectivo, rechazoEsperaFirmaCliente, sgcObservacionesAbiertas } from "@/lib/shared/utils/solicitud-documentos";
+import { anexosBloqueantesFaltantes, claveDocumentoLogico, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, contratoFirmadoSubidoPorAsociado, esObservacionSgcContrato, hayContratoAdminNuevoParaFirmar, hayFirmadoPosteriorAlContratoCorregido, modoSubsanacionEfectivo, rechazoEsperaFirmaCliente, sgcObservacionesAbiertas } from "@/lib/shared/utils/solicitud-documentos";
 import { solicitudesService } from "@/lib/client/api/services/solicitudes-service";
 import { contratosService } from "@/lib/client/api/services/contratos-service";
 import { sgcService } from "@/lib/client/api/services/sgc-service";
@@ -133,6 +136,8 @@ export function SolicitudReview({
   /** Si el SGC admite cerrar el expediente con el contrato firmado (llega con el detalle del expediente). */
   const [cierreSgc, setCierreSgc] = useState<CierreSgcDisponible | null>(null);
   const [pasandoFacturacion, setPasandoFacturacion] = useState(false);
+  /** Documento adicional que se esta quitando. */
+  const [quitandoDoc, setQuitandoDoc] = useState<string | null>(null);
   /** Documento en vista previa (modal en la misma vista). */
   const [previewDoc, setPreviewDoc] = useState<{ url: string; nombre: string } | null>(null);
   /** Copia local para reflejar de inmediato los documentos recien subidos. */
@@ -257,6 +262,27 @@ export function SolicitudReview({
       onSaved(fresh);
     } catch {
       onSaved(row);
+    }
+  };
+
+  /** Quita un documento adicional que el Asociado subio por error (antes de su aprobacion). */
+  const quitarAnexoAsociado = async (doc: { id: string; nombre: string }) => {
+    const ok = await confirm({
+      title: ANEXO_ASOCIADO_TEXTOS.QUITAR_TITULO,
+      description: `${doc.nombre}. ${ANEXO_ASOCIADO_TEXTOS.QUITAR_DESCRIPCION}`,
+      confirmLabel: ANEXO_ASOCIADO_TEXTOS.QUITAR,
+      destructive: true,
+    });
+    if (!ok) return;
+    setQuitandoDoc(doc.id);
+    try {
+      await solicitudesService.eliminarDocumento(doc.id);
+      toast.success(ANEXO_ASOCIADO_TEXTOS.QUITADO);
+      await refrescarDocumentos();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo quitar el documento");
+    } finally {
+      setQuitandoDoc(null);
     }
   };
 
@@ -517,15 +543,18 @@ export function SolicitudReview({
   /* Cliente + Gerencia en una regular aprueba sin la revision del Asociado: exige DD APTA (sin bypass). */
   const motivoBloqueoFirmaAmbos =
     !esReservaEmpresa && (ddCargando || ddBloqueado) ? CARGA_FIRMA_ASOCIADO_TEXTOS.DD_NO_APTA_AMBOS : null;
-  const puedeSubirAnexoAsociado =
-    esReservaEmpresa &&
-    row.sgcEnabled &&
-    currentArea === REVISION_AREAS.ASOCIADO &&
-    (isAdmin || canReview);
   const todasAprobadas = areas.every((area) => {
     const rev = getRevision(row, area);
     return rev?.estado === RESULTADOS_APROBACION.APROBADO;
   });
+  /* Documentos adicionales: regla unica con el servidor. Una regular ya aprobada por el Asociado los adjunta en el
+     paso Legal (SGC), donde se ve si el SGC todavia los recibe. */
+  const gestionaAnexos = puedeGestionarAnexosAsociado(userPermissions);
+  const motivoNoAnexo = motivoNoCargaAnexoAsociado(row);
+  const puedeSubirAnexoAsociado =
+    row.sgcEnabled &&
+    currentArea === REVISION_AREAS.ASOCIADO &&
+    (esReservaEmpresa ? isAdmin || canReview : gestionaAnexos && !todasAprobadas && motivoNoAnexo === null);
   /* Persiste el paso seleccionado durante la sesion (recarga/reapertura del detalle). */
   useEffect(() => {
     try {
@@ -718,7 +747,7 @@ export function SolicitudReview({
 
         {/* Client documents */}
         {(() => {
-          const docs: Array<{ id?: string; url: string; nombre: string; fecha?: string; origen: string; origenDocumento?: string | null; uploadedBy?: string | null; categoria?: string; requisito?: string | null; estado?: string | null; motivoObservacion?: string | null; userId?: string | null }> = [];
+          const docs: Array<{ id?: string; url: string; nombre: string; fecha?: string; origen: string; origenDocumento?: string | null; uploadedBy?: string | null; categoria?: string; requisito?: string | null; sgcTitle?: string | null; sgcPieceId?: string | null; estado?: string | null; motivoObservacion?: string | null; userId?: string | null }> = [];
 
           // Single-stand: documentos JSON field (client-submitted at solicitud creation)
           const jsonDocs = (row.documentos as string[]) ?? [];
@@ -729,7 +758,7 @@ export function SolicitudReview({
           // Docs del flujo nuevo (cliente y administrador): todos son observables
           const adjuntos = docsAdjuntosLocales ?? [];
           for (const d of adjuntos) {
-            docs.push({ id: d.id, url: d.url, nombre: d.nombre, fecha: d.createdAt, origen: "adjunto", origenDocumento: d.origen, uploadedBy: d.uploadedBy, categoria: d.categoria ?? undefined, requisito: d.requisito, estado: d.estado, motivoObservacion: d.motivoObservacion, userId: d.userId });
+            docs.push({ id: d.id, url: d.url, nombre: d.nombre, fecha: d.createdAt, origen: "adjunto", origenDocumento: d.origen, uploadedBy: d.uploadedBy, categoria: d.categoria ?? undefined, requisito: d.requisito, sgcTitle: d.sgcTitle, sgcPieceId: d.sgcPieceId, estado: d.estado, motivoObservacion: d.motivoObservacion, userId: d.userId });
           }
 
           // Re-evaluacion documents
@@ -752,9 +781,7 @@ export function SolicitudReview({
           const grupoDe = (d: (typeof unique)[number]): string => {
             if (d.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO) return "contrato-admin";
             if (d.categoria === TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO) return "contrato-firmado";
-            if (d.requisito) return `requisito:${d.requisito}`;
-            if (d.categoria) return `categoria:${d.categoria}`;
-            return `documento:${d.url}`;
+            return claveDocumentoLogico(d);
           };
           const porGrupo = new Map<string, typeof unique>();
           for (const d of unique) {
@@ -776,9 +803,7 @@ export function SolicitudReview({
                   ? subidoPorAsociado
                     ? "Contrato firmado (subido por Asociado)"
                     : "Contrato firmado (cliente)"
-                  : key === `categoria:${TIPOS_DOCUMENTO_SOLICITUD.ANEXO}`
-                    ? "Documentos anexos"
-                    : etiquetaRequisito(actual.requisito) ?? actual.nombre;
+                  : etiquetaRequisito(actual.requisito) ?? actual.nombre;
               return { key, actual, anteriores, etiqueta, fecha: fechaMs(ordenadas[0]!) };
             })
             .sort((a, b) => {
@@ -797,6 +822,7 @@ export function SolicitudReview({
 
           const accionesDoc = (doc: (typeof unique)[number], grupoKey?: string) => {
             const esContratoAdmin = grupoKey === "contrato-admin";
+            const docId = doc.id;
             const wordUrl = esContratoAdmin ? urlWordDesdePdf(doc.url) : null;
             return (
               <div className="flex shrink-0 items-center gap-0.5">
@@ -854,6 +880,20 @@ export function SolicitudReview({
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
                 </Button>
+                {docId && gestionaAnexos && puedeQuitarAnexoAsociado(row, { categoria: doc.categoria, origen: doc.origenDocumento, estado: doc.estado }) && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive"
+                    title={ANEXO_ASOCIADO_TEXTOS.QUITAR_TITULO}
+                    aria-label={`${ANEXO_ASOCIADO_TEXTOS.QUITAR} ${doc.nombre}`}
+                    disabled={quitandoDoc !== null}
+                    onClick={() => { void quitarAnexoAsociado({ id: docId, nombre: doc.nombre }); }}
+                  >
+                    {quitandoDoc === docId ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                  </Button>
+                )}
               </div>
             );
           };
@@ -936,7 +976,11 @@ export function SolicitudReview({
                             {grupo.key === "contrato-firmado" && (actual.origenDocumento === ORIGENES_DOCUMENTO.SUBIDO_ASOCIADO
                               ? `Subido por el Asociado${actual.uploadedBy ? ` (${actual.uploadedBy})` : ""} · `
                               : "Firmado por el cliente · ")}
-                            {actual.nombre}
+                            {esAnexoDelAsociado({ categoria: actual.categoria, origen: actual.origenDocumento })
+                              ? `Subido por el Asociado${actual.uploadedBy ? ` (${actual.uploadedBy})` : ""}`
+                              : grupo.etiqueta === actual.nombre && actual.uploadedBy
+                                ? `Subido por ${actual.uploadedBy}`
+                                : actual.nombre}
                           </p>
                           {actual.motivoObservacion && actual.estado === ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO && (
                             <p className="truncate text-[10px] text-warning">Observado: {actual.motivoObservacion}</p>
@@ -1098,17 +1142,24 @@ export function SolicitudReview({
                     Resubir contrato generado (plantilla)
                   </Button>
                 )}
-                <SgcDocumentoUpload
-                  solicitudId={row.id}
-                  tipo={TIPOS_DOCUMENTO_SOLICITUD.ANEXO}
-                  titulo="Documentos adjuntos"
-                  hint={ANEXOS_REQUERIDOS.map((a) => a.label)}
-                  archivos={anexosSolicitud}
-                  ctaVacio="Adjuntar los documentos requeridos"
-                  ctaConArchivos="Adjuntar más documentos"
-                  vacioTexto="Aún no adjuntaste los documentos requeridos."
-                  onAttached={() => onSaved(row)}
-                />
+                {motivoNoAnexo !== null ? (
+                  <p className="rounded-md border border-info/30 bg-info/10 px-3 py-2 text-[11px] text-muted-foreground">
+                    {MOTIVOS_CARGA_ANEXO_ASOCIADO_MENSAJES[motivoNoAnexo]}
+                  </p>
+                ) : gestionaAnexos && (
+                  <SgcDocumentoUpload
+                    solicitudId={row.id}
+                    tipo={TIPOS_DOCUMENTO_SOLICITUD.ANEXO}
+                    titulo={ANEXO_ASOCIADO_TEXTOS.TITULO}
+                    hint={[sgcSubsanable ? ANEXO_ASOCIADO_TEXTOS.AYUDA_DEVUELTO : ANEXO_ASOCIADO_TEXTOS.AYUDA_POR_ENVIAR]}
+                    archivos={anexosSolicitud}
+                    ctaVacio={ANEXO_ASOCIADO_TEXTOS.ACCION_VACIO}
+                    ctaConArchivos={ANEXO_ASOCIADO_TEXTOS.ACCION}
+                    vacioTexto={ANEXO_ASOCIADO_TEXTOS.VACIO}
+                    subirAnexoAsociado
+                    onAttached={() => { void refrescarDocumentos(); }}
+                  />
+                )}
               </>
             )}
             {todasAprobadas && requiereSgc && !sgcOk && !facturacionAnticipadaPendiente && (
@@ -1215,12 +1266,12 @@ export function SolicitudReview({
           <SgcDocumentoUpload
             solicitudId={row.id}
             tipo={TIPOS_DOCUMENTO_SOLICITUD.ANEXO}
-            titulo="Documentos anexos"
-            hint={["Documentos del cliente que se enviarán al SGC junto con el contrato."]}
+            titulo={ANEXO_ASOCIADO_TEXTOS.TITULO}
+            hint={[esReservaEmpresa ? ANEXO_ASOCIADO_TEXTOS.AYUDA_ADMINISTRATIVA : ANEXO_ASOCIADO_TEXTOS.AYUDA_ASOCIADO]}
             archivos={anexosSolicitud}
-            ctaVacio="Adjuntar documento anexo"
-            ctaConArchivos="Adjuntar más documentos"
-            vacioTexto="Aún no hay documentos anexos."
+            ctaVacio={ANEXO_ASOCIADO_TEXTOS.ACCION_VACIO}
+            ctaConArchivos={ANEXO_ASOCIADO_TEXTOS.ACCION}
+            vacioTexto={ANEXO_ASOCIADO_TEXTOS.VACIO}
             subirAnexoAsociado
             onAttached={() => { void refrescarDocumentos(); }}
           />

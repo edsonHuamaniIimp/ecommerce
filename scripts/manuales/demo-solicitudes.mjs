@@ -81,8 +81,17 @@ export const EN_COBRANZA = solicitud("a7b8c9d0", {
   contratoHabilitado: true, docs: [...ANEXOS, CONTRATO_ADMIN, CONTRATO_FIRMADO], sgcEstadoEnvio: "creado", sgcLifecycleStatus: "active",
   sgcStage: "validity", sgcDocumentosEnviados: true, tieneFacturacion: true, facturacionId: "fact-demo",
 });
+/** Con documentos adicionales: uno del cliente y uno que adjunto el Asociado (no va en FILAS: solo su captura). */
+export const CON_ADICIONALES = solicitud("b8c9d0e1", {
+  empresa: "EMPRESA DEMO S.A.C.", stand: "E-90",
+  docs: [
+    ...ANEXOS,
+    doc("poder-especial", { nombre: "Poder especial.pdf" }),
+    doc("carta-stand", { nombre: "Carta de autorización.pdf", origen: "subido_asociado", uploadedBy: "asociado@iimp.org.pe", createdAt: FIRMA }),
+  ],
+});
 export const FILAS = [NUEVA, FIRMADA, POR_FIRMAR, NO_APTA, OBSERVADA, EN_SGC, EN_COBRANZA];
-export const porId = (id) => FILAS.find((f) => f.id === id) ?? NUEVA;
+export const porId = (id) => [...FILAS, CON_ADICIONALES].find((f) => f.id === id) ?? NUEVA;
 
 const paso = (code, name, position, status) => ({ code, name, kind: "approval", position, status, areaId: null, completedBy: null });
 export const EXPEDIENTE = {

@@ -1973,6 +1973,50 @@ export const CARGA_FIRMA_ASOCIADO_TEXTOS = {
 } as const;
 
 /**
+ * Motivos por los que el Asociado NO puede adjuntar documentos adicionales a una solicitud regular. El SGC solo
+ * recibe archivos en borrador, devuelto o rechazado: mientras Legal revisa responde 409 y el archivo no viajaria.
+ */
+export const MOTIVOS_CARGA_ANEXO_ASOCIADO = {
+  DADA_DE_BAJA: "dada_de_baja",
+  RECHAZADA: "rechazada",
+  EN_REVISION_LEGAL: "en_revision_legal",
+  APROBADA_LEGAL: "aprobada_legal",
+} as const;
+
+export type MotivoCargaAnexoAsociado = (typeof MOTIVOS_CARGA_ANEXO_ASOCIADO)[keyof typeof MOTIVOS_CARGA_ANEXO_ASOCIADO];
+
+export const MOTIVOS_CARGA_ANEXO_ASOCIADO_MENSAJES: Record<MotivoCargaAnexoAsociado, string> = {
+  [MOTIVOS_CARGA_ANEXO_ASOCIADO.DADA_DE_BAJA]: "La solicitud está dada de baja: no admite más documentos.",
+  [MOTIVOS_CARGA_ANEXO_ASOCIADO.RECHAZADA]: "La solicitud está rechazada: no admite más documentos.",
+  [MOTIVOS_CARGA_ANEXO_ASOCIADO.EN_REVISION_LEGAL]:
+    "Legal está revisando el expediente en el SGC. Podrás adjuntar más documentos si lo devuelve.",
+  [MOTIVOS_CARGA_ANEXO_ASOCIADO.APROBADA_LEGAL]: "Legal ya aprobó el expediente en el SGC: no admite más documentos.",
+};
+
+/** Textos de los documentos adicionales que adjunta el Asociado. */
+export const ANEXO_ASOCIADO_TEXTOS = {
+  TITULO: "Documentos anexos",
+  VACIO: "Aún no hay documentos anexos.",
+  ACCION_VACIO: "Adjuntar documento anexo",
+  ACCION: "Adjuntar más documentos",
+  AYUDA_ADMINISTRATIVA: "Documentos del cliente que se enviarán al SGC junto con el contrato.",
+  AYUDA_ASOCIADO: "Se envían al SGC junto con el contrato cuando el Asociado aprueba.",
+  AYUDA_POR_ENVIAR: "Después de adjuntar, envíalos con el botón de envío al SGC de esta sección.",
+  AYUDA_DEVUELTO: "Se envían en el próximo reenvío. Si Legal pidió un documento puntual, solo se envía ese.",
+  SUBIDO_POR_IIMP: "Subido por el IIMP",
+  QUITAR: "Quitar",
+  QUITAR_TITULO: "Quitar documento",
+  QUITAR_DESCRIPCION: "El documento dejará de verse en la solicitud y no se enviará al SGC. Quedará registrado quién lo quitó.",
+  QUITADO: "Documento quitado",
+  SOLO_ADICIONALES: "Esta carga solo admite documentos adicionales; la Ficha RUC, la Vigencia de Poder y el DNI los sube el cliente.",
+  NO_QUITAR_CLIENTE: "Este documento lo subió el IIMP: no puedes eliminarlo.",
+  FUERA_DE_VENTANA_QUITAR: "Solo se puede quitar antes de que el Asociado apruebe la solicitud.",
+} as const;
+
+/** Largo maximo del nombre de un documento de la solicitud (columna `solicitud_documento.nombre`). */
+export const DOCUMENTO_SOLICITUD_NOMBRE_MAX_CARACTERES = 200;
+
+/**
  * Motivos por los que una solicitud regular NO se puede cerrar en el SGC con el contrato firmado (finalizacion forzada,
  * guia del SGC §12). Son las reglas propias; ademas el SGC informa en `forcedFinalization` si el expediente lo admite.
  */

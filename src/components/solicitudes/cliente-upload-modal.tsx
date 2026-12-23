@@ -9,7 +9,8 @@ import { contratosService } from "@/lib/client/api/services/contratos-service";
 import { perfilService } from "@/lib/client/api/services/perfil-service";
 import { portalEmpresaService } from "@/lib/client/api/services/portal-empresa-service";
 import { uploadService } from "@/lib/client/api/services/upload-service";
-import { ANEXOS_BLOQUEANTES, ANEXOS_OTROS_EXTENSIONES, ANEXOS_REQUERIDOS, ANEXOS_UPLOAD_EXTENSIONES_TODAS, ANEXOS_UPLOAD_MAX_BYTES, ESTADOS_DOCUMENTO_SOLICITUD, FIRMA_PERFIL_EXTENSIONES, FIRMA_PERFIL_MAX_BYTES, ORIGENES_DOCUMENTO, TIPOS_DOCUMENTO_SOLICITUD, SGC_OBSERVACION_ESTADOS, extensionesPermitidasAnexo } from "@/lib/shared/constants";
+import { esAnexoDelAsociado } from "@/lib/shared/utils/anexos-asociado";
+import { ANEXO_ASOCIADO_TEXTOS, ANEXOS_BLOQUEANTES, ANEXOS_OTROS_EXTENSIONES, ANEXOS_REQUERIDOS, ANEXOS_UPLOAD_EXTENSIONES_TODAS, ANEXOS_UPLOAD_MAX_BYTES, ESTADOS_DOCUMENTO_SOLICITUD, FIRMA_PERFIL_EXTENSIONES, FIRMA_PERFIL_MAX_BYTES, ORIGENES_DOCUMENTO, TIPOS_DOCUMENTO_SOLICITUD, SGC_OBSERVACION_ESTADOS, extensionesPermitidasAnexo } from "@/lib/shared/constants";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
 import { mensajeVisibleObservacionSgc, repararTextoSgc, tituloVisibleObservacionSgc } from "@/lib/shared/utils/sgc";
 import { ComentarioAreaLegalSgc } from "@/components/sgc/comentario-area-legal-sgc";
@@ -102,7 +103,8 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
     (ultima, r) => (!ultima || dateUtils.isAfter(r.updatedAt, ultima) ? r.updatedAt : ultima),
     null,
   );
-  const puedeEliminarDoc = (doc: { estado?: string | null; createdAt: string | Date }) =>
+  const puedeEliminarDoc = (doc: { estado?: string | null; createdAt: string | Date; categoria?: string | null; origen?: string | null }) =>
+    !esAnexoDelAsociado(doc) &&
     (!doc.estado || doc.estado === ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO) &&
     (!ultimaRevision || dateUtils.isAfter(doc.createdAt, ultimaRevision));
   const [error, setError] = useState<string | null>(null);
@@ -1094,7 +1096,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
                   <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1">
                     <a href={doc.url} target="_blank" className="block truncate font-medium text-primary hover:underline">{doc.nombre}</a>
-                    <span className="block truncate text-[10px] text-muted-foreground">{doc.uploadedBy ? `${doc.uploadedBy} · ` : ""}{dateUtils.formatDateTime(doc.createdAt)}</span>
+                    <span className="block truncate text-[10px] text-muted-foreground">{esAnexoDelAsociado(doc) ? `${ANEXO_ASOCIADO_TEXTOS.SUBIDO_POR_IIMP} · ` : doc.uploadedBy ? `${doc.uploadedBy} · ` : ""}{dateUtils.formatDateTime(doc.createdAt)}</span>
                   </div>
                   {firmadoAnterior && doc.id === firmadoActivo?.id && (
                     <Badge className="pointer-events-none shrink-0 text-[9px] bg-muted text-muted-foreground border-border">

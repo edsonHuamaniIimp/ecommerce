@@ -46,7 +46,7 @@ import {
   TIPOS_DOCUMENTO_SOLICITUD,
 } from "@/lib/shared/constants";
 import type { SgcDocumentCategory, SgcIntentoOrigen } from "@/lib/shared/constants";
-import { construirIdempotencyKey, debeActualizarMotivoDevolucion, debeNotificarDevolucionSgc, extensionArchivo, extraerDocumentosLegacy, documentosAvisoDevolucionSgc, motivoDevolucionVigente, nombreArchivoSgc, normalizarObservacionesSgc, ordenarParaReconciliar, recortarTextoSgc, sha256Hex, tituloSgcDocumento } from "@/lib/shared/utils/sgc";
+import { construirIdempotencyKey, debeActualizarMotivoDevolucion, debeNotificarDevolucionSgc, extensionArchivo, extraerDocumentosLegacy, documentosAvisoDevolucionSgc, motivoDevolucionVigente, nombreArchivoSgc, normalizarObservacionesSgc, normalizarTituloSgc, ordenarParaReconciliar, recortarTextoSgc, sha256Hex, tituloSgcDocumento } from "@/lib/shared/utils/sgc";
 import type { DocumentoUrl } from "@/lib/shared/utils/sgc";
 import type { SolicitudRow } from "@/domain/models/entities";
 import { mapSolicitudToExpediente } from "@/lib/shared/mappers/sgc";
@@ -65,16 +65,6 @@ export interface SgcIntegracionConfig {
 }
 
 const MAX_ERROR_LENGTH = 500;
-
-/** Normaliza un titulo para emparejar documentos locales con piezas del SGC. */
-function normalizarTituloSgc(valor: string | null | undefined): string {
-  return (valor ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, " ");
-}
 
 /**
  * Orquesta la creacion del expediente en el SGC a partir de una solicitud

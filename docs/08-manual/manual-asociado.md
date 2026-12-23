@@ -3,8 +3,8 @@
 > **Tema:** Solicitudes de alquiler regulares
 > **Sistema:** Portal de Reserva de Stands del IIMP
 > **Dirigido a:** Área de Asociados
-> **Versión:** 1.1
-> **Fecha:** 22 de diciembre de 2026
+> **Versión:** 1.2
+> **Fecha:** 23 de diciembre de 2026
 
 ## 1. Para qué sirve este manual
 
@@ -22,6 +22,7 @@ Explica cómo revisar una solicitud de alquiler de stand, desde que el cliente l
 |---|---|---|
 | 1.0 | 22/12/2026 | Primera versión: solicitudes de alquiler regulares. |
 | 1.1 | 22/12/2026 | Diagrama de estados y reevaluación de una solicitud rechazada. |
+| 1.2 | 23/12/2026 | Adjuntar más documentos a una solicitud. |
 
 ## 2. El proceso completo
 
@@ -251,6 +252,31 @@ El cliente lo pide desde **Mis reservas** y explica el motivo. En la fila de la 
 
 > **Importante:** El portal no comprueba si otra empresa ya reservó el stand. Confírmalo antes de aceptar.
 
+### 5.7 Adjuntar más documentos
+
+Úsalo si el cliente te entrega por correo un documento **adicional**, por ejemplo una carta o un poder especial. La Ficha RUC, la Vigencia de Poder y el DNI los sube el cliente.
+
+1. Abre **Revisar** y baja hasta **Documentos anexos**.
+2. Pulsa **Adjuntar más documentos** y elige uno o varios archivos.
+
+![Adjuntar más documentos](img-asociado/16-adjuntar-documentos.png)
+
+*Figura 15. Bloque Documentos anexos.*
+
+Acepta PDF, Word (.docx), Excel (.xlsx) e imágenes, de hasta 25 MB cada uno. Adjuntar no aprueba nada: después revisa y aprueba como siempre.
+
+| Momento | ¿Se puede? | Qué pasa con el archivo |
+|---|---|---|
+| Antes de aprobar | Sí | Se envía al SGC con el contrato cuando apruebas. |
+| Aprobada, sin enviar a Legal | Sí, en **Área legal** | Envíalo con el botón de envío al SGC de ese paso. |
+| Legal está revisando | No | Espera a que Legal la devuelva. |
+| Legal la devolvió | Sí, en **Área legal** | Va en el próximo reenvío. Si Legal pidió un documento puntual, solo va ese. |
+| Rechazada, dada de baja o aprobada por Legal | No | La solicitud ya no recibe archivos. |
+
+- **Si te equivocaste de archivo:** pulsa el ícono del tacho en el documento. Solo se puede antes de aprobar.
+- **Si repites el nombre:** el portal agrega un número, por ejemplo *carta (2).pdf*, para que lleguen los dos.
+- **Qué ve el cliente:** ve el documento como **Subido por el IIMP** y no lo puede eliminar. No recibe un correo.
+
 ## 6. Dar seguimiento
 
 La bandeja muestra un estado corto. El detalle muestra la **etapa**, que es más precisa.
@@ -275,13 +301,13 @@ Para saber quién hizo cada cambio y cuándo, abre el detalle y entra a **Histor
 
 ![Historial](img-asociado/15-historial.png)
 
-*Figura 15. Historial de una solicitud.*
+*Figura 16. Historial de una solicitud.*
 
 ### 6.1 Estados de la solicitud
 
 ![Estados de la solicitud](../09-procesos/01-1-solicitud-estados.png)
 
-*Figura 16. Estados de una solicitud regular y qué los cambia.*
+*Figura 17. Estados de una solicitud regular y qué los cambia.*
 
 ## 7. Qué pedir a otras áreas
 
@@ -300,6 +326,8 @@ Para saber quién hizo cada cambio y cuándo, abre el detalle y entra a **Histor
 **No veo el botón Enviar contrato.** El contrato ya fue enviado o la solicitud ya no está pendiente. Si el botón aparece apagado, la empresa no está APTA.
 
 **No veo el botón Subir contrato firmado.** Aún no existe el contrato, ya aprobaste la solicitud o ya está en el SGC. Si está en el SGC, usa la sección 5.3.
+
+**No veo el botón Adjuntar más documentos.** Ya aprobaste la solicitud: búscalo en **Área legal**. Si Legal la está revisando, espera a que la devuelva.
 
 **Aprobé por error.** Si el expediente está en revisión legal, no puedes cambiar el estado. Avisa a Legal para que lo devuelva.
 

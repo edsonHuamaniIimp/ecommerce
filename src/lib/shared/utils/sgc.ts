@@ -218,6 +218,16 @@ export function tituloSgcDocumento(nombreOriginal: string, requisito?: string | 
   return sinExtension || "Documento adicional";
 }
 
+/** Titulo de un documento sin tildes, mayusculas ni espacios repetidos, para comparar con los del SGC. */
+export function normalizarTituloSgc(valor: string | null | undefined): string {
+  return (valor ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
 /** Nombre fisico unico y legible que se envia al SGC para un anexo. */
 export function nombreArchivoSgc(params: {
   titulo: string;

@@ -125,3 +125,26 @@ describe("archivoUtils.idGoogleDrive / urlVistaPrevia", () => {
     expect(archivoUtils.urlVistaPrevia("/uploads/dd/ficha.pdf")).toBe("/uploads/dd/ficha.pdf");
   });
 });
+
+describe("archivoUtils.nombreSinRepetir", () => {
+  it("deja igual un nombre que no existe", () => {
+    expect(archivoUtils.nombreSinRepetir("carta.pdf", ["ficha.pdf"])).toBe("carta.pdf");
+    expect(archivoUtils.nombreSinRepetir("carta.pdf", [])).toBe("carta.pdf");
+  });
+
+  it("agrega un numero si ya existe, aunque cambie la extension, la mayuscula o la tilde", () => {
+    expect(archivoUtils.nombreSinRepetir("carta.pdf", ["carta.pdf"])).toBe("carta (2).pdf");
+    expect(archivoUtils.nombreSinRepetir("Autorización.pdf", ["AUTORIZACION.png"])).toBe("Autorización (2).pdf");
+    expect(archivoUtils.nombreSinRepetir("carta.pdf", ["carta.pdf", "carta (2).pdf"])).toBe("carta (3).pdf");
+  });
+
+  it("respeta el largo maximo sin perder la extension ni el numero", () => {
+    const largo = `${"a".repeat(300)}.pdf`;
+    const primero = archivoUtils.nombreSinRepetir(largo, [], 200);
+    expect(primero).toHaveLength(200);
+    expect(primero.endsWith(".pdf")).toBe(true);
+    const segundo = archivoUtils.nombreSinRepetir(largo, [primero], 200);
+    expect(segundo).toHaveLength(200);
+    expect(segundo.endsWith(" (2).pdf")).toBe(true);
+  });
+});

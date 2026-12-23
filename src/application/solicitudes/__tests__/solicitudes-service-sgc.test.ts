@@ -1195,3 +1195,133 @@ describe("SolicitudesApplicationService - revision completa por vinculo del SGC 
     expect(repo.marcarOrdenPago).not.toHaveBeenCalled();
   });
 });
+
+describe("documentos adicionales del Asociado en solicitudes regulares", () => {
+  const documento = (overrides: Partial<SolicitudRow["docsAdjuntos"][number]> = {}): SolicitudRow["docsAdjuntos"][number] => ({
+    id: "doc-1",
+    url: "/uploads/carta.pdf",
+    nombre: "carta.pdf",
+    userId: "user-1",
+    uploadedBy: "asociado@iimp.org.pe",
+    categoria: TIPOS_DOCUMENTO_SOLICITUD.ANEXO,
+    requisito: null,
+    origen: ORIGENES_DOCUMENTO.SUBIDO_ASOCIADO,
+    estado: ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO,
+    createdAt: new Date("2026-12-20T10:00:00.000Z"),
+    ...overrides,
+  });
+  const regular = (overrides: Partial<SolicitudRow> = {}) =>
+    detalleMultistand({
+      tipo: null,
+      flgActivo: true,
+      estadoSolicitud: ESTADOS_SOLICITUD.PENDIENTE,
+      sgcEnabled: true,
+      sgcEstadoEnvio: null,
+      sgcLifecycleStatus: null,
+      sgcStage: null,
+      sgcDocumentosEnviados: false,
+      docsAdjuntos: [],
+      revisiones: [revision(REVISION_AREAS.ASOCIADO, RESULTADOS_APROBACION.PENDIENTE)],
+      ...overrides,
+    });
+  const carga = (extra: Record<string, unknown> = {}) => ({
+    solicitudId: "sol-1",
+    url: "/uploads/carta-nueva.pdf",
+    nombre: "carta.pdf",
+    userSub: "asociado-1",
+    userEmail: "asociado@iimp.org.pe",
+    userPermissions: [PERMISSIONS.SOLICITUDES_REVIEW_ASOCIADO],
+    tipo: TIPOS_DOCUMENTO_SOLICITUD.ANEXO,
+    subirAnexoAsociado: true,
+    ...extra,
+  });
+  const preparar = (detalle: SolicitudRow) => {
+    const repo = repoMock(REVISION_AREAS.ASOCIADO, RESULTADOS_APROBACION.PENDIENTE);
+    repo.detalle = vi.fn().mockResolvedValue(detalle);
+    return { repo, svc: new SolicitudesApplicationService(repo, sgcMock()) };
+  };
+
+  it("se registra a nombre del cliente, con el Asociado como autor y sin aprobar nada", async () => {
+    const { repo, svc } = preparar(regular());
+
+    await svc.uploadDocumento(carga());
+
+    expect(repo.crearDocumentoAdjunto).toHaveBeenCalledWith(
+      "sol-1", "/uploads/carta-nueva.pdf", "carta.pdf", "user-1", "asociado@iimp.org.pe",
+      TIPOS_DOCUMENTO_SOLICITUD.ANEXO, null, null, undefined, ORIGENES_DOCUMENTO.SUBIDO_ASOCIADO,
+    );
+    expect(repo.crearOActualizarRevision).not.toHaveBeenCalled();
+    expect(repo.marcarDocumentosReemplazados).not.toHaveBeenCalled();
+    expect(repo.marcarDocumentosReemplazadosPorIds).not.toHaveBeenCalled();
+  });
+
+  it("un nombre repetido recibe un numero para que ambos lleguen al SGC", async () => {
+    const { repo, svc } = preparar(regular({ docsAdjuntos: [documento()] }));
+
+    await svc.uploadDocumento(carga());
+
+    expect(vi.mocked(repo.crearDocumentoAdjunto).mock.calls[0]?.[2]).toBe("carta (2).pdf");
+  });
+
+  it("devuelta por Legal: se puede adjuntar", async () => {
+    const { repo, svc } = preparar(
+      regular({ estadoSolicitud: ESTADOS_SOLICITUD.OBSERVADO, sgcEstadoEnvio: "creado", sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.OBSERVED, sgcStage: SGC_STAGES.INTERNAL_REVIEW }),
+    );
+
+    await svc.uploadDocumento(carga());
+
+    expect(repo.crearDocumentoAdjunto).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Legal revisando", { sgcEstadoEnvio: "creado", sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.DRAFT, sgcStage: SGC_STAGES.INTERNAL_REVIEW }, /Legal está revisando/],
+    ["aprobada por Legal", { sgcEstadoEnvio: "creado", sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE, sgcStage: SGC_STAGES.VALIDITY }, /Legal ya aprobó/],
+    ["rechazada", { estadoSolicitud: ESTADOS_SOLICITUD.RECHAZADO }, /rechazada/],
+    ["dada de baja", { flgActivo: false }, /dada de baja/],
+  ])("%s: responde el motivo y no registra nada", async (_caso, datos, mensaje) => {
+    const { repo, svc } = preparar(regular(datos));
+
+    await expect(svc.uploadDocumento(carga())).rejects.toThrow(mensaje);
+    expect(repo.crearDocumentoAdjunto).not.toHaveBeenCalled();
+  });
+
+  it("no admite los documentos obligatorios, otros formatos ni a quien no es Asociado", async () => {
+    const { repo, svc } = preparar(regular());
+
+    await expect(svc.uploadDocumento(carga({ requisito: ANEXOS_KEYS.FICHA_RUC }))).rejects.toThrow(/solo admite documentos adicionales/);
+    await expect(svc.uploadDocumento(carga({ url: "/uploads/datos.csv" }))).rejects.toThrow(/Formato no permitido/);
+    await expect(svc.uploadDocumento(carga({ userPermissions: [PERMISSIONS.MIS_RESERVAS_VIEW] }))).rejects.toThrow(/Solo el Asociado/);
+    expect(repo.crearDocumentoAdjunto).not.toHaveBeenCalled();
+  });
+
+  describe("quitar", () => {
+    const quitar = (detalle: SolicitudRow, permisos: string[], userSub = "asociado-1") => {
+      const { repo, svc } = preparar(detalle);
+      repo.findDocumento = vi.fn().mockResolvedValue({
+        id: "doc-1", userId: "user-1", solicitudId: "sol-1", createdAt: new Date("2026-12-20T10:00:00.000Z"),
+        estado: ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO, flgActivo: true,
+        categoria: TIPOS_DOCUMENTO_SOLICITUD.ANEXO, origen: ORIGENES_DOCUMENTO.SUBIDO_ASOCIADO,
+      });
+      return { repo, resultado: svc.eliminarDocumento({ docId: "doc-1", userSub, userPermissions: permisos }) };
+    };
+
+    it("el Asociado lo quita antes de aprobar", async () => {
+      const { repo, resultado } = quitar(regular(), [PERMISSIONS.SOLICITUDES_REVIEW_ASOCIADO]);
+      await resultado;
+      expect(repo.eliminarDocumento).toHaveBeenCalledWith("doc-1");
+    });
+
+    it("despues de aprobar ya no", async () => {
+      const aprobada = regular({ revisiones: [revision(REVISION_AREAS.ASOCIADO, RESULTADOS_APROBACION.APROBADO)] });
+      const { repo, resultado } = quitar(aprobada, [PERMISSIONS.SOLICITUDES_REVIEW_ASOCIADO]);
+      await expect(resultado).rejects.toThrow(/antes de que el Asociado apruebe/);
+      expect(repo.eliminarDocumento).not.toHaveBeenCalled();
+    });
+
+    it("el cliente no puede quitar lo que subio el IIMP, aunque figure a su nombre", async () => {
+      const { repo, resultado } = quitar(regular(), [PERMISSIONS.MIS_RESERVAS_VIEW], "user-1");
+      await expect(resultado).rejects.toThrow(/lo subió el IIMP/);
+      expect(repo.eliminarDocumento).not.toHaveBeenCalled();
+    });
+  });
+});

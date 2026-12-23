@@ -1,6 +1,7 @@
 import { ANEXOS_BLOQUEANTES, ANEXOS_REQUERIDOS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_FIRMA_CONTRATO, type EstadoFirmaContrato, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD, ORIGENES_DOCUMENTO, SGC_DOCUMENT_CATEGORIES, SGC_FALTANTE_TIPOS, SGC_LIFECYCLE_STATUSES, SGC_OBSERVACION_ESTADOS, SGC_OBSERVACION_IMPLICITA_PREFIX, SGC_SUBSANACION_MODOS, SGC_SUBSANACION_SUGERENCIAS, TIPOS_DOCUMENTO_SOLICITUD, type SgcFaltanteTipo } from "@/lib/shared/constants";
 import { legalDelegadaAlSgc } from "./revision-areas";
 import { dateUtils } from "./date";
+import { normalizarTituloSgc, tituloSgcDocumento } from "./sgc";
 import { esSolicitudAdministrativa, esSolicitudConAuspicios } from "./tipo-solicitud";
 
 interface RevisionLike {
@@ -567,6 +568,23 @@ export function requiereDocsReevaluacion(s: SolicitudDocumentosGate): boolean {
  */
 function documentoVigente(d: DocumentoLike): boolean {
   return !d.estado || d.estado === ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO;
+}
+
+/**
+ * Clave del documento logico al que pertenece un archivo, para mostrar la version vigente y su historial.
+ * Un anexo sin requisito se identifica por su titulo (como en el SGC): dos documentos distintos no son
+ * versiones uno del otro.
+ */
+export function claveDocumentoLogico(
+  d: Pick<DocumentoLike, "categoria" | "requisito" | "sgcTitle" | "sgcPieceId"> & { url: string; nombre: string },
+): string {
+  if (d.requisito && d.categoria !== TIPOS_DOCUMENTO_SOLICITUD.CONTRATO && d.categoria !== TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO) {
+    return `requisito:${d.requisito}`;
+  }
+  if (d.categoria === TIPOS_DOCUMENTO_SOLICITUD.ANEXO) {
+    return d.sgcPieceId ? `pieza:${d.sgcPieceId}` : `titulo:${normalizarTituloSgc(d.sgcTitle ?? tituloSgcDocumento(d.nombre))}`;
+  }
+  return d.categoria ? `categoria:${d.categoria}` : `documento:${d.url}`;
 }
 
 export function anexosRequeridosFaltantes(

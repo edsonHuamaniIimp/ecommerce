@@ -3,7 +3,7 @@ import { esSolicitudAdministrativa, rutaBandejaSolicitud } from "@/lib/shared/ut
 import type { SolicitudRow, RevisionEntity } from "@/domain/models/entities";
 import { createHash } from "node:crypto";
 import type { StorageAdapter } from "@/lib/server/storage";
-import { ESTADOS_REVISION, REVISION_AREAS, RESULTADOS_APROBACION, ROLES,ROLES_REVISION_ASOCIADO, PERMISSIONS, API_ERROR_CODES, REVISION_AREA_NEXT_ROLE, SGC_TRIGGER_REVISION_AREA, TIPOS_DOCUMENTO_SOLICITUD, ALERTA_TIPOS, ANEXOS_REQUERIDOS, ESTADOS_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD, MODOS_CUOTAS, MONEDAS, SGC_INTENTO_ORIGENES, SGC_LIFECYCLE_STATUSES, SGC_SYNC_ON_READ_TTL_MS, CONTRATO_FIRMADO_EXTENSIONES, ORIGENES_DOCUMENTO, ESTADOS_FIRMA_CONTRATO, FACTURACION_ANTICIPADA_TEXTOS, MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES, MOTIVOS_CARGA_FIRMA_ASOCIADO_MENSAJES, CARGA_FIRMA_ASOCIADO_TEXTOS, extensionesPermitidasAnexo, type TipoDocumentoSolicitud } from "@/lib/shared/constants";
+import { ESTADOS_REVISION, REVISION_AREAS, RESULTADOS_APROBACION, ROLES,ROLES_REVISION_ASOCIADO, PERMISSIONS, API_ERROR_CODES, ANEXO_ASOCIADO_TEXTOS, DOCUMENTO_SOLICITUD_NOMBRE_MAX_CARACTERES, MOTIVOS_CARGA_ANEXO_ASOCIADO_MENSAJES, SGC_UPLOAD_ALLOWED_EXTENSIONS, REVISION_AREA_NEXT_ROLE, SGC_TRIGGER_REVISION_AREA, TIPOS_DOCUMENTO_SOLICITUD, ALERTA_TIPOS, ANEXOS_REQUERIDOS, ESTADOS_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD, MODOS_CUOTAS, MONEDAS, SGC_INTENTO_ORIGENES, SGC_LIFECYCLE_STATUSES, SGC_SYNC_ON_READ_TTL_MS, CONTRATO_FIRMADO_EXTENSIONES, ORIGENES_DOCUMENTO, ESTADOS_FIRMA_CONTRATO, FACTURACION_ANTICIPADA_TEXTOS, MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES, MOTIVOS_CARGA_FIRMA_ASOCIADO_MENSAJES, CARGA_FIRMA_ASOCIADO_TEXTOS, extensionesPermitidasAnexo, type TipoDocumentoSolicitud } from "@/lib/shared/constants";
 import { getAppUrl } from "@/lib/server/app-url";
 import { DomainError } from "@/lib/server/router";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
@@ -11,6 +11,7 @@ import { nombreArchivoSgc, sha256Hex, tituloSgcDocumento } from "@/lib/shared/ut
 import { dateUtils } from "@/lib/shared/utils/date";
 import { puedeClienteSubirDocumentos, puedeClienteSubirAnexosSgc, enVentanaAnexosReserva, enVentanaDocumentosSgc, esperandoContratoCorregidoSgc, hayContratoAdminNuevoParaFirmar, hayFirmadoPosteriorAlContratoCorregido, estadoCorreccionSgc, contratoFirmadoSubidoPorAsociado, estadoFirmaContrato } from "@/lib/shared/utils/solicitud-documentos";
 import { motivoNoCargaFirmaAsociadoRegular, puedeAsociadoCargarContratoFirmado } from "@/lib/shared/utils/carga-firma-asociado";
+import { esAnexoDelAsociado, motivoNoCargaAnexoAsociado, puedeGestionarAnexosAsociado, puedeQuitarAnexoAsociado } from "@/lib/shared/utils/anexos-asociado";
 import { motivoNoFacturacionAnticipada } from "@/lib/shared/utils/facturacion-anticipada";
 import type { FacturacionAnticipadaResultadoDTO } from "@/types/dto/solicitudes/facturacion-anticipada-result.dto";
 import { permiteCorreosSolicitud } from "@/lib/shared/utils/correos-solicitud";
@@ -1091,6 +1092,10 @@ export class SolicitudesApplicationService {
       }
     }
 
+    /*
+     * Documentos adicionales que adjunta el Asociado. Reserva administrativa: siempre. Solicitud regular: mientras
+     * el SGC reciba archivos (`motivoNoCargaAnexoAsociado`); viajan con el contrato al aprobar o en el reenvio.
+     */
     if (esCargaAnexoAsociado) {
       if (!isAsociado && !isAdmin) {
         throw new DomainError(
@@ -1107,11 +1112,18 @@ export class SolicitudesApplicationService {
         );
       }
       if (!detalle) throw new DomainError("Solicitud no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
-      if (!esSolicitudAdministrativa(detalle.tipo)) {
+      if (params.requisito && !esSolicitudAdministrativa(detalle.tipo)) {
+        throw new DomainError(ANEXO_ASOCIADO_TEXTOS.SOLO_ADICIONALES, API_ERROR_CODES.VALIDATION, 400);
+      }
+      const motivo = motivoNoCargaAnexoAsociado(detalle);
+      if (motivo) {
+        throw new DomainError(MOTIVOS_CARGA_ANEXO_ASOCIADO_MENSAJES[motivo], API_ERROR_CODES.CONFLICT, 409);
+      }
+      if (!archivoUtils.extensionPermitida(params.url, SGC_UPLOAD_ALLOWED_EXTENSIONS)) {
         throw new DomainError(
-          "La carga de anexos del Asociado solo aplica a reservas administrativas",
-          API_ERROR_CODES.CONFLICT,
-          409,
+          `Formato no permitido. Admitidos: ${SGC_UPLOAD_ALLOWED_EXTENSIONS.map((e) => e.toUpperCase()).join(", ")}`,
+          API_ERROR_CODES.VALIDATION,
+          400,
         );
       }
     }
@@ -1223,6 +1235,14 @@ export class SolicitudesApplicationService {
 
     /* Alinea el nombre local con el que se enviara al SGC (mismo URL/requisito/stand). */
     let nombreDocumento = params.nombre;
+    /* El SGC identifica un anexo sin requisito por su nombre: dos iguales llegarian como uno solo. */
+    if (esCargaAnexoAsociado && !requisito && detalle) {
+      nombreDocumento = archivoUtils.nombreSinRepetir(
+        params.nombre,
+        detalle.docsAdjuntos.map((doc) => doc.nombre),
+        DOCUMENTO_SOLICITUD_NOMBRE_MAX_CARACTERES,
+      );
+    }
     if (tipoValido === TIPOS_DOCUMENTO_SOLICITUD.ANEXO && (requisito || sgcTitle)) {
       const detalleCanonico = await this.repo.detalle(params.solicitudId);
       if (detalleCanonico) {
@@ -1336,6 +1356,18 @@ export class SolicitudesApplicationService {
     if (!doc) throw new DomainError("Documento no encontrado", API_ERROR_CODES.NOT_FOUND, 404);
     const isAdmin = params.userPermissions.includes(PERMISSIONS.ADMIN_FULL) ||
       params.userPermissions.includes(PERMISSIONS.SOLICITUDES_UPLOAD);
+    /* Documento adicional del Asociado: figura a nombre del cliente, pero solo lo quita el Asociado (o el admin). */
+    if (!isAdmin && esAnexoDelAsociado(doc)) {
+      if (!puedeGestionarAnexosAsociado(params.userPermissions)) {
+        throw new DomainError(ANEXO_ASOCIADO_TEXTOS.NO_QUITAR_CLIENTE, API_ERROR_CODES.FORBIDDEN, 403);
+      }
+      const solicitud = await this.repo.detalle(doc.solicitudId);
+      if (!solicitud || !doc.flgActivo || !puedeQuitarAnexoAsociado(solicitud, doc)) {
+        throw new DomainError(ANEXO_ASOCIADO_TEXTOS.FUERA_DE_VENTANA_QUITAR, API_ERROR_CODES.CONFLICT, 409);
+      }
+      await this.repo.eliminarDocumento(params.docId);
+      return;
+    }
     if (doc.userId !== params.userSub && !isAdmin) {
       throw new DomainError("Solo puedes eliminar tus propios documentos", API_ERROR_CODES.FORBIDDEN, 403);
     }

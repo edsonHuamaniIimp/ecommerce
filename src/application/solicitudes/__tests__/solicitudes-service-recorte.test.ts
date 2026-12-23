@@ -808,6 +808,8 @@ describe("eliminarDocumento: solo la iteracion actual", () => {
     createdAt: new Date("2026-10-19T00:00:00.000Z"),
     estado: "activo",
     flgActivo: true,
+    categoria: TIPOS_DOCUMENTO_SOLICITUD.ANEXO,
+    origen: null,
   };
 
   it("bloquea documentos subidos antes de la ultima revision", async () => {

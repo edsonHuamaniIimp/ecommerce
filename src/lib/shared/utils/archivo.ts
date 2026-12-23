@@ -59,6 +59,27 @@ export const archivoUtils = {
     return `${base}${sufijo}`;
   },
 
+  /**
+   * Nombre que no repite el de otro archivo: "carta.pdf" pasa a "carta (2).pdf" si ya hay una "carta".
+   * Compara sin extension, mayusculas ni tildes (asi identifica el SGC los documentos por su titulo).
+   */
+  nombreSinRepetir(nombre: string, existentes: readonly string[], maxCaracteres = ARCHIVO_NOMBRE_MAX_CARACTERES): string {
+    const separar = (valor: string): { base: string; extension: string } => {
+      const limpio = String(valor ?? "").trim();
+      const ext = archivoUtils.extensionDeArchivo(limpio);
+      return ext
+        ? { base: limpio.slice(0, limpio.length - ext.length - 1).trim(), extension: limpio.slice(limpio.length - ext.length - 1) }
+        : { base: limpio, extension: "" };
+    };
+    const clave = (base: string) => base.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+    const usados = new Set(existentes.map((existente) => clave(separar(existente).base)));
+    const { base, extension } = separar(nombre);
+    const recortar = (sufijo: string) => `${base.slice(0, Math.max(maxCaracteres - extension.length - sufijo.length, 1)).trim()}${sufijo}`;
+    let candidato = recortar("");
+    for (let n = 2; usados.has(clave(candidato)); n += 1) candidato = recortar(` (${n})`);
+    return `${candidato}${extension}`;
+  },
+
   /** true si la extension del nombre esta permitida (por defecto, la lista global de /api/upload). */
   extensionPermitida(nombre: string, permitidas: readonly string[] = UPLOAD_ALLOWED_EXTENSIONS): boolean {
     const ext = archivoUtils.extensionDeArchivo(nombre);

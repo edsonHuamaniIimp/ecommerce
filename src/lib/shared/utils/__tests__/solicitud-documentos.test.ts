@@ -3,6 +3,7 @@ import { ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_REEVALUACION, ESTADOS_SOLICITUD, R
 import {
   anexosBloqueantesFaltantes,
   anexosRequeridosFaltantes,
+  claveDocumentoLogico,
   enVentanaContratoReserva,
   enVentanaDocumentosSgc,
   enVentanaLegalSgc,
@@ -984,5 +985,33 @@ describe("textoObservacionSgc (D1: cuenta archivos, no observaciones)", () => {
   it("«Te piden» respeta el plural", () => {
     expect(textoArchivosPendientesSgc(1, 0)).toBe("Te piden 1 archivo; llevas 0.");
     expect(textoArchivosPendientesSgc(3, 1)).toBe("Te piden 3 archivos; llevas 1.");
+  });
+});
+
+describe("claveDocumentoLogico: que archivos son versiones del mismo documento", () => {
+  const anexo = (nombre: string, extra: Record<string, string | null> = {}) => ({
+    url: `/uploads/${nombre}`,
+    nombre,
+    categoria: TIPOS_DOCUMENTO_SOLICITUD.ANEXO,
+    ...extra,
+  });
+
+  it("dos anexos adicionales distintos no son versiones uno del otro", () => {
+    expect(claveDocumentoLogico(anexo("carta.pdf"))).not.toBe(claveDocumentoLogico(anexo("poder-especial.pdf")));
+  });
+
+  it("agrupa por requisito y por el titulo con el que el SGC pidio la correccion", () => {
+    expect(claveDocumentoLogico(anexo("a.pdf", { requisito: "ficha_ruc" }))).toBe(claveDocumentoLogico(anexo("b.pdf", { requisito: "ficha_ruc" })));
+    expect(claveDocumentoLogico(anexo("carta.pdf"))).toBe(claveDocumentoLogico(anexo("carta-a1-3f2c.pdf", { sgcTitle: "Carta" })));
+  });
+
+  it("las piezas de un mismo grupo del SGC son documentos separados", () => {
+    expect(claveDocumentoLogico(anexo("a.pdf", { sgcTitle: "Documentos", sgcPieceId: "p1" }))).not.toBe(
+      claveDocumentoLogico(anexo("b.pdf", { sgcTitle: "Documentos", sgcPieceId: "p2" })),
+    );
+  });
+
+  it("los documentos antiguos sin tipo se muestran por separado", () => {
+    expect(claveDocumentoLogico({ url: "/uploads/x.pdf", nombre: "x.pdf" })).toBe("documento:/uploads/x.pdf");
   });
 });
