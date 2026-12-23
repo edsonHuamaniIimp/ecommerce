@@ -251,6 +251,14 @@ async function archivosDesdeDataTransfer(dataTransfer: DataTransfer): Promise<Fi
   return grupos.flat();
 }
 
+/** Avisa cuando la carpeta trae mas archivos de los que admite una carga (el resto no se toma). */
+function avisarExceso(total: number): void {
+  if (total <= DD_REPOSITORIO_IMPORT_MAX_ARCHIVOS) return;
+  toast.warning(
+    `La carpeta tiene ${total} archivos y se cargan hasta ${DD_REPOSITORIO_IMPORT_MAX_ARCHIVOS} por vez. Importa los ${total - DD_REPOSITORIO_IMPORT_MAX_ARCHIVOS} restantes en otra carga.`,
+  );
+}
+
 function crearArchivos(lista: File[], vinculos: ImportacionVinculo[]): ArchivoImportar[] {
   return lista.slice(0, DD_REPOSITORIO_IMPORT_MAX_ARCHIVOS).map((file) => {
     const clasificacion = clasificarNombreArchivo(file.name, vinculos);
@@ -294,6 +302,7 @@ export function DdImportarCarpeta({ empresa, vinculos, onImported, soloBoton = f
       return;
     }
     abrirImportacion(files);
+    avisarExceso(files.length);
   };
 
   return (
@@ -430,6 +439,7 @@ function ContenidoImportacion({
     setArchivos(nuevos);
     setAceptoClasificacion(false);
     toast.info(`${nuevos.length} archivo(s) cargados para revisar.`);
+    avisarExceso(lista.length);
   };
 
   const seleccionarDesdeDrop = async (dataTransfer: DataTransfer) => {

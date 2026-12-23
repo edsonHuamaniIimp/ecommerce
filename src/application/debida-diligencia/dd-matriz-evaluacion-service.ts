@@ -845,7 +845,7 @@ export class DdMatrizEvaluacionApplicationService {
     this.exigirPermisoAdjunto(session, vinculo, adjuntos, categoria);
     if (adjuntos.length >= DD_MATRIZ_ADJUNTOS_MAX) {
       throw new DomainError(
-        `Máximo ${DD_MATRIZ_ADJUNTOS_MAX} adjuntos por vínculo`,
+        `El vínculo ya tiene ${adjuntos.length} adjuntos, sumando todos los criterios. El máximo es ${DD_MATRIZ_ADJUNTOS_MAX}.`,
         API_ERROR_CODES.VALIDATION,
         400,
       );

@@ -512,7 +512,7 @@ Reúne los documentos de la empresa y las evidencias de cada vínculo. Lo subido
 
 Para subir muchas evidencias a la vez:
 
-1. Elige la empresa y haz clic en **Importar carpeta** (hasta 100 archivos).
+1. Elige la empresa y haz clic en **Importar carpeta** (hasta 200 archivos por carga; cada vínculo admite 200 adjuntos en total).
 2. Revisa a qué vínculo y categoría va cada archivo.
 3. Acepta la clasificación e importa.
 

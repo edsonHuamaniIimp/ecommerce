@@ -7,6 +7,8 @@ import { CONFIG_DEFAULT } from "../dd-configuracion-service";
 import {
   DD_ACCIONES_LEGAL,
   DD_MATRIZ_ADJUNTO_CATEGORIAS,
+  DD_MATRIZ_ADJUNTOS_MAX,
+  DD_REPOSITORIO_IMPORT_MAX_ARCHIVOS,
   DD_MATRIZ_CRITERIO_PREFIJO,
   DD_ESTADOS,
   DD_EVENTO_TODOS,
@@ -1161,6 +1163,26 @@ describe("DdMatrizEvaluacionApplicationService", () => {
     );
     expect(detalle.permisos.editarSig).toBe(true);
     expect(detalle.permisos.editarCompliance).toBe(false);
+  });
+});
+
+describe("tope de adjuntos por vinculo", () => {
+  const s = sesion([PERMISSIONS.DD_REVISION]);
+  const oefa = `${DD_MATRIZ_CRITERIO_PREFIJO}oefa` as DdMatrizAdjuntoEntity["categoria"];
+  const conAdjuntos = (cantidad: number) =>
+    crear(vinculo(), Array.from({ length: cantidad }, (_, i) => ({ ...evidencia("oefa"), id: `e-${i}` }))).servicio;
+
+  it("admite 107 resoluciones de OEFA sobre 7 adjuntos previos y una carga masiva de ese tamano", async () => {
+    await expect(conAdjuntos(7 + 107 - 1).autorizarAdjunto(s, "v-1", oefa)).resolves.toBeDefined();
+    expect(DD_REPOSITORIO_IMPORT_MAX_ARCHIVOS).toBeGreaterThanOrEqual(107);
+  });
+
+  it("acepta el ultimo cupo y rechaza el siguiente indicando cuantos hay", async () => {
+    await expect(conAdjuntos(DD_MATRIZ_ADJUNTOS_MAX - 1).autorizarAdjunto(s, "v-1", oefa)).resolves.toBeDefined();
+    await expect(conAdjuntos(DD_MATRIZ_ADJUNTOS_MAX).autorizarAdjunto(s, "v-1", oefa)).rejects.toMatchObject({
+      status: 400,
+      message: `El vínculo ya tiene ${DD_MATRIZ_ADJUNTOS_MAX} adjuntos, sumando todos los criterios. El máximo es ${DD_MATRIZ_ADJUNTOS_MAX}.`,
+    });
   });
 });
 

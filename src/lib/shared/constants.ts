@@ -3928,7 +3928,8 @@ export const DD_ASISTENTE_MENSAJES = {
   REVISAR: "Texto agregado a la observación. Revísalo antes de guardar.",
 } as const;
 
-export const DD_MATRIZ_ADJUNTOS_MAX = 30;
+/** Adjuntos por vinculo, sumando TODOS los criterios y sustentos (hay empresas con mas de 100 resoluciones de OEFA). */
+export const DD_MATRIZ_ADJUNTOS_MAX = 200;
 export const DD_MATRIZ_PER_PAGE_DEFAULT = 10;
 export const DD_MATRIZ_EVAL_PER_PAGE_MAX = 100;
 /** Maximo de vinculos por exportacion a Excel. */
@@ -4133,7 +4134,8 @@ export const DD_REPOSITORIO_IMPORT_FORMATOS = DD_MATRIZ_ADJUNTO_EXTENSIONES.map(
 export const DD_REPOSITORIO_IMPORT_ACCEPT = DD_REPOSITORIO_IMPORT_FORMATOS.join(",");
 export const DD_REPOSITORIO_IMPORT_MAX_VISIBLES = 5;
 export const DD_REPOSITORIO_IMPORT_NOMENCLATURA = "01. [nombre] [concepto] [RUC/DNI]";
-export const DD_REPOSITORIO_IMPORT_MAX_ARCHIVOS = 100;
+/** Archivos por carga en «Importar carpeta»: igual al tope por vinculo, para subirlo de una sola vez. */
+export const DD_REPOSITORIO_IMPORT_MAX_ARCHIVOS = DD_MATRIZ_ADJUNTOS_MAX;
 
 export const DD_REPOSITORIO_IMPORT_CATEGORIAS = [
   { value: DD_MATRIZ_ADJUNTO_CATEGORIAS.SIG_SUSTENTO, label: DD_MATRIZ_ADJUNTO_CATEGORIA_LABELS[DD_MATRIZ_ADJUNTO_CATEGORIAS.SIG_SUSTENTO] },
