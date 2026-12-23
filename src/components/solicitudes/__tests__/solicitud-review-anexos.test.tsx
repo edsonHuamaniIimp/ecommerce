@@ -9,6 +9,8 @@ import {
   PERMISSIONS,
   RESULTADOS_APROBACION,
   REVISION_AREAS,
+  SGC_ESTADO_ENVIO,
+  SGC_LIFECYCLE_STATUSES,
   TIPOS_DOCUMENTO_SOLICITUD,
   TIPOS_SOLICITUD,
 } from "@/lib/shared/constants";
@@ -72,6 +74,37 @@ describe("Revisar: documentos adicionales del Asociado", () => {
   it("regular ya aprobada por el Asociado: no lo ofrece en su paso", () => {
     const html = dibujar(solicitud(RESULTADOS_APROBACION.APROBADO, { docsAdjuntos: adicionales }), ASOCIADO);
     expect(html).not.toContain(ANEXO_ASOCIADO_TEXTOS.ACCION);
+  });
+
+  it("aprobada con el contrato firmado por cliente y Gerencia (sin SGC): lo ofrece y se puede quitar", () => {
+    const html = dibujar(
+      solicitud(RESULTADOS_APROBACION.APROBADO, {
+        estadoSolicitud: ESTADOS_SOLICITUD.APROBADO,
+        sgcEstadoEnvio: SGC_ESTADO_ENVIO.PENDIENTE,
+        sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE,
+        sgcAprobadoSinEnvio: true,
+        docsAdjuntos: adicionales,
+      }),
+      ASOCIADO,
+    );
+    expect(html).toContain(ANEXO_ASOCIADO_TEXTOS.ACCION);
+    expect(html).toContain(ANEXO_ASOCIADO_TEXTOS.AYUDA_APROBADA_SIN_SGC);
+    expect(html).toContain(`${ANEXO_ASOCIADO_TEXTOS.QUITAR} carta.pdf`);
+  });
+
+  it("aprobada de verdad por el SGC: no lo ofrece ni deja quitar", () => {
+    const html = dibujar(
+      solicitud(RESULTADOS_APROBACION.APROBADO, {
+        estadoSolicitud: ESTADOS_SOLICITUD.APROBADO,
+        sgcEstadoEnvio: SGC_ESTADO_ENVIO.CREADO,
+        sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.FINALIZED,
+        sgcAprobadoSinEnvio: false,
+        docsAdjuntos: adicionales,
+      }),
+      ASOCIADO,
+    );
+    expect(html).not.toContain(ANEXO_ASOCIADO_TEXTOS.ACCION);
+    expect(html).not.toContain(`${ANEXO_ASOCIADO_TEXTOS.QUITAR} carta.pdf`);
   });
 
   it("sin permiso de Asociado no aparece", () => {

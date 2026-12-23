@@ -1273,8 +1273,31 @@ describe("documentos adicionales del Asociado en solicitudes regulares", () => {
     expect(repo.crearDocumentoAdjunto).toHaveBeenCalled();
   });
 
+  /** Aprobada con el contrato firmado por cliente y Gerencia: Vigente local, nunca enviada al SGC. */
+  const aprobadaSinSgc = (extra: Partial<SolicitudRow> = {}) =>
+    regular({
+      estadoSolicitud: ESTADOS_SOLICITUD.APROBADO,
+      sgcEstadoEnvio: "pendiente",
+      sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE,
+      sgcAprobadoSinEnvio: true,
+      revisiones: [revision(REVISION_AREAS.ASOCIADO, RESULTADOS_APROBACION.APROBADO)],
+      ...extra,
+    });
+
+  it("aprobada con el contrato firmado por cliente y Gerencia (sin SGC): se puede adjuntar", async () => {
+    const { repo, svc } = preparar(aprobadaSinSgc());
+
+    await svc.uploadDocumento(carga());
+
+    expect(repo.crearDocumentoAdjunto).toHaveBeenCalledWith(
+      "sol-1", "/uploads/carta-nueva.pdf", "carta.pdf", "user-1", "asociado@iimp.org.pe",
+      TIPOS_DOCUMENTO_SOLICITUD.ANEXO, null, null, undefined, ORIGENES_DOCUMENTO.SUBIDO_ASOCIADO,
+    );
+  });
+
   it.each([
     ["Legal revisando", { sgcEstadoEnvio: "creado", sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.DRAFT, sgcStage: SGC_STAGES.INTERNAL_REVIEW }, /Legal está revisando/],
+    ["aprobada por el SGC aunque con bypass ya enviado", { sgcEstadoEnvio: "creado", sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE, sgcAprobadoSinEnvio: false }, /Legal ya aprobó/],
     ["aprobada por Legal", { sgcEstadoEnvio: "creado", sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE, sgcStage: SGC_STAGES.VALIDITY }, /Legal ya aprobó/],
     ["rechazada", { estadoSolicitud: ESTADOS_SOLICITUD.RECHAZADO }, /rechazada/],
     ["dada de baja", { flgActivo: false }, /dada de baja/],
@@ -1316,6 +1339,12 @@ describe("documentos adicionales del Asociado en solicitudes regulares", () => {
       const { repo, resultado } = quitar(aprobada, [PERMISSIONS.SOLICITUDES_REVIEW_ASOCIADO]);
       await expect(resultado).rejects.toThrow(/antes de que el Asociado apruebe/);
       expect(repo.eliminarDocumento).not.toHaveBeenCalled();
+    });
+
+    it("aprobada con el contrato firmado por cliente y Gerencia (sin SGC): el Asociado lo quita", async () => {
+      const { repo, resultado } = quitar(aprobadaSinSgc(), [PERMISSIONS.SOLICITUDES_REVIEW_ASOCIADO]);
+      await resultado;
+      expect(repo.eliminarDocumento).toHaveBeenCalledWith("doc-1");
     });
 
     it("el cliente no puede quitar lo que subio el IIMP, aunque figure a su nombre", async () => {

@@ -14,6 +14,7 @@ import {
   TIPOS_SOLICITUD,
 } from "@/lib/shared/constants";
 import {
+  anexoQuedaEnSolicitud,
   esAnexoDelAsociado,
   motivoNoCargaAnexoAsociado,
   puedeGestionarAnexosAsociado,
@@ -54,6 +55,36 @@ describe("motivoNoCargaAnexoAsociado (solicitud regular)", () => {
     expect(motivoNoCargaAnexoAsociado(regular(datos))).toBe(motivo);
   });
 
+  it("aprobada con el contrato firmado por cliente y Gerencia (sin SGC): se puede y queda en la solicitud", () => {
+    const sinSgc = regular({
+      estadoSolicitud: ESTADOS_SOLICITUD.APROBADO,
+      sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE,
+      sgcAprobadoSinEnvio: true,
+    });
+    expect(motivoNoCargaAnexoAsociado(sinSgc)).toBeNull();
+    expect(anexoQuedaEnSolicitud(sinSgc)).toBe(true);
+  });
+
+  it("aprobada sin SGC pero dada de baja o rechazada: no se puede", () => {
+    const sinSgc = { sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE, sgcAprobadoSinEnvio: true };
+    expect(motivoNoCargaAnexoAsociado(regular({ ...sinSgc, flgActivo: false }))).toBe(MOTIVOS_CARGA_ANEXO_ASOCIADO.DADA_DE_BAJA);
+    expect(motivoNoCargaAnexoAsociado(regular({ ...sinSgc, estadoSolicitud: ESTADOS_SOLICITUD.RECHAZADO }))).toBe(
+      MOTIVOS_CARGA_ANEXO_ASOCIADO.RECHAZADA,
+    );
+  });
+
+  it("aprobada de verdad por el SGC: sigue sin admitir adicionales", () => {
+    const sgc = regular({ sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.FINALIZED, sgcAprobadoSinEnvio: false });
+    expect(motivoNoCargaAnexoAsociado(sgc)).toBe(MOTIVOS_CARGA_ANEXO_ASOCIADO.APROBADA_LEGAL);
+    expect(anexoQuedaEnSolicitud(sgc)).toBe(false);
+  });
+
+  it("la marca sin SGC no abre nada si Legal aun no aprobo", () => {
+    const enRevision = regular({ sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.DRAFT, sgcStage: SGC_STAGES.INTERNAL_REVIEW, sgcAprobadoSinEnvio: true });
+    expect(motivoNoCargaAnexoAsociado(enRevision)).toBe(MOTIVOS_CARGA_ANEXO_ASOCIADO.EN_REVISION_LEGAL);
+    expect(anexoQuedaEnSolicitud(enRevision)).toBe(false);
+  });
+
   it("la reserva administrativa conserva su regla: siempre se puede", () => {
     expect(
       motivoNoCargaAnexoAsociado(
@@ -78,14 +109,17 @@ describe("quitar un documento adicional del Asociado", () => {
     origen: ORIGENES_DOCUMENTO.SUBIDO_ASOCIADO,
     estado: ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO,
   };
-  const ventana = (asociado: string, sgcEstadoEnvio: string | null = null) => ({
+  const ventana = (asociado: string, sgcEstadoEnvio: string | null = null, extra: Record<string, unknown> = {}) => ({
+    tipo: null,
     estadoSolicitud: ESTADOS_SOLICITUD.PENDIENTE,
     flgActivo: true,
     revisiones: [{ area: REVISION_AREAS.ASOCIADO, estado: asociado }],
     sgcEstadoEnvio,
     sgcVinculo: null,
-    sgcLifecycleStatus: null,
+    sgcLifecycleStatus: null as string | null,
+    sgcStage: null,
     sgcDocumentosEnviados: false,
+    ...extra,
   });
 
   it("solo reconoce los anexos que subio el Asociado", () => {
@@ -98,6 +132,17 @@ describe("quitar un documento adicional del Asociado", () => {
     expect(puedeQuitarAnexoAsociado(ventana(RESULTADOS_APROBACION.PENDIENTE), anexo)).toBe(true);
     expect(puedeQuitarAnexoAsociado(ventana(RESULTADOS_APROBACION.APROBADO), anexo)).toBe(false);
     expect(puedeQuitarAnexoAsociado(ventana(RESULTADOS_APROBACION.PENDIENTE, SGC_ESTADO_ENVIO.CREADO), anexo)).toBe(false);
+  });
+
+  it("aprobada con el contrato firmado por cliente y Gerencia (sin SGC): se puede quitar", () => {
+    const aprobadaSinSgc = ventana(RESULTADOS_APROBACION.APROBADO, SGC_ESTADO_ENVIO.PENDIENTE, {
+      estadoSolicitud: ESTADOS_SOLICITUD.APROBADO,
+      sgcLifecycleStatus: SGC_LIFECYCLE_STATUSES.ACTIVE,
+      sgcAprobadoSinEnvio: true,
+    });
+    expect(puedeQuitarAnexoAsociado(aprobadaSinSgc, anexo)).toBe(true);
+    expect(puedeQuitarAnexoAsociado({ ...aprobadaSinSgc, sgcAprobadoSinEnvio: false }, anexo)).toBe(false);
+    expect(puedeQuitarAnexoAsociado({ ...aprobadaSinSgc, flgActivo: false }, anexo)).toBe(false);
   });
 
   it("no se quita un documento del cliente ni uno que ya es historial", () => {

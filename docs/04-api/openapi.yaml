@@ -2577,7 +2577,8 @@ paths:
         Con `subirAnexoAsociado` el Asociado (o admin) adjunta un documento adicional (`tipo: anexo`): queda a nombre
         del cliente con origen `subido_asociado` y el cliente no lo puede eliminar. En la reserva administrativa no
         tiene ventana; en la solicitud regular solo mientras el SGC recibe archivos (sin expediente, en borrador o
-        devuelto) y sin `requisito` (la Ficha RUC, la Vigencia de Poder y el DNI los sube el cliente). Si el nombre ya
+        devuelto) o si Legal la aprobó sin pasar por el SGC (contrato firmado por cliente y Gerencia: el archivo queda en
+        la solicitud), y sin `requisito` (la Ficha RUC, la Vigencia de Poder y el DNI los sube el cliente). Si el nombre ya
         existe en la solicitud se guarda con un número, por ejemplo `carta (2).pdf`.
       requestBody:
         required: true
@@ -2626,8 +2627,8 @@ paths:
       summary: Quita un documento de la solicitud (baja lógica)
       description: >-
         El cliente quita lo que subió en la iteración actual. Un documento adicional que adjuntó el Asociado (origen
-        `subido_asociado`) solo lo quita el Asociado, antes de su aprobación y fuera del SGC. Los administradores
-        pueden quitar cualquiera.
+        `subido_asociado`) solo lo quita el Asociado, antes de su aprobación y fuera del SGC, o si Legal la aprobó con el
+        contrato firmado por cliente y Gerencia (sin SGC). Los administradores pueden quitar cualquiera.
       requestBody:
         required: true
         content:

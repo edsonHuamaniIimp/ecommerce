@@ -682,6 +682,7 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
     sgcSubsanacionReenviadaAt,
     sgcObservaciones,
     sgcDocumentosEnviados: (row.sgcExpediente?._count?.documentos ?? 0) > 0,
+    sgcAprobadoSinEnvio: row.sgcExpediente?.bypassAprobado === true && !row.sgcExpediente.contractId,
     sgcEnabled: isSgcEnabled(),
     sgcVinculo: row.sgcVinculoContractId
       ? {

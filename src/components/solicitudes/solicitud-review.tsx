@@ -34,7 +34,7 @@ import {
   MOTIVOS_CARGA_ANEXO_ASOCIADO_MENSAJES,
   type ResultadoAprobacion,
 } from "@/lib/shared/constants";
-import { esAnexoDelAsociado, motivoNoCargaAnexoAsociado, puedeGestionarAnexosAsociado, puedeQuitarAnexoAsociado } from "@/lib/shared/utils/anexos-asociado";
+import { anexoQuedaEnSolicitud, esAnexoDelAsociado, motivoNoCargaAnexoAsociado, puedeGestionarAnexosAsociado, puedeQuitarAnexoAsociado } from "@/lib/shared/utils/anexos-asociado";
 import { puedeAsociadoCargarContratoFirmado } from "@/lib/shared/utils/carga-firma-asociado";
 import { cierreSgcDisponible, motivoNoCierreSgc, puedeCerrarExpedienteSgc, type CierreSgcDisponible } from "@/lib/shared/utils/cierre-sgc";
 import { motivoNoFacturacionAnticipada, pendienteAprobacionLegal } from "@/lib/shared/utils/facturacion-anticipada";
@@ -551,10 +551,14 @@ export function SolicitudReview({
      paso Legal (SGC), donde se ve si el SGC todavia los recibe. */
   const gestionaAnexos = puedeGestionarAnexosAsociado(userPermissions);
   const motivoNoAnexo = motivoNoCargaAnexoAsociado(row);
+  /* Aprobada con el contrato firmado por cliente y Gerencia: no paso por el SGC y los adicionales quedan aqui. */
+  const anexoEnSolicitud = anexoQuedaEnSolicitud(row);
   const puedeSubirAnexoAsociado =
     row.sgcEnabled &&
     currentArea === REVISION_AREAS.ASOCIADO &&
-    (esReservaEmpresa ? isAdmin || canReview : gestionaAnexos && !todasAprobadas && motivoNoAnexo === null);
+    (esReservaEmpresa
+      ? isAdmin || canReview
+      : gestionaAnexos && (!todasAprobadas || anexoEnSolicitud) && motivoNoAnexo === null);
   /* Persiste el paso seleccionado durante la sesion (recarga/reapertura del detalle). */
   useEffect(() => {
     try {
@@ -1142,25 +1146,35 @@ export function SolicitudReview({
                     Resubir contrato generado (plantilla)
                   </Button>
                 )}
-                {motivoNoAnexo !== null ? (
-                  <p className="rounded-md border border-info/30 bg-info/10 px-3 py-2 text-[11px] text-muted-foreground">
-                    {MOTIVOS_CARGA_ANEXO_ASOCIADO_MENSAJES[motivoNoAnexo]}
-                  </p>
-                ) : gestionaAnexos && (
-                  <SgcDocumentoUpload
-                    solicitudId={row.id}
-                    tipo={TIPOS_DOCUMENTO_SOLICITUD.ANEXO}
-                    titulo={ANEXO_ASOCIADO_TEXTOS.TITULO}
-                    hint={[sgcSubsanable ? ANEXO_ASOCIADO_TEXTOS.AYUDA_DEVUELTO : ANEXO_ASOCIADO_TEXTOS.AYUDA_POR_ENVIAR]}
-                    archivos={anexosSolicitud}
-                    ctaVacio={ANEXO_ASOCIADO_TEXTOS.ACCION_VACIO}
-                    ctaConArchivos={ANEXO_ASOCIADO_TEXTOS.ACCION}
-                    vacioTexto={ANEXO_ASOCIADO_TEXTOS.VACIO}
-                    subirAnexoAsociado
-                    onAttached={() => { void refrescarDocumentos(); }}
-                  />
-                )}
               </>
+            )}
+            {/* Documentos adicionales: mientras el SGC los recibe y tambien si Legal aprobo con el contrato firmado
+                por cliente y Gerencia (sin SGC: quedan en la solicitud). */}
+            {(!sgcOk || anexoEnSolicitud) && (
+              motivoNoAnexo !== null ? (
+                <p className="rounded-md border border-info/30 bg-info/10 px-3 py-2 text-[11px] text-muted-foreground">
+                  <span>{MOTIVOS_CARGA_ANEXO_ASOCIADO_MENSAJES[motivoNoAnexo]}</span>
+                </p>
+              ) : gestionaAnexos && (
+                <SgcDocumentoUpload
+                  solicitudId={row.id}
+                  tipo={TIPOS_DOCUMENTO_SOLICITUD.ANEXO}
+                  titulo={ANEXO_ASOCIADO_TEXTOS.TITULO}
+                  hint={[
+                    sgcSubsanable
+                      ? ANEXO_ASOCIADO_TEXTOS.AYUDA_DEVUELTO
+                      : anexoEnSolicitud
+                        ? ANEXO_ASOCIADO_TEXTOS.AYUDA_APROBADA_SIN_SGC
+                        : ANEXO_ASOCIADO_TEXTOS.AYUDA_POR_ENVIAR,
+                  ]}
+                  archivos={anexosSolicitud}
+                  ctaVacio={ANEXO_ASOCIADO_TEXTOS.ACCION_VACIO}
+                  ctaConArchivos={ANEXO_ASOCIADO_TEXTOS.ACCION}
+                  vacioTexto={ANEXO_ASOCIADO_TEXTOS.VACIO}
+                  subirAnexoAsociado
+                  onAttached={() => { void refrescarDocumentos(); }}
+                />
+              )
             )}
             {todasAprobadas && requiereSgc && !sgcOk && !facturacionAnticipadaPendiente && (
               <p className="mt-2 text-[11px] text-warning">
@@ -1267,7 +1281,13 @@ export function SolicitudReview({
             solicitudId={row.id}
             tipo={TIPOS_DOCUMENTO_SOLICITUD.ANEXO}
             titulo={ANEXO_ASOCIADO_TEXTOS.TITULO}
-            hint={[esReservaEmpresa ? ANEXO_ASOCIADO_TEXTOS.AYUDA_ADMINISTRATIVA : ANEXO_ASOCIADO_TEXTOS.AYUDA_ASOCIADO]}
+            hint={[
+              esReservaEmpresa
+                ? ANEXO_ASOCIADO_TEXTOS.AYUDA_ADMINISTRATIVA
+                : anexoEnSolicitud
+                  ? ANEXO_ASOCIADO_TEXTOS.AYUDA_APROBADA_SIN_SGC
+                  : ANEXO_ASOCIADO_TEXTOS.AYUDA_ASOCIADO,
+            ]}
             archivos={anexosSolicitud}
             ctaVacio={ANEXO_ASOCIADO_TEXTOS.ACCION_VACIO}
             ctaConArchivos={ANEXO_ASOCIADO_TEXTOS.ACCION}

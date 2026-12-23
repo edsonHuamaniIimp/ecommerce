@@ -271,9 +271,10 @@ Acepta PDF, Word (.docx), Excel (.xlsx) e imágenes, de hasta 25 MB cada uno. Ad
 | Aprobada, sin enviar a Legal | Sí, en **Área legal** | Envíalo con el botón de envío al SGC de ese paso. |
 | Legal está revisando | No | Espera a que Legal la devuelva. |
 | Legal la devolvió | Sí, en **Área legal** | Va en el próximo reenvío. Si Legal pidió un documento puntual, solo va ese. |
-| Rechazada, dada de baja o aprobada por Legal | No | La solicitud ya no recibe archivos. |
+| Aprobada con el contrato firmado por cliente y Gerencia | Sí | No pasa por el SGC: queda en la solicitud y el cliente lo ve. |
+| Rechazada, dada de baja o aprobada por Legal en el SGC | No | La solicitud ya no recibe archivos. |
 
-- **Si te equivocaste de archivo:** pulsa el ícono del tacho en el documento. Solo se puede antes de aprobar.
+- **Si te equivocaste de archivo:** pulsa el ícono del tacho en el documento. Solo se puede antes de aprobar, o si la aprobaste con el contrato firmado por cliente y Gerencia.
 - **Si repites el nombre:** el portal agrega un número, por ejemplo *carta (2).pdf*, para que lleguen los dos.
 - **Qué ve el cliente:** ve el documento como **Subido por el IIMP** y no lo puede eliminar. No recibe un correo.
 
@@ -327,7 +328,7 @@ Para saber quién hizo cada cambio y cuándo, abre el detalle y entra a **Histor
 
 **No veo el botón Subir contrato firmado.** Aún no existe el contrato, ya aprobaste la solicitud o ya está en el SGC. Si está en el SGC, usa la sección 5.3.
 
-**No veo el botón Adjuntar más documentos.** Ya aprobaste la solicitud: búscalo en **Área legal**. Si Legal la está revisando, espera a que la devuelva.
+**No veo el botón Adjuntar más documentos.** Ya aprobaste la solicitud: búscalo en **Área legal**. Si Legal la está revisando, espera a que la devuelva. Si Legal ya la aprobó en el SGC, ya no recibe archivos (con el contrato firmado por cliente y Gerencia sí se puede).
 
 **Aprobé por error.** Si el expediente está en revisión legal, no puedes cambiar el estado. Avisa a Legal para que lo devuelva.
 

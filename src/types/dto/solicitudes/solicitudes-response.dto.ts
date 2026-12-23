@@ -182,6 +182,11 @@ export interface SolicitudDTO {
   }> | null;
   /** True si ya se enviaron documentos al expediente SGC (contrato y/o anexos). */
   sgcDocumentosEnviados: boolean;
+  /**
+   * Legal la dio por aprobada (Vigente) sin enviarla al SGC: el Asociado cargo el contrato firmado por cliente y
+   * Gerencia (o hubo bypass admin antes del envio). Sus documentos adicionales quedan en la solicitud.
+   */
+  sgcAprobadoSinEnvio?: boolean;
   /** True si la integracion SGC esta habilitada (SGC_ENABLED=1) en el servidor. */
   sgcEnabled: boolean;
   /** Expediente trabajado directamente en el SGC y vinculado por su API (solo auspicios). */

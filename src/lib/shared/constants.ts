@@ -2137,6 +2137,9 @@ export const ANEXO_ASOCIADO_TEXTOS = {
   AYUDA_ASOCIADO: "Se envían al SGC junto con el contrato cuando el Asociado aprueba.",
   AYUDA_POR_ENVIAR: "Después de adjuntar, envíalos con el botón de envío al SGC de esta sección.",
   AYUDA_DEVUELTO: "Se envían en el próximo reenvío. Si Legal pidió un documento puntual, solo se envía ese.",
+  /** Aprobada con el contrato firmado por cliente y Gerencia: no hay envio al SGC. */
+  AYUDA_APROBADA_SIN_SGC:
+    "El contrato firmado por cliente y Gerencia no pasa por el SGC: el documento queda en la solicitud y el cliente lo ve como Subido por el IIMP.",
   SUBIDO_POR_IIMP: "Subido por el IIMP",
   QUITAR: "Quitar",
   QUITAR_TITULO: "Quitar documento",
@@ -2144,7 +2147,8 @@ export const ANEXO_ASOCIADO_TEXTOS = {
   QUITADO: "Documento quitado",
   SOLO_ADICIONALES: "Esta carga solo admite documentos adicionales; la Ficha RUC, la Vigencia de Poder y el DNI los sube el cliente.",
   NO_QUITAR_CLIENTE: "Este documento lo subió el IIMP: no puedes eliminarlo.",
-  FUERA_DE_VENTANA_QUITAR: "Solo se puede quitar antes de que el Asociado apruebe la solicitud.",
+  FUERA_DE_VENTANA_QUITAR:
+    "Solo se puede quitar antes de que el Asociado apruebe la solicitud, o si Legal la aprobó con el contrato firmado por cliente y Gerencia.",
 } as const;
 
 /** Largo maximo del nombre de un documento de la solicitud (columna `solicitud_documento.nombre`). */
