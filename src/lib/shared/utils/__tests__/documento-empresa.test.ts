@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { EMPRESA_PAIS_MENSAJES, TIPOS_DOCUMENTO_EMPRESA } from "@/lib/shared/constants";
+import { EMPRESA_DOCUMENTO_MENSAJES, EMPRESA_PAIS_MENSAJES, TIPOS_DOCUMENTO_EMPRESA } from "@/lib/shared/constants";
 import {
   errorPaisEmpresa,
+  errorRucPeruanoComoRut,
   esRucPeruano,
   etiquetaTipoDocumentoEmpresa,
   nombreTipoDocumentoEmpresa,
@@ -9,6 +10,7 @@ import {
   paisFijadoPorDocumento,
   resolverTipoDocumentoEmpresa,
   validarDocumentoEmpresa,
+  validarRegistroDocumentoEmpresa,
 } from "../documento-empresa";
 
 describe("normalizarDocumentoEmpresa", () => {
@@ -52,6 +54,36 @@ describe("validarDocumentoEmpresa", () => {
     expect(validarDocumentoEmpresa(TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO, "903200006")).toBeNull();
     expect(validarDocumentoEmpresa(TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO, "X".repeat(21))).toContain("RUT/Documento invalido");
     expect(validarDocumentoEmpresa(TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO, "")).toBe("Documento obligatorio");
+  });
+});
+
+describe("errorRucPeruanoComoRut / validarRegistroDocumentoEmpresa (registro de empresa)", () => {
+  const RUT = TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO;
+  const RUC = TIPOS_DOCUMENTO_EMPRESA.RUC;
+
+  it("rechaza un RUC peruano declarado RUT (quedaria extranjera y con boleta)", () => {
+    expect(errorRucPeruanoComoRut(RUT, "20545481333")).toBe(EMPRESA_DOCUMENTO_MENSAJES.RUC_PERUANO_COMO_RUT);
+    expect(errorRucPeruanoComoRut(RUT, "20604904995")).toBe(EMPRESA_DOCUMENTO_MENSAJES.RUC_PERUANO_COMO_RUT);
+    expect(errorRucPeruanoComoRut(RUT, "10401234565")).toBe(EMPRESA_DOCUMENTO_MENSAJES.RUC_PERUANO_COMO_RUT);
+    expect(validarRegistroDocumentoEmpresa(RUT, "20-545481333")).toBe(EMPRESA_DOCUMENTO_MENSAJES.RUC_PERUANO_COMO_RUT);
+  });
+
+  it("acepta registros extranjeros de 11 digitos sin prefijo de RUC peruano y otros RUT", () => {
+    expect(validarRegistroDocumentoEmpresa(RUT, "30712345678")).toBeNull(); // CUIT argentino de empresa
+    expect(validarRegistroDocumentoEmpresa(RUT, "00743110157")).toBeNull(); // partida IVA italiana
+    expect(validarRegistroDocumentoEmpresa(RUT, "FR48305461063")).toBeNull();
+    expect(validarRegistroDocumentoEmpresa(RUT, "903200006")).toBeNull();
+  });
+
+  it("con tipo RUC solo valida el formato", () => {
+    expect(validarRegistroDocumentoEmpresa(RUC, "20545481333")).toBeNull();
+    expect(validarRegistroDocumentoEmpresa(RUC, "2054548133")).toContain("RUC invalido");
+    expect(errorRucPeruanoComoRut(RUC, "20545481333")).toBeNull();
+    expect(errorRucPeruanoComoRut(null, "20545481333")).toBeNull();
+  });
+
+  it("el error de formato tiene prioridad", () => {
+    expect(validarRegistroDocumentoEmpresa(RUT, "")).toBe("Documento obligatorio");
   });
 });
 

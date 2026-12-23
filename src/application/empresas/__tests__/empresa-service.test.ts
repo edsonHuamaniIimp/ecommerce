@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { API_ERROR_CODES, ESTADOS_EMPRESA, ESTADOS_FILA_CARGA, MENSAJES_ALTA_EMPRESA, PERMISSIONS, TIPOS_COMPROBANTE, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, UBIGEO_PAIS_PERU } from "@/lib/shared/constants";
+import { API_ERROR_CODES, EMPRESA_DOCUMENTO_MENSAJES, ESTADOS_EMPRESA, ESTADOS_FILA_CARGA, MENSAJES_ALTA_EMPRESA, PERMISSIONS, TIPOS_COMPROBANTE, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, UBIGEO_PAIS_PERU } from "@/lib/shared/constants";
 import type { ActualizarEmpresaData, IEmpresaRepository } from "@/domain/ports/empresa-repository";
 import type { IAuthRepository } from "@/domain/ports/auth-repository";
 import type { IRoleRepository } from "@/domain/ports/role-repository";
@@ -291,6 +291,16 @@ describe("EmpresaApplicationService.crear", () => {
     expect(creada.tipoDocumento).toBe(TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO);
   });
 
+  it("rechaza un RUC peruano registrado como RUT (quedaria extranjera y con boleta)", async () => {
+    const repo = new FakeEmpresaRepo();
+    const service = crearServicio(repo);
+
+    await expect(
+      service.crear({ ...INPUT_BASE, ruc: "20545481333", tipoDocumento: TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO }, null),
+    ).rejects.toMatchObject({ status: 400, message: EMPRESA_DOCUMENTO_MENSAJES.RUC_PERUANO_COMO_RUT });
+    expect(await repo.findByRuc("20545481333")).toBeNull();
+  });
+
   it("rechaza RUC duplicado con 409", async () => {
     const repo = new FakeEmpresaRepo();
     repo.seed({ ruc: "20601234567", razonSocial: "Existente S.A.C." });
@@ -539,6 +549,33 @@ describe("EmpresaApplicationService.actualizar", () => {
 
     expect(empresa.emailFacturacion).toBe("nuevo@mineracordillera.pe");
     expect(empresa.razonSocial).toBe("Minera Cordillera S.A.C.");
+  });
+
+  it("no deja pasar a RUT una empresa con RUC peruano (con o sin documento en la edicion)", async () => {
+    const repo = new FakeEmpresaRepo();
+    const creada = repo.seed({ ruc: "20545481333", razonSocial: "ME ELECMETAL COMERCIAL PERU S.A.C" });
+    const service = crearServicio(repo);
+
+    await expect(
+      service.actualizar(creada.id, { ruc: "20545481333", tipoDocumento: TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO }),
+    ).rejects.toMatchObject({ status: 400, message: EMPRESA_DOCUMENTO_MENSAJES.RUC_PERUANO_COMO_RUT });
+    await expect(
+      service.actualizar(creada.id, { tipoDocumento: TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO }),
+    ).rejects.toMatchObject({ status: 400, message: EMPRESA_DOCUMENTO_MENSAJES.RUC_PERUANO_COMO_RUT });
+  });
+
+  it("corrige a RUC una empresa con RUC peruano registrada como RUT", async () => {
+    const repo = new FakeEmpresaRepo();
+    const creada = repo.seed({
+      ruc: "20545481333",
+      razonSocial: "ME ELECMETAL COMERCIAL PERU S.A.C",
+      tipoDocumento: TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO,
+    });
+    const service = crearServicio(repo);
+
+    const empresa = await service.actualizar(creada.id, { tipoDocumento: TIPOS_DOCUMENTO_EMPRESA.RUC });
+
+    expect(empresa.tipoDocumento).toBe(TIPOS_DOCUMENTO_EMPRESA.RUC);
   });
 
   it("actualiza el pais de la empresa", async () => {
@@ -881,6 +918,16 @@ describe("EmpresaApplicationService.previsualizarCarga", () => {
 
     expect(filas[0]?.estado).toBe(ESTADOS_FILA_CARGA.LISTA);
     expect(filas[0]?.tipoDocumento).toBe(TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO);
+  });
+
+  it("marca con error un RUC peruano declarado RUT", async () => {
+    const service = crearServicio(new FakeEmpresaRepo());
+    const { filas } = await service.previsualizarCarga([
+      { ...FILA_BASE, tipoDocumento: "RUT", ruc: "20604904995", razonSocial: "Antidesgaste Peru SAC" },
+    ]);
+
+    expect(filas[0]?.estado).toBe(ESTADOS_FILA_CARGA.ERROR);
+    expect(filas[0]?.mensajes).toContain(EMPRESA_DOCUMENTO_MENSAJES.RUC_PERUANO_COMO_RUT);
   });
 
   it("rechaza archivo sin filas y con mas de 500 filas", async () => {

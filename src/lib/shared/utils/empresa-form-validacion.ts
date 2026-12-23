@@ -1,5 +1,5 @@
 import { REGEX_EMAIL, TIPOS_DOCUMENTO_EMPRESA } from "@/lib/shared/constants";
-import { resolverTipoDocumentoEmpresa, validarDocumentoEmpresa } from "./documento-empresa";
+import { errorRucPeruanoComoRut, resolverTipoDocumentoEmpresa, validarDocumentoEmpresa } from "./documento-empresa";
 import { validarDocumentoPersona } from "./documento-persona";
 import { dateUtils } from "./date";
 
@@ -72,7 +72,8 @@ export function erroresFormularioEmpresa(
   if (!tipoDocumento) {
     nuevos.tipoDocumento = "Selecciona el tipo de documento";
   } else {
-    const errorDocumento = validarDocumentoEmpresa(tipoDocumento, form.ruc);
+    /* Un RUC peruano no se registra como RUT: la empresa quedaria extranjera (boleta). */
+    const errorDocumento = validarDocumentoEmpresa(tipoDocumento, form.ruc) ?? errorRucPeruanoComoRut(tipoDocumento, form.ruc);
     if (errorDocumento) nuevos.ruc = errorDocumento;
   }
   if (tipoDocumento === TIPOS_DOCUMENTO_EMPRESA.RUC && !form.partidaElectronica.trim()) {

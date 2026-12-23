@@ -1,4 +1,5 @@
 import {
+  EMPRESA_DOCUMENTO_MENSAJES,
   EMPRESA_PAIS_MENSAJES,
   PAIS_DEFAULT,
   REGEX_RUC,
@@ -89,6 +90,26 @@ export function nombreTipoDocumentoEmpresa(
 export function esRucPeruano(documento: string | null | undefined): boolean {
   const ruc = normalizarDocumentoEmpresa(documento);
   return REGEX_RUC.test(ruc) && (RUC_PERUANO_PREFIJOS as readonly string[]).includes(ruc.slice(0, 2));
+}
+
+/**
+ * Error del registro de empresa (alta, edicion, portal y carga masiva) cuando un RUC peruano
+ * se declara RUT/no domiciliado: la empresa quedaria extranjera y se le impondria boleta.
+ * Los registros extranjeros de 11 digitos sin prefijo de RUC peruano siguen permitidos.
+ */
+export function errorRucPeruanoComoRut(tipo: string | null | undefined, documento: string | null | undefined): string | null {
+  return tipo === TIPOS_DOCUMENTO_EMPRESA.NO_DOMICILIADO && esRucPeruano(documento)
+    ? EMPRESA_DOCUMENTO_MENSAJES.RUC_PERUANO_COMO_RUT
+    : null;
+}
+
+/**
+ * Valida el documento al registrar o editar la ficha de la empresa: formato segun su tipo y,
+ * ademas, que un RUC peruano no se registre como RUT. Solo para el registro: la facturacion
+ * y el login siguen con `validarDocumentoEmpresa` (formato).
+ */
+export function validarRegistroDocumentoEmpresa(tipo: TipoDocumentoEmpresa, documento: string): string | null {
+  return validarDocumentoEmpresa(tipo, documento) ?? errorRucPeruanoComoRut(tipo, documento);
 }
 
 /** Pais que impone el documento: Peru con RUC peruano; null cuando el pais se elige. */

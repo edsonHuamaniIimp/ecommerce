@@ -10,7 +10,7 @@ import { sunatService } from "@/lib/client/api/services/sunat-service";
 import { uploadService } from "@/lib/client/api/services/upload-service";
 import { REGEX_EMAIL, REGEX_RUC, TIPOS_COMPROBANTE, TIPOS_DOCUMENTO_EMPRESA, TIPOS_DOCUMENTO_PERSONA, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPO_COMPROBANTE_LABELS, TOAST_AVISO_DURACION_MS } from "@/lib/shared/constants";
 import { validarDocumentoPersona } from "@/lib/shared/utils/documento-persona";
-import { etiquetaTipoDocumentoEmpresa, normalizarDocumentoEmpresa, resolverTipoDocumentoEmpresa, validarDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
+import { errorRucPeruanoComoRut, etiquetaTipoDocumentoEmpresa, normalizarDocumentoEmpresa, resolverTipoDocumentoEmpresa, validarDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 import type { EmpresaDTO, EmpresaFuenteDTO } from "@/types/dto/empresas";
 import { PaisSelect } from "@/components/shared/pais-select";
 import { esEmailProvisional } from "@/lib/shared/utils/email";
@@ -321,6 +321,9 @@ export function EmpresaFormModal({ empresa, onClose, onSaved }: Props) {
   const validar = (): boolean => {
     const nuevos: Partial<Record<keyof FormState, string>> = {};
     if (!form.tipoDocumento) nuevos.tipoDocumento = "Selecciona si es RUC o RUT";
+    /* Un RUC peruano no se registra como RUT: la empresa quedaria extranjera (boleta). */
+    const errorRucComoRut = errorRucPeruanoComoRut(tipoDocumentoEmpresa, documentoEmpresa);
+    if (errorRucComoRut) nuevos.tipoDocumento = errorRucComoRut;
     if (!form.razonSocial.trim()) nuevos.razonSocial = "La razon social es obligatoria";
     if (!documentoEmpresaValido) {
       nuevos.ruc = tipoDocumentoEmpresa === TIPOS_DOCUMENTO_EMPRESA.RUC

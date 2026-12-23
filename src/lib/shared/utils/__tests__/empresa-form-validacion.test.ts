@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EMPRESA_DOCUMENTO_MENSAJES } from "@/lib/shared/constants";
 import { erroresFormularioEmpresa, paisInicialValidacion, type EmpresaFormValidacionLike } from "../empresa-form-validacion";
 
 const base: EmpresaFormValidacionLike = {
@@ -28,6 +29,12 @@ const base: EmpresaFormValidacionLike = {
 describe("erroresFormularioEmpresa", () => {
   it("no devuelve errores con los obligatorios completos", () => {
     expect(erroresFormularioEmpresa(base)).toEqual({});
+  });
+
+  it("rechaza un RUC peruano declarado RUT/no domiciliado (error junto al documento)", () => {
+    const errores = erroresFormularioEmpresa({ ...base, ruc: "20545481333", tipoDocumento: "0" });
+    expect(errores.ruc).toBe(EMPRESA_DOCUMENTO_MENSAJES.RUC_PERUANO_COMO_RUT);
+    expect(erroresFormularioEmpresa({ ...base, ruc: "FR48305461063", tipoDocumento: "0" }).ruc).toBeUndefined();
   });
 
   it("exige partida electronica para RUC", () => {

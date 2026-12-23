@@ -6,7 +6,7 @@ import { hashPassword, generarPasswordTemporal } from "@/lib/server/utils/passwo
 import { enviarEmailPlantilla } from "@/lib/server/email";
 import { validarDocumentoPersona } from "@/lib/shared/utils/documento-persona";
 import { paisDeTexto } from "@/lib/shared/utils/pais";
-import { normalizarDocumentoEmpresa, resolverTipoDocumentoEmpresa, validarDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
+import { normalizarDocumentoEmpresa, resolverTipoDocumentoEmpresa, validarDocumentoEmpresa, validarRegistroDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 import { emailProvisionalPorDocumento, esEmailProvisional } from "@/lib/shared/utils/email";
 import { actualizarPersonaSiDifiere } from "@/lib/server/utils/persona-fuente";
 import { leerImagenFuente, tipoImagen } from "@/lib/server/utils/imagen-fuente";
@@ -724,7 +724,7 @@ export class EmpresaApplicationService {
     if (!tipoDocumento) {
       throw new DomainError(`Tipo de documento de empresa invalido: ${input.tipoDocumento}. Usa RUC o RUT`, API_ERROR_CODES.VALIDATION, 400);
     }
-    const errorDocumento = validarDocumentoEmpresa(tipoDocumento, ruc);
+    const errorDocumento = validarRegistroDocumentoEmpresa(tipoDocumento, ruc);
     if (errorDocumento) {
       throw new DomainError(errorDocumento, API_ERROR_CODES.VALIDATION, 400);
     }
@@ -871,7 +871,7 @@ export class EmpresaApplicationService {
       if (!tipoDocumento) {
         throw new DomainError(`Tipo de documento de empresa invalido: ${input.tipoDocumento}. Usa RUC o RUT`, API_ERROR_CODES.VALIDATION, 400);
       }
-      const errorDocumento = validarDocumentoEmpresa(tipoDocumento, ruc);
+      const errorDocumento = validarRegistroDocumentoEmpresa(tipoDocumento, ruc);
       if (errorDocumento) {
         throw new DomainError(errorDocumento, API_ERROR_CODES.VALIDATION, 400);
       }
@@ -887,6 +887,10 @@ export class EmpresaApplicationService {
       const tipoDocumento = resolverTipoDocumentoEmpresa(input.tipoDocumento, actual.ruc);
       if (!tipoDocumento || validarDocumentoEmpresa(tipoDocumento, actual.ruc)) {
         throw new DomainError("El tipo de documento no es compatible con el documento registrado", API_ERROR_CODES.VALIDATION, 400);
+      }
+      const errorRucComoRut = validarRegistroDocumentoEmpresa(tipoDocumento, actual.ruc);
+      if (errorRucComoRut) {
+        throw new DomainError(errorRucComoRut, API_ERROR_CODES.VALIDATION, 400);
       }
       cambios.tipoDocumento = tipoDocumento;
     }
@@ -1205,7 +1209,7 @@ export class EmpresaApplicationService {
         conError = true;
       } else {
         fila.tipoDocumento = tipoDocumento;
-        const errorDocumento = validarDocumentoEmpresa(tipoDocumento, fila.ruc);
+        const errorDocumento = validarRegistroDocumentoEmpresa(tipoDocumento, fila.ruc);
         if (errorDocumento) {
           mensajes.push(errorDocumento);
           conError = true;

@@ -4725,6 +4725,14 @@ export const TIPOS_DOCUMENTO_EMPRESA_LABELS: Record<string, string> = {
 export const RUC_PERUANO_PREFIJOS = ["10", "15", "16", "17", "20"] as const;
 
 /**
+ * Registro de empresa: un RUC peruano no se guarda como RUT/no domiciliado (la empresa
+ * quedaria extranjera y se le impondria boleta en reservas y auspicios).
+ */
+export const EMPRESA_DOCUMENTO_MENSAJES = {
+  RUC_PERUANO_COMO_RUT: "Ese documento es un RUC peruano: elige RUC como tipo de documento.",
+} as const;
+
+/**
  * Pais de la empresa segun su documento: con RUC peruano es Peru (no se elige); sin RUC
  * peruano (no domiciliada) se elige y no puede ser Peru.
  */
