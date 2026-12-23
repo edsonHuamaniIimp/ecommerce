@@ -472,6 +472,19 @@ Columnas de `solicitud` para el expediente trabajado directamente en el SGC y vi
 | sgc_vinculo_por | varchar(200) | Sí | Usuario del SGC que vinculó (o `sgc`). |
 | sgc_vinculo_aprobo | boolean | No | `true` si la revisión completa la hizo el vínculo; desvincular la revierte. Default `false`. |
 
+### 4.18.3 `solicitud.contrato_empresa_id` y `solicitud.facturacion_empresa_id` (Transaccional · pabellones)
+
+Quién firma el contrato y quién recibe la factura en un pabellón internacional (solo `reserva_empresa`). Las dos
+son NULL cuando es la misma empresa (por defecto) y las dos tienen valor cuando son distintas. Migración
+`20261223100000_solicitud_empresas_contrato`.
+
+| Campo | Tipo | Nulo | Descripción |
+|---|---|---|---|
+| contrato_empresa_id | FK `empresa` (índice) | Sí | Empresa que firma el contrato como Operador. Define la empresa, el país y el correo de la solicitud. |
+| facturacion_empresa_id | FK `empresa` (índice) | Sí | Empresa que paga y recibe el comprobante. Sus datos quedan copiados en `datos_facturacion`. |
+
+No se puede borrar una empresa usada en estas columnas (`ON DELETE RESTRICT`).
+
 ### 4.19 `solicitud_cuenta` (Transaccional · acceso)
 
 Solicitud de cuenta de nuevo exhibidor enviada desde el portal publico

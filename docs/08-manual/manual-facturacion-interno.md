@@ -3,8 +3,8 @@
 > **Tema:** Facturas, cuotas y pagos
 > **Sistema:** Portal de Reserva de Stands del IIMP
 > **Dirigido a:** Área de Facturación y Cobranzas
-> **Versión:** 1.0
-> **Fecha:** 22 de diciembre de 2026
+> **Versión:** 1.1
+> **Fecha:** 23 de diciembre de 2026
 
 ## 1. Para qué sirve este manual
 
@@ -21,6 +21,7 @@ Explica cómo solicitar facturas, seguir los pagos y resolver errores de las res
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 22/12/2026 | Primera versión. |
+| 1.1 | 23/12/2026 | En Facturación PI se elige qué empresa firma y cuál factura (sección 5.1). |
 
 ## 2. El proceso completo
 
@@ -190,9 +191,36 @@ Aquí se solicita **una factura por cada cuota**. El portal muestra cuánto corr
 | Pestaña | Qué contiene |
 |---|---|
 | Cuotas y documentos | Montos, fechas, facturas y archivos de cada cuota. |
+| Contrato y factura | Solo en pabellones. Qué empresa firma el contrato y cuál recibe la factura (sección 5.1). |
 | Contacto y facturación | A quién y con qué datos se factura. |
 | Empresa | Ficha de la empresa y del representante legal. |
 | Solicitud y anexos | Documentos y contrato de la reserva. |
+
+### 5.1 Pabellones: elegir quién firma y quién factura
+
+Por defecto, la misma empresa firma el contrato y recibe la factura. Si factura otra:
+
+1. En **Facturación PI**, haz clic en **Ver detalle**.
+2. Abre la pestaña **Contrato y factura**.
+3. En **Empresa que factura**, haz clic en **Cambiar**.
+4. Busca la empresa y selecciónala. Verás los datos que se usarán, con **Falta** en rojo donde no haya dato.
+5. Si falta algo, haz clic en **Modificar datos** y complétalo.
+6. Haz clic en **Cambiar y generar contrato**.
+
+![Pestaña Contrato y factura](img-facturacion/14-contrato-y-factura.png)
+
+*Figura 11. Una empresa firma y otra factura.*
+
+Para corregir un dato, como el correo al que llega la factura, haz clic en **Modificar datos** en esa empresa.
+
+> **Importante:** Cada cambio genera un contrato nuevo para firmar, mientras no esté firmado. Avisa al administrador para que envíe a firmar el último.
+
+Ten en cuenta:
+
+- La empresa que factura ya no se cambia si el contrato está firmado, si la reserva ya está en el SIE o si una cuota tiene comprobante. Sus datos sí se pueden corregir.
+- El RUC o documento no se corrige ahí. Si es otra empresa, usa **Cambiar**.
+- Los datos corregidos también se guardan en la ficha de la empresa.
+- Si la empresa no aparece en la búsqueda, pide al administrador que la registre o la active en **Empresas**.
 
 ## 6. Editar cuotas con adenda
 
@@ -207,7 +235,7 @@ Aquí se solicita **una factura por cada cuota**. El portal muestra cuánto corr
 
 ![Editar cuotas](img-facturacion/06-editar-cuotas.png)
 
-*Figura 11. Editar cuotas con adenda.*
+*Figura 12. Editar cuotas con adenda.*
 
 | Regla | Detalle |
 |---|---|
@@ -227,7 +255,7 @@ Cuando el SIE rechaza una solicitud, el cliente solo ve un mensaje para reintent
 
 ![Errores del SIE](img-facturacion/08-errores-sie.png)
 
-*Figura 12. Errores del SIE de los últimos 30 días.*
+*Figura 13. Errores del SIE de los últimos 30 días.*
 
 **Pendiente** significa que todavía falla. **Resuelto** significa que después sí se registró.
 
@@ -254,7 +282,7 @@ Cuando el SIE rechaza una solicitud, el cliente solo ve un mensaje para reintent
 
 ![Estadísticas](img-facturacion/09-estadisticas.png)
 
-*Figura 13. Estadísticas de facturación.*
+*Figura 14. Estadísticas de facturación.*
 
 | Indicador | Qué suma |
 |---|---|
@@ -287,7 +315,7 @@ Abre **Mis documentos** en el menú y elige una empresa. Verás su pantalla, sin
 |---|---|
 | El cliente ya pagó y la cuota sigue pendiente. | Verifica el pago en el SIE. El portal cambia cuando el SIE lo informa. |
 | ¿La constancia del cliente cambia el estado? | No. Es solo una referencia. |
-| ¿Quién actualiza los datos de la empresa? | El administrador, en **Empresas**. Luego usa **Actualizar datos desde la empresa** en PI y auspicios. |
+| ¿Quién actualiza los datos de la empresa? | En pabellones, tú mismo con **Modificar datos** (sección 5.1). En las demás, el administrador en **Empresas**; en auspicios, usa luego **Actualizar datos desde la empresa**. |
 | La reserva no aparece en la bandeja. | Revisa que estés en la bandeja correcta y en el evento correcto. Si es regular, puede faltar la aprobación legal. |
 
 ## 11. Glosario

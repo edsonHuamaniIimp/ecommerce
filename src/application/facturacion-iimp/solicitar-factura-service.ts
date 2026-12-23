@@ -285,7 +285,9 @@ export class SolicitarFacturaApplicationService {
   }
 
   /** Empresa vinculada a la solicitud: opcional (enriquece y cubre solicitudes sin snapshot). */
-  private async resolverEmpresaDeSolicitud(datos: { email: string | null; datosFacturacion: DatosFacturacionSolicitud | null }) {
+  private async resolverEmpresaDeSolicitud(datos: { email: string | null; datosFacturacion: DatosFacturacionSolicitud | null; facturacionEmpresaId?: string | null }) {
+    /* Pabellones con dos empresas: se factura a la elegida; el correo de la solicitud es de la que firma el contrato. */
+    if (datos.facturacionEmpresaId) return this.empresas.findById(datos.facturacionEmpresaId);
     const snapshot = datos.datosFacturacion;
     const empresaId = datos.email ? await this.auth.findEmpresaIdDeUsuario(datos.email).catch(() => null) : null;
     let empresa = empresaId ? await this.empresas.findById(empresaId) : null;
@@ -376,7 +378,7 @@ export class SolicitarFacturaApplicationService {
         tipoCambioEvento: datos.tipoCambioEvento ?? null,
       });
     }
-    const correoCliente = await this.resolverCorreoFacturacion(empresa, datos.email);
+    const correoCliente = await this.resolverCorreoFacturacion(empresa, this.correoDeQuienFactura(datos));
     const payload = await this.armarPayload(snapshot, empresa, correoCliente, {
       ...extension,
       numeroSolicitud,
@@ -576,7 +578,7 @@ export class SolicitarFacturaApplicationService {
           ahora: new Date(),
         })
       : {});
-    const correoCliente = await this.resolverCorreoFacturacion(empresa, datos.email);
+    const correoCliente = await this.resolverCorreoFacturacion(empresa, this.correoDeQuienFactura(datos));
     const input = await this.armarPayload(snapshot, empresa, correoCliente, {
       ...extension,
       numeroSolicitud,
@@ -880,6 +882,11 @@ export class SolicitarFacturaApplicationService {
       );
     }
     return normalizado;
+  }
+
+  /** Correo de la cuenta de quien factura; null si la solicitud es de otra empresa (la que firma el contrato). */
+  private correoDeQuienFactura(datos: { email: string | null; facturacionEmpresaId?: string | null }): string | null {
+    return datos.facturacionEmpresaId ? null : datos.email;
   }
 
   /**

@@ -42,6 +42,7 @@ interface OpcionesCrear {
   snapshot?: DatosFacturacionSolicitud | null;
   tipo?: string | null;
   email?: string | null;
+  facturacionEmpresaId?: string | null;
 }
 
 function crear(opciones: OpcionesCrear = {}) {
@@ -53,6 +54,7 @@ function crear(opciones: OpcionesCrear = {}) {
       tipo: opciones.tipo === undefined ? TIPOS_SOLICITUD.RESERVA_EMPRESA : opciones.tipo,
       email: opciones.email === undefined ? "correo@correo.com" : opciones.email,
       userId: "user-1",
+      facturacionEmpresaId: opciones.facturacionEmpresaId ?? null,
     }),
     datosReservaIImp: vi.fn().mockResolvedValue({
       datosFacturacion: opciones.snapshot === undefined ? SNAPSHOT : opciones.snapshot,
@@ -128,6 +130,15 @@ describe("ActualizarDatosFacturacionApplicationService", () => {
     const { service, actualizar } = crear({ empresa: empresa({ tipoComprobante: "factura" }) });
     await service.aplicar("sol-1", null);
     expect(actualizar.mock.calls[0]?.[1].tipoComprobante).toBe("boleta");
+  });
+
+  it("pabellon con dos empresas: usa la que factura y no toca el correo de la que firma", async () => {
+    const { service, actualizar, empresas } = crear({ facturacionEmpresaId: "emp-factura" });
+    const res = await service.aplicar("sol-1", "admin");
+    expect(empresas.findById).toHaveBeenCalledWith("emp-factura");
+    expect(empresas.findByRuc).not.toHaveBeenCalled();
+    expect(res.cambios.map((c) => c.campo)).toEqual([CAMPOS_DATOS_FACTURACION.EMAIL]);
+    expect(actualizar.mock.calls[0]?.[2]).not.toMatchObject({ email: "m.guimaray.ext@ice.it" });
   });
 
   it("solo aplica a solicitudes internas", async () => {

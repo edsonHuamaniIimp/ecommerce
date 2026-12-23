@@ -640,6 +640,18 @@ describe("SolicitarFacturaApplicationService", () => {
     });
   });
 
+  it("pabellon con dos empresas: factura a la elegida y su correo nunca es el de la que firma el contrato", async () => {
+    const m = mocks();
+    vi.mocked(m.solicitudes.datosReservaIImp).mockResolvedValue({
+      ...datosBase, email: "firma@otra.com", facturacionEmpresaId: "emp-factura", datosFacturacion: { ...snapshotFactura, email: "pagadora@empresa.com" },
+    } as never);
+    vi.mocked(m.empresas.findById).mockResolvedValue({ ...empresa, emailFacturacion: null, responsablePagosEmail: null } as unknown as EmpresaEntity);
+    (m.auth as unknown as { findPerfilByEmail: unknown }).findPerfilByEmail = vi.fn(async () => ({ email: "firma@otra.com", notificationEmail: null }));
+    await servicio(m).solicitar("c1", ident, ADJUNTOS);
+    expect(m.empresas.findById).toHaveBeenCalledWith("emp-factura");
+    expect(vi.mocked(m.reserva.reservar).mock.calls[0]?.[0].contactos.pagos.email).toBe("pagadora@empresa.com");
+  });
+
   describe("tope de stands por operacion", () => {
     const conStands = (m: ReturnType<typeof mocks>, n: number) => {
       const stands = Array.from({ length: n }, (_, i) => String(i + 1));

@@ -74,7 +74,9 @@ export class FacturacionApplicationService {
       throw new DomainError("Solicitud no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
     }
 
-    const empresaId = solicitud.email ? await this.authRepo.findEmpresaIdDeUsuario(solicitud.email).catch(() => null) : null;
+    /* Pabellones con dos empresas: Facturacion ve la ficha de la que recibe la factura. */
+    const empresaId = solicitud.facturacionEmpresaId
+      ?? (solicitud.email ? await this.authRepo.findEmpresaIdDeUsuario(solicitud.email).catch(() => null) : null);
     const empresa = empresaId ? await this.empresas.findById(empresaId) : null;
     /* Snapshot de facturacion capturado en el wizard (puede diferir de la ficha de la empresa). */
     const reservaIimp = await this.solicitudes.datosReservaIImp(solicitudId);
@@ -114,6 +116,8 @@ export class FacturacionApplicationService {
           }))
         : [],
       empresaNombre: solicitud.empresa,
+      /** Pabellones: true = una empresa firma el contrato y otra recibe la factura (`empresa` es la que factura). */
+      empresasDistintas: Boolean(solicitud.facturacionEmpresaId),
       email: solicitud.email,
       estadoSolicitud: solicitud.estadoSolicitud,
       contrato: solicitud.iimpContrato,

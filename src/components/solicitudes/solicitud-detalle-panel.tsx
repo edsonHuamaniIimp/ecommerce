@@ -19,6 +19,8 @@ import {
   type MonedaSolicitud,
 } from "@/lib/shared/constants";
 import { codigoSolicitud } from "@/lib/shared/utils/codigo-solicitud";
+import { empresasContratoSolicitudes } from "@/lib/client/api/services/empresas-contrato-service";
+import { admiteEmpresasContrato } from "@/lib/shared/utils/empresas-contrato";
 import { numeroSolicitudIImp } from "@/lib/shared/utils/numero-solicitud";
 import { etapaSeguimientoSolicitud } from "@/lib/shared/utils/etapa-solicitud";
 import { formatearPrecioSolicitud } from "@/lib/shared/utils/moneda";
@@ -32,6 +34,7 @@ import { SgcExpedientePanel } from "@/components/sgc/sgc-expediente-panel";
 import { EtapaSolicitudBadge } from "./etapa-solicitud-badge";
 import { HistorialModal } from "./historial-modal";
 import { ContratoTitularCard } from "./contrato-titular-card";
+import { EmpresasContratoCard } from "./empresas-contrato-card";
 import type { SolicitudDTO } from "@/types/dto/solicitudes/solicitudes-response.dto";
 
 type DocumentoAdjunto = SolicitudDTO["docsAdjuntos"][number];
@@ -81,8 +84,10 @@ export interface SolicitudDetallePanelProps {
   onVerImagenes: (imagenes: string[], indice: number) => void;
   /** null si el usuario no puede pasar a la revision desde el detalle. */
   onIrARevision: (() => void) | null;
-  /** true = muestra la pestana Contrato (titular del contrato; solo administrador). */
+  /** true = muestra la pestana Contrato (quien firma y quien factura; solo administrador). */
   puedeElegirTitularContrato?: boolean;
+  /** true = el usuario puede corregir la ficha de las empresas (pabellones). */
+  puedeModificarEmpresas?: boolean;
   /** Refresca la bandeja tras regenerar el contrato con otro titular. */
   onContratoActualizado?: () => void;
 }
@@ -141,7 +146,7 @@ function ListaDocumentos({ titulo, documentos, tono, etiquetas }: { titulo: stri
 }
 
 /** Detalle de una solicitud en un panel lateral con pestanas (en celular ocupa toda la pantalla). */
-export function SolicitudDetallePanel({ row, open, onOpenChange, documentoEstadoLabels, estadoLabels, onVerImagenes, onIrARevision, puedeElegirTitularContrato = false, onContratoActualizado }: SolicitudDetallePanelProps) {
+export function SolicitudDetallePanel({ row, open, onOpenChange, documentoEstadoLabels, estadoLabels, onVerImagenes, onIrARevision, puedeElegirTitularContrato = false, puedeModificarEmpresas = false, onContratoActualizado }: SolicitudDetallePanelProps) {
   const etapa = row ? etapaSeguimientoSolicitud(row) : null;
   const responsable = etapa ? RESPONSABLE_SEGUIMIENTO_LABELS[etapa] : "";
   const documentosLegacy = (row?.documentos as string[] | undefined) ?? [];
@@ -370,12 +375,21 @@ export function SolicitudDetallePanel({ row, open, onOpenChange, documentoEstado
 
                 {puedeElegirTitularContrato && (
                   <TabsContent value={PESTANAS.CONTRATO} className="mt-0 space-y-5">
-                    <ContratoTitularCard
-                      solicitudId={row.id}
-                      titularFila={row.contratoTitular}
-                      siempreVisible
-                      onChanged={() => onContratoActualizado?.()}
-                    />
+                    {admiteEmpresasContrato(row.tipo) ? (
+                      <EmpresasContratoCard
+                        servicio={empresasContratoSolicitudes}
+                        solicitudId={row.id}
+                        puedeModificar={puedeModificarEmpresas}
+                        onChanged={() => onContratoActualizado?.()}
+                      />
+                    ) : (
+                      <ContratoTitularCard
+                        solicitudId={row.id}
+                        titularFila={row.contratoTitular}
+                        siempreVisible
+                        onChanged={() => onContratoActualizado?.()}
+                      />
+                    )}
                   </TabsContent>
                 )}
 

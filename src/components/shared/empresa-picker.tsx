@@ -5,11 +5,15 @@ import { Button, Input, Label, Tabs, TabsList, TabsTrigger } from "@nrivera-iimp
 import { toast } from "sonner";
 import { entidadesService, type EmpresaEntidadDTO } from "@/lib/client/api/services/entidades-service";
 import { empresasService } from "@/lib/client/api/services/empresas-service";
+import type { EmpresaDTO } from "@/types/dto/empresas";
 import type { EmpresaAccesoDTO } from "@/types/dto/usuarios/usuario.dto";
 import { etiquetaTipoDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
 
 /** Origen de la busqueda de empresa: local (backoffice) o catalogo SIE (API de entidades). */
 export type FuenteEmpresa = "local" | "sie";
+
+/** Lo minimo para elegir una empresa local; el resto de la ficha se pasa si viene. */
+export type EmpresaLocalBuscada = Pick<EmpresaDTO, "id" | "razonSocial" | "ruc" | "tipoDocumento" | "sieCode"> & Partial<EmpresaDTO>;
 
 /** Opcion normalizada para pintar el resultado de cualquiera de las fuentes. */
 interface OpcionEmpresa {
@@ -40,7 +44,7 @@ interface OpcionEmpresa {
  * Fuentes: `local` = empresas registradas en el backoffice (/dashboard/empresas),
  * `sie` = catalogo de la API de entidades (codigo SIE compartido).
  */
-export function EmpresaPicker({ seleccion, onSeleccion, label = "Empresa", fuentes = ["sie"], permitirSinSie = false }: {
+export function EmpresaPicker({ seleccion, onSeleccion, label = "Empresa", fuentes = ["sie"], permitirSinSie = false, buscarEmpresas }: {
   seleccion: EmpresaAccesoDTO | null;
   onSeleccion: (empresa: EmpresaAccesoDTO | null) => void;
   label?: string;
@@ -48,6 +52,8 @@ export function EmpresaPicker({ seleccion, onSeleccion, label = "Empresa", fuent
   fuentes?: FuenteEmpresa[];
   /** Permite seleccionar empresas locales sin codigo SIE (reserva administrativa). */
   permitirSinSie?: boolean;
+  /** Busqueda local propia de la pantalla (p. ej. Facturacion, que no entra a Empresas); por defecto, la de Empresas. */
+  buscarEmpresas?: (termino: string) => Promise<EmpresaLocalBuscada[]>;
 }) {
   const [fuente, setFuente] = useState<FuenteEmpresa>(fuentes[0] ?? "sie");
   const [q, setQ] = useState("");
@@ -62,8 +68,10 @@ export function EmpresaPicker({ seleccion, onSeleccion, label = "Empresa", fuent
   };
 
   const buscarLocal = async (termino: string): Promise<OpcionEmpresa[]> => {
-    const respuesta = await empresasService.listar({ search: termino, perPage: 10 });
-    return (respuesta.data ?? []).map((e) => ({
+    const empresas: EmpresaLocalBuscada[] = buscarEmpresas
+      ? await buscarEmpresas(termino)
+      : ((await empresasService.listar({ search: termino, perPage: 10 })).data ?? []);
+    return empresas.map((e) => ({
       key: `local-${e.id}`,
       empresaId: e.id,
       titulo: e.razonSocial,

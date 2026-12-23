@@ -336,6 +336,12 @@ export interface SolicitudRow {
   contratoTitular?: ContratoTitular | null;
   /** RUC de la empresa vinculada a la cuenta del cliente (titular "solicitante"). */
   rucCuenta?: string | null;
+  /** Pabellones: empresa que firma el contrato cuando es distinta de la que factura; null = la misma. */
+  contratoEmpresaId?: string | null;
+  /** Pabellones: empresa que recibe la factura cuando es distinta de la que firma; null = la misma. */
+  facturacionEmpresaId?: string | null;
+  /** Pabellones (solo en el detalle): alguna cuota ya tiene el comprobante que carga Facturacion. */
+  tieneComprobanteCuota?: boolean;
   /** true = el cliente no ve las fechas de vencimiento de las cuotas (contrato y web); la administracion si. */
   ocultarFechasCuotas?: boolean;
   /** Estado del expediente en el SGC (null = no aplica / aun sin expediente). */

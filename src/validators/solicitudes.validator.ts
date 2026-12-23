@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { cronogramaCuotasShape } from "@/validators/facturacion.validator";
-import { CIERRE_SGC_TEXTOS, CONTRATO_TITULARES_VALORES, ESTADOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD, MAX_FACTURACION_ANTICIPADA_LOTE, MAX_NOMBRE_DOCUMENTO, MODOS_NOTIFICACION, MONEDAS, MONEDAS_SOLICITUD, REVISION_AREAS, RESULTADOS_APROBACION, REGEX_PAIS, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_DD, SOLICITUDES_FILTRO_TIPO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_ORDEN, UPLOADS_URL_PREFIX } from "@/lib/shared/constants";
+import { CIERRE_SGC_TEXTOS, CONTRATO_TITULARES_VALORES, EMPRESAS_CONTRATO_BUSQUEDA, ESTADOS_SOLICITUD, ETAPAS_SEGUIMIENTO_SOLICITUD, MAX_FACTURACION_ANTICIPADA_LOTE, MAX_NOMBRE_DOCUMENTO, MODOS_NOTIFICACION, MONEDAS, MONEDAS_SOLICITUD, REVISION_AREAS, RESULTADOS_APROBACION, REGEX_PAIS, ROLES_EMPRESA_CONTRATO_VALORES, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_DD, SOLICITUDES_FILTRO_TIPO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_ORDEN, TIPOS_DOCUMENTO_PERSONA, UPLOADS_URL_PREFIX } from "@/lib/shared/constants";
 
 export const solicitudesListarSchema = z.object({
   eventoId: z.string().uuid(),
@@ -72,6 +72,51 @@ export const solicitudesHabilitarContratoSchema = z.object({
 export const solicitudesContratoTitularSchema = z.object({
   solicitudId: z.string().uuid(),
   titular: z.enum(CONTRATO_TITULARES_VALORES),
+});
+
+/** Cuerpo de POST `/api/solicitudes/empresas-contrato`: empresa que firma el contrato o que factura (pabellones). */
+export const solicitudesEmpresasContratoSchema = z.object({
+  solicitudId: z.string().uuid(),
+  rol: z.enum(ROLES_EMPRESA_CONTRATO_VALORES),
+  empresaId: z.string().uuid(),
+});
+
+/** Cuerpo de POST `/api/solicitudes/empresas-contrato/actualizar`: datos vigentes de las empresas a la solicitud. */
+export const solicitudesActualizarEmpresasContratoSchema = z.object({
+  solicitudId: z.string().uuid(),
+  rol: z.enum(ROLES_EMPRESA_CONTRATO_VALORES),
+});
+
+/** Consulta de GET `/api/facturacion/empresas-contrato/buscar`: razon social o documento. */
+export const empresasContratoBuscarSchema = z.object({
+  q: z.string().trim().min(EMPRESAS_CONTRATO_BUSQUEDA.MIN, "Escribe al menos 3 caracteres (razon social o RUC)").max(EMPRESAS_CONTRATO_BUSQUEDA.MAX),
+});
+
+/** Consulta de GET `/api/facturacion/empresas-contrato/ficha`. */
+export const empresasContratoFichaSchema = z.object({
+  solicitudId: z.string().uuid(),
+  rol: z.enum(ROLES_EMPRESA_CONTRATO_VALORES),
+  empresaId: z.string().uuid(),
+});
+
+/** Cuerpo de POST `/api/facturacion/empresas-contrato/ficha`: solo campos del formulario, con el largo de la ficha. */
+export const empresasContratoCorregirFichaSchema = empresasContratoFichaSchema.extend({
+  datos: z
+    .object({
+      razonSocial: z.string().trim().max(200),
+      pais: z.string().trim().max(2),
+      direccionFiscal: z.string().trim().max(250),
+      telefono: z.string().trim().max(30),
+      correo: z.string().trim().max(150),
+      representanteNombre: z.string().trim().max(200),
+      representanteTipoDocumento: z.enum([TIPOS_DOCUMENTO_PERSONA.DNI, TIPOS_DOCUMENTO_PERSONA.CARNE_EXTRANJERIA, TIPOS_DOCUMENTO_PERSONA.PASAPORTE]),
+      representanteDocumento: z.string().trim().max(15),
+      partidaElectronica: z.string().trim().max(50),
+      pagosNombre: z.string().trim().max(200),
+      pagosTelefono: z.string().trim().max(35),
+    })
+    .strict()
+    .partial(),
 });
 
 /** Cuerpo de POST `/api/solicitudes/editar-cuotas`: cronograma nuevo completo y motivo, sin adenda. */

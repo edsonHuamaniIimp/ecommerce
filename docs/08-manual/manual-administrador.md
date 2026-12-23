@@ -246,6 +246,8 @@ Por defecto sale a nombre de la **empresa de facturación**. Para cambiarlo:
 
 El portal genera un contrato nuevo y el cliente debe firmar ese.
 
+En pabellones internacionales, la misma pestaña permite elegir **qué empresa firma y cuál factura**, y corregir sus datos. Está en el **Manual de Pabellones Internacionales y Auspicios**, sección 5.6.
+
 ### 10.2 Otras acciones
 
 | Acción | Cuándo se usa |

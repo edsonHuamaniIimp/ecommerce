@@ -1,4 +1,5 @@
 import { createRouter } from "@/lib/server/router";
+import { empresasContratoSolicitudesController } from "@/controllers/empresas-contrato.controller";
 import { solicitudesController } from "@/controllers/solicitudes.controller";
 
 export const { GET, POST } = createRouter({
@@ -13,6 +14,7 @@ export const { GET, POST } = createRouter({
     "dd-estado": (req) => solicitudesController.ddEstado(req),
     historial: (req) => solicitudesController.historial(req),
     "contrato-titular": (req) => solicitudesController.contratoTitular(req),
+    "empresas-contrato": (req) => empresasContratoSolicitudesController.consultar(req),
     "editar-cuotas": (req) => solicitudesController.edicionCuotas(req),
   },
   POST: {
@@ -28,6 +30,8 @@ export const { GET, POST } = createRouter({
     "facturacion-anticipada": (req) => solicitudesController.facturacionAnticipada(req),
     "habilitar-contrato": (req) => solicitudesController.habilitarContrato(req),
     "contrato-titular": (req) => solicitudesController.cambiarContratoTitular(req),
+    "empresas-contrato": (req) => empresasContratoSolicitudesController.cambiar(req),
+    "empresas-contrato/actualizar": (req) => empresasContratoSolicitudesController.actualizar(req),
     "editar-cuotas": (req) => solicitudesController.editarCuotas(req),
     "cerrar-sgc": (req) => solicitudesController.cerrarSgc(req),
     "upload-doc": (req) => solicitudesController.uploadDocumento(req),

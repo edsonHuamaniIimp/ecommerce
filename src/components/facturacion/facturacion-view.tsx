@@ -1,6 +1,8 @@
 "use client";
 
 import { editaCuotasDesdeFacturacion, esSolicitudAdministrativa, esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
+import { empresasContratoFacturacion } from "@/lib/client/api/services/empresas-contrato-service";
+import { admiteEmpresasContrato, puedeCambiarEmpresasEnFacturacion } from "@/lib/shared/utils/empresas-contrato";
 import { numeroSolicitudIImp } from "@/lib/shared/utils/numero-solicitud";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, Badge, Button, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@nrivera-iimp/ui-kit-iimp";
@@ -17,10 +19,11 @@ import { DocumentoPreviewDialog } from "@/components/shared/documento-preview-di
 import { NotificarRecordatoriosDialog } from "@/components/facturacion/notificar-recordatorios-dialog";
 import { ActualizarDatosFacturacionDialog } from "@/components/facturacion/actualizar-datos-facturacion-dialog";
 import { EditarCuotasFacturacionDialog, type FilaEdicionCuotas } from "@/components/facturacion/editar-cuotas-facturacion-dialog";
+import { EmpresasContratoCard } from "@/components/solicitudes/empresas-contrato-card";
 import { EnviarReservaIimp } from "@/components/pagos/enviar-reserva-iimp";
 import { requisitosVacios } from "@/lib/shared/utils/requisitos-facturacion";
 import { diasParaHabilitarSolicitudFactura, solicitudFacturaHabilitada } from "@/lib/shared/utils/facturacion";
-import { BADGE_STYLES, COMPROBANTE_FISCAL_ACCEPT, ESTADO_CUOTA_LABELS, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA, ESTADOS_CUOTA, ANEXOS_REQUERIDOS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD_LABELS, PERMISSIONS, REQUERIMIENTOS_FACTURACION, TIPOS_DOCUMENTO_EMPRESA_LABELS, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_DOCUMENTO_SOLICITUD_LABELS, TIPO_COMPROBANTE_LABELS, TIPOS_FACTURACION, TIPOS_COMPROBANTE, NIUBIZ_HABILITADO, FACTURACION_ANTICIPADA_TEXTOS, type EstadoSolicitud, type VistaFacturacion } from "@/lib/shared/constants";
+import { BADGE_STYLES, COMPROBANTE_FISCAL_ACCEPT, EMPRESAS_CONTRATO_TEXTOS, ESTADO_CUOTA_LABELS, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA, ESTADOS_CUOTA, ANEXOS_REQUERIDOS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD_LABELS, PERMISSIONS, REQUERIMIENTOS_FACTURACION, TIPOS_DOCUMENTO_EMPRESA_LABELS, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_DOCUMENTO_SOLICITUD_LABELS, TIPO_COMPROBANTE_LABELS, TIPOS_FACTURACION, TIPOS_COMPROBANTE, NIUBIZ_HABILITADO, FACTURACION_ANTICIPADA_TEXTOS, type EstadoSolicitud, type VistaFacturacion } from "@/lib/shared/constants";
 import { TIPOS_ARCHIVO_LABELS } from "@/components/pagos/form-archivo-iimp";
 import { numberUtils } from "@/lib/shared/utils/number";
 import { ConfiguracionPabellonPanel } from "@/components/facturacion/configuracion-pabellon-panel";
@@ -227,6 +230,8 @@ interface RequisitosExpediente {
 interface ExpedienteItem {
   solicitudId: string;
   empresaNombre: string | null;
+  /** Pabellones: una empresa firma el contrato y otra recibe la factura. */
+  empresasDistintas: boolean;
   email: string | null;
   estadoSolicitud: string;
   contrato: string | null;
@@ -466,6 +471,17 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
     } catch { toast.error("Error al cargar detalle"); }
   };
 
+  /** Tras cambiar las empresas de un pabellon: refresca bandeja y detalle sin cerrarlo ni volver a la primera pestana. */
+  const refrescarDetalle = async (row: FacturacionItem) => {
+    void load(page);
+    const [detalle, exp] = await Promise.all([
+      internalApi.get<FacturacionItem>(`/api/facturacion/detalle?id=${row.id}`).catch(() => null),
+      internalApi.get<ExpedienteItem>(`/api/facturacion/expediente?solicitudId=${encodeURIComponent(row.solicitudId)}`).catch(() => null),
+    ]);
+    if (detalle) setDetailRow((actual) => (actual?.id === detalle.id ? detalle : actual));
+    if (exp) setExpediente((actual) => (actual?.solicitudId === exp.solicitudId ? exp : actual));
+  };
+
 
   /** Confirma el pago de una cuota usando el voucher que adjunto el cliente. */
   const confirmarConVoucher = async (cuotaId: string, comprobante: string) => {
@@ -540,6 +556,9 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
   /** Gestion de Facturacion (mismo permiso que exige el backend para "Actualizar datos"). */
   const puedeGestionar =
     permissions.includes(PERMISSIONS.FACTURACION_VIEW) || permissions.includes(PERMISSIONS.ADMIN_FULL);
+  /** Pabellones: elegir quien firma y quien factura, y corregir sus datos. Todo el que entra a Facturacion PI. */
+  const eligeEmpresas = (tipoSolicitud: string | null) =>
+    admiteEmpresasContrato(tipoSolicitud) && puedeCambiarEmpresasEnFacturacion(permissions);
 
   return (
     <main className="flex-1 py-6">
@@ -1023,6 +1042,9 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                 <Tabs defaultValue="cuotas" className="w-full">
                   <TabsList className="h-auto flex-wrap justify-start">
                     <TabsTrigger value="cuotas" className="text-[11px]"><span>Cuotas y documentos ({expediente.cuotas.length})</span></TabsTrigger>
+                    {eligeEmpresas(detailRow.tipoSolicitud) && (
+                      <TabsTrigger value="empresas-contrato" className="text-[11px]"><span>{EMPRESAS_CONTRATO_TEXTOS.PESTANA_FACTURACION}</span></TabsTrigger>
+                    )}
                     <TabsTrigger value="contacto" className="text-[11px]"><span>Contacto y facturación</span></TabsTrigger>
                     <TabsTrigger value="empresa" className="text-[11px]"><span>Empresa</span></TabsTrigger>
                     <TabsTrigger value="solicitud" className="text-[11px]"><span>Solicitud y anexos</span></TabsTrigger>
@@ -1150,6 +1172,17 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                     )}
                   </TabsContent>
 
+                  {eligeEmpresas(detailRow.tipoSolicitud) && (
+                    <TabsContent value="empresas-contrato" className="pt-2">
+                      <EmpresasContratoCard
+                        servicio={empresasContratoFacturacion}
+                        solicitudId={detailRow.solicitudId}
+                        puedeModificar
+                        onChanged={() => { void refrescarDetalle(detailRow); }}
+                      />
+                    </TabsContent>
+                  )}
+
                   <TabsContent value="contacto" className="grid grid-cols-1 gap-3 pt-2 lg:grid-cols-2">
                     <div className="rounded-lg border p-3">
                       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Facturación de la reserva</p>
@@ -1168,7 +1201,7 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
                       )}
                     </div>
                     <div className="rounded-lg border p-3">
-                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Representante legal (firma del contrato)</p>
+                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{expediente.empresasDistintas ? "Representante legal de la empresa que factura" : "Representante legal (firma del contrato)"}</p>
                       {expediente.empresa?.representanteLegal.nombre ? (
                         <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
                           <Dato label="Nombre" valor={expediente.empresa.representanteLegal.nombre} />

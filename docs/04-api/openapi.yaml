@@ -1861,6 +1861,200 @@ paths:
           description: Facturacion no encontrada
         "409":
           description: No editable (registrada en el SIE, pagada, archivada), las cuotas cambiaron mientras se editaba o una cuota cambiada o quitada se pago, facturo o pidio su factura en ese lapso
+  /facturacion/empresas-contrato:
+    get:
+      tags: [Facturacion]
+      summary: Pabellones - empresa que firma el contrato y empresa que factura
+      description: >-
+        Igual que `GET /solicitudes/empresas-contrato`, para quien entra a Facturación PI. Permiso: `facturacion:view` o admin.
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string, format: uuid }, description: Id de la solicitud }
+      responses:
+        "200":
+          description: Empresas de la solicitud
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/EmpresasContrato" }
+        "401":
+          description: Sin sesion
+        "403":
+          description: Sin permiso de facturacion
+        "404":
+          description: Solicitud no encontrada
+    post:
+      tags: [Facturacion]
+      summary: Cambia la empresa que firma o la que factura y genera el contrato
+      description: Mismas reglas que `POST /solicitudes/empresas-contrato`. Queda en la auditoría de la solicitud.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [solicitudId, rol, empresaId]
+              properties:
+                solicitudId: { type: string, format: uuid }
+                rol: { type: string, enum: [contrato, facturacion] }
+                empresaId: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Empresa cambiada y contrato generado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/EmpresasContratoCambio" }
+        "401":
+          description: Sin sesion
+        "403":
+          description: Sin permiso de facturacion
+        "404":
+          description: Solicitud o empresa no encontrada
+        "409":
+          description: No se puede cambiar (motivo en el mensaje), faltan datos de la empresa o está inactiva
+  /facturacion/empresas-contrato/actualizar:
+    post:
+      tags: [Facturacion]
+      summary: Lleva a la solicitud los datos corregidos en la ficha de sus empresas
+      description: Mismas reglas que `POST /solicitudes/empresas-contrato/actualizar`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [solicitudId, rol]
+              properties:
+                solicitudId: { type: string, format: uuid }
+                rol: { type: string, enum: [contrato, facturacion] }
+      responses:
+        "200":
+          description: Datos actualizados
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/EmpresasContratoCambio" }
+        "401":
+          description: Sin sesion
+        "403":
+          description: Sin permiso de facturacion
+        "404":
+          description: Solicitud no encontrada
+        "409":
+          description: Solicitud dada de baja, empresa sin ficha o con datos incompletos
+  /facturacion/empresas-contrato/buscar:
+    get:
+      tags: [Facturacion]
+      summary: Busca empresas activas para elegir la que firma o la que factura (máximo 10)
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 3, maxLength: 100 }, description: Razón social o documento }
+      responses:
+        "200":
+          description: Empresas encontradas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { type: array, items: { $ref: "#/components/schemas/EmpresaElegible" } }
+        "401":
+          description: Sin sesion
+        "403":
+          description: Sin permiso de facturacion
+  /facturacion/empresas-contrato/ficha:
+    get:
+      tags: [Facturacion]
+      summary: Datos de la ficha que usa la solicitud
+      description: >-
+        Solo la empresa que hoy cumple el rol o, si ese rol aún se puede cambiar, otra empresa activa que se está
+        eligiendo. No devuelve la cuenta ni la configuración de la empresa.
+      parameters:
+        - { name: solicitudId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: rol, in: query, required: true, schema: { type: string, enum: [contrato, facturacion] } }
+        - { name: empresaId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Datos de la ficha
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/FichaEmpresaContrato" }
+        "401":
+          description: Sin sesion
+        "403":
+          description: Sin permiso de facturacion
+        "404":
+          description: Solicitud o empresa no encontrada
+        "409":
+          description: No es de pabellones, está dada de baja, la empresa está inactiva o ese rol ya no se cambia
+    post:
+      tags: [Facturacion]
+      summary: Corrige en la ficha los datos que la empresa usa en la solicitud
+      description: >-
+        `datos` lleva solo los campos corregidos. Se guardan únicamente los del rol: con `contrato`, razón social,
+        dirección, país, correo, representante legal y partida; con `facturacion`, razón social, dirección, teléfono,
+        correo y responsable de pagos (más el país si es extranjera y el representante si la boleta sale a su nombre).
+        Un campo que no existe se rechaza (p. ej. el RUC). La edición queda en la auditoría de la empresa. Para que los
+        datos pasen a la solicitud se llama después a `/facturacion/empresas-contrato/actualizar`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [solicitudId, rol, empresaId, datos]
+              properties:
+                solicitudId: { type: string, format: uuid }
+                rol: { type: string, enum: [contrato, facturacion] }
+                empresaId: { type: string, format: uuid }
+                datos:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    razonSocial: { type: string, maxLength: 200 }
+                    pais: { type: string, maxLength: 2 }
+                    direccionFiscal: { type: string, maxLength: 250 }
+                    telefono: { type: string, maxLength: 30 }
+                    correo: { type: string, maxLength: 150 }
+                    representanteNombre: { type: string, maxLength: 200 }
+                    representanteTipoDocumento: { type: string, description: Código del tipo de documento de la persona }
+                    representanteDocumento: { type: string, maxLength: 15 }
+                    partidaElectronica: { type: string, maxLength: 50 }
+                    pagosNombre: { type: string, maxLength: 200 }
+                    pagosTelefono: { type: string, maxLength: 35 }
+      responses:
+        "200":
+          description: Ficha corregida
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/FichaEmpresaContrato" }
+        "400":
+          description: Un dato es obligatorio o inválido (el mensaje dice cuál)
+        "401":
+          description: Sin sesion
+        "403":
+          description: Sin permiso de facturacion
+        "404":
+          description: Solicitud o empresa no encontrada
+        "409":
+          description: No es de pabellones, está dada de baja, la empresa está inactiva o ese rol ya no se cambia
   /facturacion/actualizar-datos:
     get:
       tags: [Facturacion]
@@ -2695,6 +2889,115 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: No se puede cambiar el titular (motivo en el mensaje) o faltan datos de la empresa solicitante
+  /solicitudes/empresas-contrato:
+    get:
+      tags: [Solicitudes]
+      summary: Pabellones - empresa que firma el contrato y empresa que factura
+      description: >-
+        Solo `reserva_empresa`. Por defecto es la misma empresa. Devuelve cada empresa con los datos que le faltan y
+        por qué no se puede cambiar. La que factura se muestra con los datos guardados en la solicitud, que son los
+        que van al comprobante. Permisos: `admin:full` o `solicitudes:upload`.
+      parameters:
+        - in: query
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Empresas de la solicitud
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/EmpresasContrato" }
+        "401":
+          description: No autorizado
+        "403":
+          description: Sin permiso o sin acceso a la bandeja de la solicitud
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Solicitudes]
+      summary: Cambia la empresa que firma o la que factura y genera el contrato
+      description: >-
+        Genera el contrato con la empresa nueva y guarda empresas, datos de facturación y contrato en una sola
+        transacción: si algo falla, la solicitud queda como estaba. Si las empresas son distintas, la que factura
+        figura en el Anexo 2 solo como quien paga. Al cambiar la del contrato, la solicitud pasa a su correo y
+        cuenta. Al cambiar la que factura, el comprobante sale de su documento (RUC factura, extranjera boleta).
+        No se puede con el contrato firmado; la que factura tampoco con la reserva ya registrada en el SIE.
+        Si la empresa ya es la vigente no genera nada (`contratoGenerado: null`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [solicitudId, rol, empresaId]
+              properties:
+                solicitudId: { type: string, format: uuid }
+                rol: { type: string, enum: [contrato, facturacion] }
+                empresaId: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Empresa cambiada y contrato generado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/EmpresasContratoCambio" }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          description: No autorizado
+        "403":
+          description: Sin permiso o sin acceso a la bandeja de la solicitud
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: No se puede cambiar (motivo en el mensaje), faltan datos de la empresa o está inactiva
+  /solicitudes/empresas-contrato/actualizar:
+    post:
+      tags: [Solicitudes]
+      summary: Lleva a la solicitud los datos corregidos en la ficha de sus empresas
+      description: >-
+        Se llama después de guardar la ficha ("Modificar datos"). `rol` dice qué empresa se corrigió: si son dos
+        empresas distintas, `contrato` no toca los datos de facturación y `facturacion` no toca el contacto de la
+        solicitud. Si el contrato no está firmado, genera uno nuevo. El contrato firmado y lo ya enviado al SIE no cambian.
+        Permisos: `admin:full` o `solicitudes:upload`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [solicitudId, rol]
+              properties:
+                solicitudId: { type: string, format: uuid }
+                rol: { type: string, enum: [contrato, facturacion] }
+      responses:
+        "200":
+          description: Datos actualizados
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/EmpresasContratoCambio" }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          description: No autorizado
+        "403":
+          description: Sin permiso o sin acceso a la bandeja de la solicitud
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Solicitud dada de baja, empresa sin ficha o con datos incompletos
   /solicitudes/contrato-sgc:
     get:
       tags: [Solicitudes]
@@ -4679,6 +4982,74 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   schemas:
+    EmpresaContrato:
+      type: object
+      nullable: true
+      properties:
+        id: { type: string, format: uuid, nullable: true, description: Null si la empresa no tiene ficha registrada }
+        razonSocial: { type: string }
+        documento: { type: string }
+        tipoDocumento: { type: string, nullable: true }
+        pais: { type: string, nullable: true }
+        direccion: { type: string, nullable: true }
+        telefono: { type: string, nullable: true }
+        correo: { type: string, nullable: true }
+        representante: { type: string, nullable: true }
+        representanteDocumento: { type: string, nullable: true }
+        responsablePagos: { type: string, nullable: true, description: Solo en la que factura }
+        faltantes:
+          type: array
+          description: Datos que le faltan para firmar o para facturarle
+          items: { type: string }
+        motivoNoCambiar:
+          type: string
+          nullable: true
+          enum: [no_es_pabellon, dada_de_baja, contrato_firmado, registrada_en_sie, comprobante_cargado, sin_ficha, null]
+    EmpresasContrato:
+      type: object
+      properties:
+        solicitudId: { type: string, format: uuid }
+        mismaEmpresa: { type: boolean, description: true = la misma empresa firma y factura (por defecto) }
+        contrato: { $ref: "#/components/schemas/EmpresaContrato" }
+        facturacion: { $ref: "#/components/schemas/EmpresaContrato" }
+        tipoComprobante: { type: string, nullable: true, enum: [factura, boleta, null] }
+        contratoFirmado: { type: boolean }
+        registradaEnSie: { type: boolean }
+        motivoNoModificar: { type: string, nullable: true, enum: [no_es_pabellon, dada_de_baja, null] }
+    EmpresaElegible:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        razonSocial: { type: string }
+        ruc: { type: string }
+        tipoDocumento: { type: string }
+        sieCode: { type: string, nullable: true }
+    FichaEmpresaContrato:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        ruc: { type: string }
+        tipoDocumento: { type: string }
+        razonSocial: { type: string }
+        pais: { type: string }
+        direccionFiscal: { type: string, nullable: true }
+        telefono: { type: string, nullable: true }
+        emailContacto: { type: string, nullable: true }
+        emailFacturacion: { type: string, nullable: true }
+        representanteCorreo: { type: string, nullable: true }
+        representanteLegalNombre: { type: string, nullable: true }
+        representanteLegalTipoDocumento: { type: string }
+        representanteLegalDni: { type: string, nullable: true }
+        partidaElectronica: { type: string, nullable: true }
+        responsablePagosNombre: { type: string, nullable: true }
+        responsablePagosTelefono: { type: string, nullable: true }
+        responsablePagosEmail: { type: string, nullable: true }
+    EmpresasContratoCambio:
+      allOf:
+        - $ref: "#/components/schemas/EmpresasContrato"
+        - type: object
+          properties:
+            contratoGenerado: { type: string, nullable: true, description: Nombre del contrato generado; null si no cambió }
     ContratoTitular:
       type: object
       properties:

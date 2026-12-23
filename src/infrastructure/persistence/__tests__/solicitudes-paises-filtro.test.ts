@@ -51,10 +51,12 @@ describe("SolicitudesPrismaRepository - filtro por pais", () => {
     const filtroPais = where?.AND?.find(
       (filtro) => Array.isArray(filtro.OR) && filtro.OR.some((item) => "userId" in item),
     );
-    expect(filtroPais?.OR).toContainEqual({ userId: { in: ["user-1"] } });
-    expect(filtroPais?.OR).toContainEqual({
-      email: { startsWith: "acceso-20123456789@acceso.iimp" },
-    });
+    /* La cuenta decide el pais solo si la solicitud no tiene una empresa del contrato elegida (pabellones). */
+    expect(filtroPais?.OR).toEqual([
+      { contratoEmpresaId: null, userId: { in: ["user-1"] } },
+      { contratoEmpresaId: null, email: { startsWith: "acceso-20123456789@acceso.iimp" } },
+      { contratoEmpresaId: { in: ["empresa-1"] } },
+    ]);
   });
 
   it("no agrega la consulta de paises cuando el filtro esta vacio", async () => {

@@ -3,8 +3,8 @@
 > **Tema:** Reservas que crea el IIMP
 > **Sistema:** Portal de Reserva de Stands del IIMP
 > **Dirigido a:** Administradores y área de Asociados
-> **Versión:** 1.0
-> **Fecha:** 22 de diciembre de 2026
+> **Versión:** 1.1
+> **Fecha:** 23 de diciembre de 2026
 
 ## 1. Para qué sirve este manual
 
@@ -22,6 +22,7 @@ Explica las dos reservas que **crea el IIMP a nombre de una empresa**, sin que e
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 22/12/2026 | Primera versión. |
+| 1.1 | 23/12/2026 | En pabellones se elige qué empresa firma y cuál factura (sección 5.6). |
 
 ## 2. Diferencias con una reserva regular
 
@@ -42,6 +43,9 @@ Explica las dos reservas que **crea el IIMP a nombre de una empresa**, sin que e
 | Crear una reserva | Sí | Solo con permiso | Solo con permiso |
 | Subir el contrato firmado y aprobar | Sí | Sí | No |
 | Pre-reservar stands | Sí | Solo con permiso | Solo con permiso |
+| Cambiar la empresa del contrato o la que factura (PI) | Sí | No | No |
+
+El área de Facturación también puede cambiar esas empresas y corregir sus datos, desde **Facturación PI** (sección 5.6).
 
 ## 4. Separar stands (pre-reserva)
 
@@ -124,7 +128,54 @@ Si no hay descuento, haz clic en **Siguiente**. Si lo hay, marca **Aplicar descu
 
 Al confirmar, el portal genera el contrato, marca los stands como reservados y crea la orden de pago. No envía correos ni crea una cuenta para la empresa.
 
-### 5.6 Registrar el contrato firmado
+### 5.6 Elegir quién firma y quién factura
+
+Por defecto, la misma empresa firma el contrato y recibe la factura. Si son dos empresas distintas, el administrador o Facturación lo indican. En la solicitud, el administrador lo hace así:
+
+1. En **Solicitudes PI**, ubica la solicitud y haz clic en **Ver detalle**.
+2. Abre la pestaña **Contrato**.
+3. En **Empresa del contrato** o en **Empresa que factura**, haz clic en **Cambiar**.
+4. Busca la empresa y selecciónala. Verás los datos que se usarán, con **Falta** en rojo donde no haya dato.
+5. Si falta algo, haz clic en **Modificar datos** y complétalo.
+6. Haz clic en **Cambiar y generar contrato**.
+
+![Empresas de la solicitud](img-pi-auspicios/13-empresas-contrato.png)
+
+*Figura 7. Una empresa firma y otra factura.*
+
+- **Empresa del contrato:** firma como Operador. La solicitud pasa a mostrar su nombre, su país y su correo.
+- **Empresa que factura:** paga y recibe el comprobante. En el contrato figura solo como quien paga. Con RUC le corresponde factura; si es extranjera, boleta.
+
+El portal genera un contrato nuevo cada vez. Envía a firmar siempre el último.
+
+**Desde Facturación PI.** Todos los que entran a esa bandeja pueden hacerlo: abre **Ver detalle** y entra a la pestaña **Contrato y factura**. Son las mismas opciones y las mismas reglas. Queda registrado quién hizo el cambio.
+
+**Corregir los datos de una empresa.** Haz clic en **Modificar datos** en la empresa que quieras corregir. Cada una abre solo sus datos:
+
+| Empresa | Qué puedes corregir |
+|---|---|
+| Empresa del contrato | Razón social, dirección fiscal, país, correo de contacto, representante legal y partida electrónica |
+| Empresa que factura | Razón social, dirección fiscal, teléfono, correo de facturación y responsable de pagos. Si es extranjera, también el país. Si es boleta a una persona, también el representante legal |
+
+**Correo de facturación.** Es el correo al que llega la factura. Se toma de la empresa que factura, no de la que firma el contrato. En una reserva regular lo registra el cliente desde su cuenta; en pabellones lo registra el administrador o Facturación.
+
+Ten en cuenta:
+
+- El RUC o documento no se cambia ahí. Si es otra empresa, usa **Cambiar**.
+- Los datos nuevos pasan a esta solicitud y a la ficha de la empresa. Las demás solicitudes no cambian solas.
+- Si es la misma empresa en las dos, la razón social y la dirección cambian en ambas.
+- Si ves **Hoy en la solicitud**, ese dato es distinto en la ficha. Al guardar queda el que muestra el campo.
+- Los demás datos, como los representantes adicionales, se corrigen en **Empresas**.
+
+| Situación | Cambiar de empresa | Modificar datos |
+|---|---|---|
+| Contrato sin firmar | Sí | Sí, y genera un contrato nuevo |
+| Contrato firmado | No. Primero observa la firma | Sí, pero el contrato firmado no cambia |
+| Factura ya enviada al SIE, o cuota con comprobante cargado | No se cambia la que factura | Sí, pero lo ya enviado no cambia |
+
+> **Nota:** La empresa debe estar registrada en **Empresas**. Si es nueva, regístrala primero.
+
+### 5.7 Registrar el contrato firmado
 
 El contrato de pabellones **no va al SGC**. Lo firman el cliente y Gerencia en PDF y luego se sube al portal.
 
@@ -135,18 +186,18 @@ El contrato de pabellones **no va al SGC**. Lo firman el cliente y Gerencia en P
 
 ![Bandeja de solicitudes PI](img-pi-auspicios/06-bandeja-pi.png)
 
-*Figura 7. Bandeja de solicitudes PI.*
+*Figura 8. Bandeja de solicitudes PI.*
 
 ![Subir el contrato firmado](img-pi-auspicios/07-subir-contrato.png)
 
-*Figura 8. Subir el contrato firmado.*
+*Figura 9. Subir el contrato firmado.*
 
 5. Marca **Firmado por el cliente** y **Firmado por Gerencia**.
 6. Haz clic en **Continuar y elegir archivo** y elige el PDF.
 
 ![Quién firmó el contrato](img-pi-auspicios/08-quien-firmo.png)
 
-*Figura 9. Marca siempre las dos firmas.*
+*Figura 10. Marca siempre las dos firmas.*
 
 > **Importante:** En un pabellón internacional marca siempre **las dos firmas**. Si marcas solo la del cliente y luego apruebas, el portal envía el contrato al SGC.
 
@@ -158,7 +209,7 @@ Con las dos firmas la solicitud queda aprobada. No hay más pasos.
 
 ![Diagrama de stands y auspicios](../09-procesos/04-stands-auspicios.png)
 
-*Figura 10. Proceso de una solicitud de stands y auspicios.*
+*Figura 11. Proceso de una solicitud de stands y auspicios.*
 
 ### 6.2 Crear la solicitud
 
@@ -167,21 +218,21 @@ Con las dos firmas la solicitud queda aprobada. No hay más pasos.
 
 ![Elegir la empresa](img-pi-auspicios/09-auspicio-empresa.png)
 
-*Figura 11. Paso Empresa.*
+*Figura 12. Paso Empresa.*
 
 3. **Stands:** marca los que incluye el acuerdo. Si no incluye stands, continúa.
 4. **Auspicios:** marca cada auspicio y escribe el importe acordado, **sin IGV** (hasta 20 auspicios).
 
 ![Elegir los auspicios](img-pi-auspicios/10-auspicio-importe.png)
 
-*Figura 12. Paso Auspicios.*
+*Figura 13. Paso Auspicios.*
 
 5. **Condiciones:** agrega el descuento, si hay, y las cuotas.
 6. Haz clic en **Crear solicitud** y confirma.
 
 ![Condiciones de la solicitud](img-pi-auspicios/11-auspicio-condiciones.png)
 
-*Figura 13. Paso Condiciones.*
+*Figura 14. Paso Condiciones.*
 
 > **Nota:** La solicitud necesita al menos un stand o un auspicio.
 
@@ -193,7 +244,7 @@ Para comprobarlo, abre **Solicitudes Stands y auspicios** y haz clic en **Revisa
 
 ![Bandeja de stands y auspicios](img-pi-auspicios/12-bandeja-auspicios.png)
 
-*Figura 14. Bandeja de stands y auspicios.*
+*Figura 15. Bandeja de stands y auspicios.*
 
 > **Importante:** El vínculo se hace desde el SGC, no desde el portal. El RUC del expediente debe ser el mismo de la solicitud.
 
@@ -202,7 +253,7 @@ Si el área legal quita el vínculo, la solicitud vuelve a **Pendiente**. No se 
 ## 7. Después de crear la reserva
 
 - **Facturación:** la orden de pago ya aparece en **Facturación PI** o **Facturación Auspicios**. No espera la firma del contrato.
-- **Datos de la empresa:** si los corriges después, pide a Facturación que use **Actualizar datos desde la empresa**.
+- **Datos de la empresa:** en pabellones, corrígelos con **Modificar datos** (sección 5.6). En auspicios, corrige la ficha y pide a Facturación que use **Actualizar datos desde la empresa**.
 - **Cuotas:** en auspicios, Facturación las puede cambiar con una adenda. En PI, no.
 
 ## 8. Mensajes frecuentes
@@ -215,6 +266,9 @@ Si el área legal quita el vínculo, la solicitud vuelve a **Pendiente**. No se 
 | El descuento no puede dejar el total en cero. | Baja el descuento. |
 | Elige al menos un stand (paso anterior) o un auspicio. | Agrega un stand o un auspicio. |
 | El cliente aún no firmó el contrato… | Sube el PDF firmado para poder continuar. |
+| Faltan datos: … Complétalos con Modificar datos o en Empresas. | La empresa elegida no tiene la ficha completa. Haz clic en **Modificar datos**, complétala y vuelve a intentar. |
+| El contrato ya está firmado. Para cambiar de empresa, primero observa la firma… | Observa el contrato firmado en **Revisar**. Después podrás cambiar la empresa y se firmará de nuevo. |
+| Una cuota ya tiene su comprobante: la empresa que factura ya no se puede cambiar. | El comprobante ya salió a nombre de esa empresa. Consulta a Facturación. |
 | Las cuotas de pabellones internacionales no se editan desde Facturación. | No hay forma de cambiarlas en el portal. Consulta al administrador. |
 
 ## 9. Preguntas frecuentes

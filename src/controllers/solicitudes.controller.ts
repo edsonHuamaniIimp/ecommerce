@@ -31,6 +31,7 @@ import { requestMetadata } from "@/lib/server/request-metadata";
 import { sumarMontos } from "@/lib/shared/utils/importes";
 import { resumenCronograma } from "@/lib/shared/utils/edicion-cuotas";
 import { auditarVerComo } from "@/lib/server/ver-como-audit";
+import { auditarOperacion } from "@/lib/server/auditar-solicitud";
 import { exigirAccesoABandejaPorId, resolverBandejaDeListado, respuestaSinAccesoABandeja, sinAccesoABandeja } from "@/lib/server/acceso-bandeja-solicitud";
 import { exigirLimiteVerComo } from "@/lib/server/ver-como-rate-limit";
 import { etapaSeguimientoSolicitud } from "@/lib/shared/utils/etapa-solicitud";
@@ -65,34 +66,6 @@ async function ddAptaParaContratar(detalle: SolicitudRow, eventoSesion: string |
   const eventoId = detalle.eventoId ?? eventoSesion;
   if (!eventoId) return false;
   return (await services.debidaDiligencia.evaluacionDeUsuario(detalle.email, eventoId, detalle.empresa)).aptoParaContratar;
-}
-
-/** Registra la operacion en el log central y actualiza la auditoria de la fila. */
-async function auditarOperacion(
-  request: Request,
-  session: { sub: string },
-  accion: string,
-  solicitudId: string,
-  mensaje: string,
-  metadata?: Record<string, unknown>,
-): Promise<void> {
-  const requestMeta = requestMetadata(request);
-  await services.solicitudes.repo
-    .touchAuditoria(solicitudId, session.sub, requestMeta.ip)
-    .catch(() => {});
-  await services.auditoria
-    .registrar({
-      tipo: "solicitudes",
-      entidad: `solicitud:${solicitudId}`,
-      actor: session.sub,
-      mensaje,
-      ip: requestMeta.ip,
-      userAgent: requestMeta.userAgent,
-      metodo: requestMeta.metodo,
-      ruta: requestMeta.ruta,
-      metadata: { accion, ...metadata },
-    })
-    .catch(() => {});
 }
 
 /** True si el usuario puede ver/operar solicitudes de terceros (staff/admin). */

@@ -366,6 +366,10 @@ model Empresa {
   usuarios           UserRole[]
   debidasDiligencias DebidaDiligencia[]
   representantesAdicionales EmpresaRepresentanteAdicional[]
+  /// Solicitudes de pabellones en las que firma el contrato (y otra empresa recibe la factura).
+  solicitudesContrato    Solicitud[] @relation("SolicitudEmpresaContrato")
+  /// Solicitudes de pabellones en las que recibe la factura (y otra empresa firma el contrato).
+  solicitudesFacturacion Solicitud[] @relation("SolicitudEmpresaFacturacion")
 
   @@index([razonSocial])
   @@index([sieCode])
@@ -612,6 +616,11 @@ model Solicitud {
   contratoTitularPor       String?   @map("contrato_titular_por") @db.VarChar(200)
   /// Fecha en que se eligio el titular del contrato por ultima vez.
   contratoTitularAt        DateTime? @map("contrato_titular_at")
+  /// Pabellones internacionales: empresa que firma el contrato cuando es distinta de la que recibe la factura.
+  /// NULL (igual que `facturacionEmpresaId`) = la misma empresa para contrato y factura (por defecto).
+  contratoEmpresaId        String?   @map("contrato_empresa_id")
+  /// Pabellones internacionales: empresa que recibe la factura cuando es distinta de la que firma el contrato.
+  facturacionEmpresaId     String?   @map("facturacion_empresa_id")
   /// Acuerdo PERUMIN 38 (17-12-2026): true = el cliente no ve las fechas de vencimiento de las cuotas (contrato y web);
   /// solo montos y porcentajes. Las fechas se conservan para la administracion. Se marca al crear las solicitudes
   /// regulares nuevas; las anteriores quedan en false y siguen mostrando sus fechas.
@@ -625,6 +634,8 @@ model Solicitud {
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
   gessStand      GessStand?           @relation(fields: [gessStandId], references: [id])
+  contratoEmpresa    Empresa?         @relation("SolicitudEmpresaContrato", fields: [contratoEmpresaId], references: [id], onDelete: Restrict)
+  facturacionEmpresa Empresa?         @relation("SolicitudEmpresaFacturacion", fields: [facturacionEmpresaId], references: [id], onDelete: Restrict)
   facturacionesProgramadas FacturacionProgramada[]
   /// Cambios del cronograma de cuotas hechos desde Solicitudes, antes de Facturacion.
   cuotaVersiones           SolicitudCuotaVersion[]
@@ -644,6 +655,8 @@ model Solicitud {
   @@index([gessStandId])
   @@index([initialUserId])
   @@index([estadoPago])
+  @@index([contratoEmpresaId])
+  @@index([facturacionEmpresaId])
   @@map("solicitud")
 }
 

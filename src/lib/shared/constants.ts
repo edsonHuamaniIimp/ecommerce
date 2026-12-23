@@ -1939,6 +1939,126 @@ export const CONTRATO_TITULAR_TEXTOS = {
 } as const;
 
 /**
+ * Pabellones internacionales: que hace cada empresa de la solicitud. Por defecto es la misma. La empresa no tiene
+ * cuenta en el portal, asi que el administrador elige quien firma y quien factura, y corrige sus datos.
+ */
+export const ROLES_EMPRESA_CONTRATO = {
+  CONTRATO: "contrato",
+  FACTURACION: "facturacion",
+} as const;
+
+export type RolEmpresaContrato = (typeof ROLES_EMPRESA_CONTRATO)[keyof typeof ROLES_EMPRESA_CONTRATO];
+
+export const ROLES_EMPRESA_CONTRATO_VALORES = Object.values(ROLES_EMPRESA_CONTRATO) as [RolEmpresaContrato, ...RolEmpresaContrato[]];
+
+export const ROLES_EMPRESA_CONTRATO_LABELS: Record<RolEmpresaContrato, string> = {
+  [ROLES_EMPRESA_CONTRATO.CONTRATO]: "Empresa del contrato",
+  [ROLES_EMPRESA_CONTRATO.FACTURACION]: "Empresa que factura",
+};
+
+/** Nombre de cada dato de las empresas de la solicitud (formulario y resumen). */
+export const EMPRESAS_CONTRATO_CAMPOS_LABELS = {
+  razonSocial: "Razón social",
+  pais: "País",
+  direccionFiscal: "Dirección fiscal",
+  telefono: "Teléfono",
+  correo: "Correo",
+  representanteNombre: "Representante legal",
+  representanteTipoDocumento: "Tipo de documento",
+  representanteDocumento: "Número de documento",
+  partidaElectronica: "Partida electrónica",
+  pagosNombre: "Responsable de pagos",
+  pagosTelefono: "Teléfono del responsable",
+} as const;
+
+export const EMPRESAS_CONTRATO_CORREO_LABELS: Record<RolEmpresaContrato, string> = {
+  [ROLES_EMPRESA_CONTRATO.CONTRATO]: "Correo de contacto",
+  [ROLES_EMPRESA_CONTRATO.FACTURACION]: "Correo de facturación",
+};
+
+/** Por que no se puede cambiar una de las empresas de la solicitud (o corregir sus datos). */
+export const MOTIVOS_EMPRESAS_CONTRATO = {
+  NO_ES_PABELLON: "no_es_pabellon",
+  DADA_DE_BAJA: "dada_de_baja",
+  CONTRATO_FIRMADO: "contrato_firmado",
+  REGISTRADA_EN_SIE: "registrada_en_sie",
+  COMPROBANTE_CARGADO: "comprobante_cargado",
+  SIN_FICHA: "sin_ficha",
+} as const;
+
+export type MotivoEmpresasContrato = (typeof MOTIVOS_EMPRESAS_CONTRATO)[keyof typeof MOTIVOS_EMPRESAS_CONTRATO];
+
+export const MOTIVOS_EMPRESAS_CONTRATO_MENSAJES: Record<MotivoEmpresasContrato, string> = {
+  [MOTIVOS_EMPRESAS_CONTRATO.NO_ES_PABELLON]: "Solo aplica a las solicitudes de pabellones internacionales.",
+  [MOTIVOS_EMPRESAS_CONTRATO.DADA_DE_BAJA]: "La solicitud está dada de baja.",
+  [MOTIVOS_EMPRESAS_CONTRATO.CONTRATO_FIRMADO]:
+    "El contrato ya está firmado. Para cambiar de empresa, primero observa la firma: se deberá firmar de nuevo.",
+  [MOTIVOS_EMPRESAS_CONTRATO.REGISTRADA_EN_SIE]:
+    "La factura ya se envió al SIE: la empresa que factura ya no se puede cambiar desde aquí.",
+  [MOTIVOS_EMPRESAS_CONTRATO.COMPROBANTE_CARGADO]:
+    "Una cuota ya tiene su comprobante: la empresa que factura ya no se puede cambiar.",
+  [MOTIVOS_EMPRESAS_CONTRATO.SIN_FICHA]:
+    "La empresa no está registrada en Empresas. Regístrala o elige otra con Cambiar.",
+};
+
+/** Busqueda de la empresa que firma o factura desde Facturacion PI. */
+export const EMPRESAS_CONTRATO_BUSQUEDA = { MIN: 3, MAX: 100, RESULTADOS: 10 } as const;
+
+export const EMPRESAS_CONTRATO_TEXTOS = {
+  TITULO: "Empresas de la solicitud",
+  /** Pestana del detalle de Facturacion PI. */
+  PESTANA_FACTURACION: "Contrato y factura",
+  DESCRIPCION:
+    "Por defecto, una misma empresa firma el contrato y recibe la factura. Si son dos empresas, usa Cambiar en la que corresponda.",
+  MISMA_AYUDA: "Hoy es la misma empresa del contrato. Si factura otra, usa Cambiar.",
+  MISMA: "La misma empresa",
+  DISTINTAS: "Empresas distintas",
+  AYUDA_CONTRATO: "Firma el contrato como Operador.",
+  AYUDA_FACTURACION: "Paga y recibe el comprobante.",
+  CAMBIAR: "Cambiar",
+  MODIFICAR: "Modificar datos",
+  FALTAN_DATOS: "Faltan datos:",
+  SIN_EMPRESA: "Sin empresa registrada",
+  FIRMADO_MODIFICAR: "El contrato firmado no cambia: los datos nuevos se usan en la facturación.",
+  SIE_MODIFICAR: "La factura ya enviada al SIE no cambia: los datos nuevos se usan en los siguientes envíos.",
+  ELEGIR_DESCRIPCION: "Busca entre las empresas registradas en el sistema. Si es nueva, primero debe registrarse en Empresas.",
+  ELEGIR_ACTUAL: "Hoy:",
+  ELEGIR_NUEVA: "Empresa nueva",
+  ELEGIR_IGUAL: "Es la misma empresa que ya tiene la solicitud.",
+  CONFIRMAR_ACCION: "Cambiar y generar contrato",
+  CANCELAR: "Cancelar",
+  CONFIRMAR_CONTRATO:
+    "El contrato saldrá a nombre de esta empresa y la solicitud quedará con su correo de contacto. Se generará un contrato nuevo para firmar.",
+  CONFIRMAR_FACTURACION:
+    "La factura saldrá a nombre de esta empresa. Se generará un contrato nuevo para firmar.",
+  EXITO_CAMBIO: "Empresa cambiada y contrato generado.",
+  EXITO_DATOS: "Datos actualizados en la solicitud.",
+  EXITO_FICHA: "Datos guardados. Ahora confirma el cambio de empresa.",
+  EXITO_DATOS_CONTRATO: "Datos actualizados y contrato generado.",
+  ERROR: "No se pudo actualizar la solicitud.",
+  ERROR_DATOS: "La empresa se guardó, pero la solicitud no se actualizó:",
+  ERROR_EMPRESA: "No se pudo abrir la empresa.",
+  SIN_PERMISO: "No tienes permiso para cambiar las empresas de la solicitud.",
+  EDITAR_TITULO_CONTRATO: "Datos para el contrato",
+  EDITAR_TITULO_FACTURACION: "Datos para la factura",
+  EDITAR_DOCUMENTO: "El documento no se cambia aquí. Si es otra empresa, cierra y usa Cambiar.",
+  EDITAR_COMPARTIDOS: "Es la misma empresa que firma y factura: la razón social y la dirección cambian en las dos.",
+  EDITAR_FICHA: "También se guarda en la ficha de la empresa.",
+  EDITAR_BOLETA: "La boleta sale a nombre del representante legal.",
+  EDITAR_EN_SOLICITUD: "Hoy en la solicitud:",
+  EDITAR_CORREO_FACTURA: "A este correo llega la factura.",
+  ELEGIR_DATOS: "Datos que se usarán",
+  ELEGIR_FALTA: "Falta",
+  ELEGIR_COMPLETAR: "Completa lo que falta con Modificar datos antes de cambiar.",
+  OBLIGATORIO: "Completa este dato",
+  CORREO_INVALIDO: "Correo inválido",
+  GUARDAR: "Guardar datos",
+  CARGANDO: "Cargando las empresas...",
+  PROCESANDO: "Un momento, por favor...",
+  ERROR_CARGA: "No se pudieron cargar las empresas de la solicitud.",
+} as const;
+
+/**
  * Motivos por los que el Asociado NO puede cargar el contrato firmado (cliente / cliente + Gerencia) en una
  * solicitud regular: al aprobar el Asociado se crea el expediente y se envia al SGC, asi que la carga solo
  * existe antes de esa aprobacion y mientras la solicitud no este en el SGC.

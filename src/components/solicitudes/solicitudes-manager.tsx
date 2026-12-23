@@ -1318,6 +1318,9 @@ function SolicitudesManagerContent({ eventoId, tipo, filtroEtapaExterno }: Solic
         puedeElegirTitularContrato={
           userPermissions.includes(PERMISSIONS.ADMIN_FULL) || userPermissions.includes(PERMISSIONS.SOLICITUDES_UPLOAD)
         }
+        puedeModificarEmpresas={
+          userPermissions.includes(PERMISSIONS.ADMIN_FULL) || userPermissions.includes(PERMISSIONS.EMPRESAS_MANAGE)
+        }
         onContratoActualizado={() => { void load(); }}
         onIrARevision={
           hasViewPerm &&

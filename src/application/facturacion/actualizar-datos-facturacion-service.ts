@@ -88,10 +88,15 @@ export class ActualizarDatosFacturacionApplicationService {
   }
 
   /**
-   * Empresa de la solicitud: por el documento del snapshot (identifica a la empresa en facturas y en extranjeras),
-   * luego por la cuenta que la creo y, por ultimo, por el correo de la solicitud.
+   * Empresa que factura: la elegida por el administrador en los pabellones con dos empresas; si no, por el documento
+   * del snapshot (identifica a la empresa en facturas y en extranjeras), luego por la cuenta que la creo y, por
+   * ultimo, por el correo de la solicitud.
    */
-  private async resolverEmpresa(solicitud: { userId: string | null; email: string | null }, snapshot: DatosFacturacionSolicitud | null) {
+  private async resolverEmpresa(
+    solicitud: { userId: string | null; email: string | null; facturacionEmpresaId?: string | null },
+    snapshot: DatosFacturacionSolicitud | null,
+  ) {
+    if (solicitud.facturacionEmpresaId) return this.empresas.findById(solicitud.facturacionEmpresaId);
     const documento = snapshot?.numeroDocumento ? normalizarDocumentoEmpresa(snapshot.numeroDocumento) : "";
     if (documento) {
       const porDocumento = await this.empresas.findByRuc(documento).catch(() => null);
@@ -122,7 +127,8 @@ export class ActualizarDatosFacturacionApplicationService {
 
     const tipoComprobante = texto(snapshot?.tipoComprobante) ?? texto(empresa.tipoComprobante) ?? "";
     const vigente = construirDatosFacturacionDeEmpresa(empresa, tipoComprobante);
-    const emailContacto = correoContactoEmpresa(empresa) ?? null;
+    /* Con dos empresas, el correo de la solicitud es de la que firma el contrato: no se reemplaza por el de la que factura. */
+    const emailContacto = solicitud.facturacionEmpresaId ? null : (correoContactoEmpresa(empresa) ?? null);
 
     const propuestos: Record<CampoDatosFacturacion, string | null> = {
       [CAMPOS_DATOS_FACTURACION.RAZON_SOCIAL]: texto(vigente.razonSocial),

@@ -1,4 +1,5 @@
 import { createRouter } from "@/lib/server/router";
+import { empresasContratoFacturacionController } from "@/controllers/empresas-contrato.controller";
 import { facturacionController } from "@/controllers/facturacion.controller";
 
 export const { GET, POST, PATCH, DELETE } = createRouter({
@@ -12,6 +13,9 @@ export const { GET, POST, PATCH, DELETE } = createRouter({
     divisiones: (req) => facturacionController.divisionesCuota(req),
     "actualizar-datos": (req) => facturacionController.datosActualizables(req),
     "editar-cuotas": (req) => facturacionController.edicionCuotas(req),
+    "empresas-contrato": (req) => empresasContratoFacturacionController.consultar(req),
+    "empresas-contrato/buscar": (req) => empresasContratoFacturacionController.buscar(req),
+    "empresas-contrato/ficha": (req) => empresasContratoFacturacionController.ficha(req),
     recordatorios: () => facturacionController.recordatorios(),
     "errores-sie": (req) => facturacionController.erroresSie(req),
     "errores-sie/excel": (req) => facturacionController.exportarErroresSie(req),
@@ -25,6 +29,9 @@ export const { GET, POST, PATCH, DELETE } = createRouter({
     "completar-requisitos": (req) => facturacionController.completarRequisitos(req),
     "actualizar-datos": (req) => facturacionController.actualizarDatos(req),
     "editar-cuotas": (req) => facturacionController.editarCuotas(req),
+    "empresas-contrato": (req) => empresasContratoFacturacionController.cambiar(req),
+    "empresas-contrato/actualizar": (req) => empresasContratoFacturacionController.actualizar(req),
+    "empresas-contrato/ficha": (req) => empresasContratoFacturacionController.corregirFicha(req),
     "solicitar-factura": (req) => facturacionController.solicitarFactura(req),
     "programar-factura": (req) => facturacionController.programarFactura(req),
     "cancelar-programada": (req) => facturacionController.cancelarProgramada(req),

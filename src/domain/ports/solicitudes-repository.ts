@@ -1,5 +1,6 @@
 import type { SolicitudRow, RevisionEntity, RevisionHistorialEntity, ReevaluacionEntity, PlanCuotasSolicitud, DatosFacturacionSolicitud } from "../models/entities";
 import type { SolicitudAuspicioEntity, SolicitudAuspicioInput } from "../models/solicitud-auspicio";
+import type { EmpresasContratoPersistir } from "../models/empresas-contrato";
 import type { AlertaClave, AlertaDatos } from "@/lib/shared/alert-templates";
 import type { CuotaCronograma } from "@/lib/shared/utils/edicion-cuotas";
 import type { ContratoTitular, SolicitudesFiltroTipo } from "@/lib/shared/constants";
@@ -220,6 +221,12 @@ export interface ISolicitudesRepository {
     datos: DatosFacturacionSolicitud,
     opciones: { email?: string | null; actor?: string | null },
   ): Promise<void>;
+  /**
+   * Pabellones: guarda en una sola transaccion que empresa firma el contrato y cual recibe la factura (ids null = la
+   * misma), los datos de facturacion, el contacto de la empresa del contrato (solicitud y stands) y el contrato nuevo.
+   * Rechaza (409) si mientras tanto la solicitud se firmo, se registro en el SIE, se dio de baja o cambio de empresas.
+   */
+  guardarEmpresasContrato(solicitudId: string, datos: EmpresasContratoPersistir, actor: string | null): Promise<void>;
   /** Datos para armar el payload de `POST /stands/reserva` del IIMP. */
   datosReservaIImp(solicitudId: string): Promise<{    iimpContrato: string | null;
     iimpCuentaCorriente: string | null;
@@ -242,6 +249,8 @@ export interface ISolicitudesRepository {
     datosFacturacion: DatosFacturacionSolicitud | null;
     /** Declaracion del cliente sobre requisitos de facturacion (checklist). */
     requisitosFacturacion: unknown | null;
+    /** Pabellones: empresa que recibe la factura cuando es distinta de la que firma el contrato. */
+    facturacionEmpresaId?: string | null;
   } | null>;
   /** Id de la solicitud cuyo `NumeroSolicitud` del IIMP (determinista) coincide. */
   findSolicitudIdPorNumeroIImp(numeroSolicitud: string): Promise<string | null>;

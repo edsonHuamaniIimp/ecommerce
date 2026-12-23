@@ -68,6 +68,8 @@ interface FacturacionRaw {
     facturacionAnticipadaAt: Date | null;
     /** Acuerdo PERUMIN 38: el cliente no ve las fechas de vencimiento de las cuotas. */
     ocultarFechasCuotas: boolean;
+    /** Pabellones: empresa que recibe la factura cuando es distinta de la que firma el contrato. */
+    facturacionEmpresa?: { razonSocial: string } | null;
     sgcExpediente: { lifecycleStatus: string | null } | null;
     gessStand: { standCode: string; empresa: string | null } | null;
     stands: Array<{ gessStand: { standCode: string; empresa: string | null } | null }>;
@@ -92,6 +94,7 @@ const SOLICITUD_SELECT = {
   requisitosFacturacion: true,
   facturacionAnticipadaAt: true,
   ocultarFechasCuotas: true,
+  facturacionEmpresa: { select: { razonSocial: true } },
   sgcExpediente: { select: { lifecycleStatus: true } },
   gessStand: { select: { standCode: true, empresa: true } },
   stands: { include: { gessStand: { select: { standCode: true, empresa: true } } } },
@@ -106,6 +109,9 @@ function empresaDeSolicitud(
   r: FacturacionRaw,
   empresasPorUsuario: ReadonlyMap<string, string>,
 ): string | null {
+  /* Pabellones con dos empresas: la cuenta es de la que firma el contrato; aqui va la que recibe la factura. */
+  const elegida = r.solicitud.facturacionEmpresa?.razonSocial.trim();
+  if (elegida) return elegida;
   /* Reserva interna: en una boleta la razon social guardada es la persona (titular); la bandeja
      muestra la empresa a la que pertenece la solicitud, no al titular del comprobante. */
   if (esSolicitudAdministrativa(r.solicitud.tipo) && r.solicitud.userId) {
@@ -136,7 +142,10 @@ function toRow(r: FacturacionRaw, empresasPorUsuario: ReadonlyMap<string, string
     modoPago: r.modoPago,
     planCliente: r.solicitud.planCuotas !== null && r.solicitud.planCuotas !== undefined,
     standCode: r.solicitud.gessStand?.standCode ?? (r.solicitud.stands.map((s) => s.gessStand?.standCode).filter((c): c is string => Boolean(c)).join(", ") || "—"),
-    correoSolicitante: r.solicitud.email,
+    /* Pabellones con dos empresas: el correo de la solicitud es de la que firma el contrato, no de la que paga. */
+    correoSolicitante:
+      (r.solicitud.facturacionEmpresa ? (r.solicitud.datosFacturacion as { email?: string | null } | null)?.email?.trim() : null)
+      || r.solicitud.email,
     empresaFacturacion: empresaDeSolicitud(r, empresasPorUsuario),
     requisitos: (r.solicitud.requisitosFacturacion as FacturacionRow["requisitos"]) ?? null,
     iimpContrato: r.solicitud.iimpContrato ?? null,

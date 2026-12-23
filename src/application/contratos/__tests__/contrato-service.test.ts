@@ -2026,3 +2026,95 @@ describe("ContratoApplicationService.prepararCambioCuotas (Editar cuotas en Soli
     ).rejects.toMatchObject({ status: 400 });
   });
 });
+
+describe("ContratoApplicationService: pabellones con empresa del contrato y empresa que factura", () => {
+  const ID = "11111111-1111-4111-8111-111111111111";
+  const firma = { ...empresaEntity(), id: "emp-firma", razonSocial: "OPERADOR DEMO GMBH", ruc: "DE811907980", tipoDocumento: "0", pais: "DE", emailContacto: "firma@operador.de", representanteLegalNombre: "HANS DEMO" } as unknown as EmpresaEntity;
+  const facturacion = {
+    razonSocial: "PAGADORA DEMO S.A.C.", tipoDocumento: "6", numeroDocumento: "20547481675", direccion: "Av. Pagadora 411", contacto: "ANA DEMO",
+    email: "pagos@pagadora.pe", telefono: null, tipoComprobante: "factura",
+  } as never;
+  const pabellon = {
+    tipo: "reserva_empresa", pais: "PE", tipoStand: "Preferencial",
+    planCuotas: { modalidad: "cuotas", total: 2360, cuotas: [{ numero: 1, porcentaje: 100, monto: 2360, fechaVencimiento: "2027-01-15" }] },
+    standsDetalle: [{ standCode: "EXT-DER-03", bloqueId: "EXT-DER-03", planoId: null, planoCodigo: null, planoNombre: null, precio: 2000, tipoStand: "Preferencial" }],
+  } as unknown as Partial<SolicitudRow>;
+  const admin = { solicitudId: ID, userSub: "admin", userPermissions: [PERMISSIONS.ADMIN_FULL] };
+  const PAGADOR = "el pago de la contraprestación será efectuado por PAGADORA DEMO S.A.C.";
+  const textoGenerado = (storage: StorageAdapter) => textoDocx(vi.mocked(storage.upload).mock.calls[0]?.[0] as Buffer);
+
+  function conEmpresas(detalle: Partial<SolicitudRow> = {}) {
+    const m = build({ detalle: { ...pabellon, ...detalle } });
+    vi.mocked(m.empresas.findById).mockImplementation(async (id) => (id === firma.id ? firma : empresaEntity()));
+    (m.solicitudes as unknown as { datosReservaIImp: unknown }).datosReservaIImp = vi.fn(async () => ({ datosFacturacion: facturacion }));
+    return m;
+  }
+
+  it("prepararConEmpresas: firma una, la otra figura solo como quien paga, y no guarda nada", async () => {
+    const { svc, storage, solicitudes } = conEmpresas();
+    const doc = await svc.prepararConEmpresas({ ...admin, empresas: { contrato: firma, facturacion, distintas: true } });
+    expect(doc.url).toContain("/uploads/");
+    const texto = textoGenerado(storage);
+    expect(texto).toContain("OPERADOR DEMO GMBH");
+    expect(texto).toContain("HANS DEMO");
+    expect(texto).toContain("Alemania");
+    expect(texto).toContain(PAGADOR);
+    expect(texto).toContain("N° 20547481675, con domicilio fiscal en Av. Pagadora 411, a cuyo nombre EL IIMP emitirá los comprobantes de pago");
+    expect(texto).toContain("PAGADORA DEMO S.A.C. no es parte del presente Contrato");
+    expect(solicitudes.guardarPlanCuotas).not.toHaveBeenCalled();
+    expect(solicitudes.upsertContratoSistema).not.toHaveBeenCalled();
+  });
+
+  it("quien llama ya comprobo el permiso: Facturacion genera el mismo contrato, pero no por la ruta general", async () => {
+    const { svc, storage } = conEmpresas();
+    const facturacionPi = { solicitudId: ID, userSub: "conta", userPermissions: [PERMISSIONS.FACTURACION_VIEW] };
+    await svc.prepararConEmpresas({ ...facturacionPi, empresas: { contrato: firma, facturacion, distintas: true } });
+    expect(textoGenerado(storage)).toContain(PAGADOR);
+    await expect(svc.generar(facturacionPi)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("la misma empresa firma y factura: sin parrafo de quien paga", async () => {
+    const { svc, storage } = conEmpresas();
+    await svc.prepararConEmpresas({ ...admin, empresas: { contrato: firma, facturacion, distintas: false } });
+    const texto = textoGenerado(storage);
+    expect(texto).toContain("OPERADOR DEMO GMBH");
+    expect(texto).not.toContain("PAGADORA DEMO");
+    expect(texto).not.toContain("tercero_pagador");
+  });
+
+  it("si cambio el precio del stand: 409 antes de generar", async () => {
+    const { svc, storage } = conEmpresas({ precio: 2500, standsDetalle: undefined } as never);
+    await expect(svc.prepararConEmpresas({ ...admin, empresas: { contrato: firma, facturacion, distintas: true } })).rejects.toMatchObject({ status: 409 });
+    expect(storage.upload).not.toHaveBeenCalled();
+  });
+
+  it("al regenerar despues (Editar, Revisar o firmar) se mantienen las empresas guardadas", async () => {
+    const { svc, storage } = conEmpresas({ contratoEmpresaId: firma.id, facturacionEmpresaId: "emp-1" });
+    await svc.generar(admin);
+    const texto = textoGenerado(storage);
+    expect(texto).toContain("OPERADOR DEMO GMBH");
+    expect(texto).toContain(PAGADOR);
+  });
+
+  it("al cambiar representantes en la ficha: un pabellon ya firmado conserva su contrato; sin firmar se genera", async () => {
+    const contrato = { id: "c", categoria: "contrato", userId: null, estado: "activo", createdAt: "2026-10-01T00:00:00Z" };
+    const firmado = { ...contrato, id: "f", categoria: "contrato_firmado", createdAt: "2026-10-02T00:00:00Z" };
+    const regenerar = async (docsAdjuntos: unknown[]) => {
+      const m = conEmpresas({ docsAdjuntos } as never);
+      Object.assign(m.solicitudes, { listarIdsPorEmpresa: vi.fn(async () => [ID]), habilitarContrato: vi.fn(async () => undefined), crearAlertaReserva: vi.fn(async () => undefined) });
+      const total = await m.svc.regenerarPorCambioRepresentantes("emp-1");
+      return { total, guardados: vi.mocked(m.solicitudes.upsertContratoSistema).mock.calls.length };
+    };
+    expect(await regenerar([contrato, firmado])).toEqual({ total: 0, guardados: 0 });
+    expect(await regenerar([contrato])).toEqual({ total: 1, guardados: 1 });
+  });
+
+  it("un pabellon sin empresas elegidas y una regular con esos ids no cambian", async () => {
+    const normal = conEmpresas();
+    await normal.svc.generar(admin);
+    expect(textoGenerado(normal.storage)).not.toContain("será efectuado por");
+    const regular = conEmpresas({ tipo: null, contratoEmpresaId: firma.id, facturacionEmpresaId: "emp-1" });
+    await regular.svc.generar(admin);
+    expect(textoGenerado(regular.storage)).not.toContain("OPERADOR DEMO GMBH");
+  });
+});

@@ -5,9 +5,11 @@ import type { EdicionCuotasSolicitudData, ISolicitudesRepository, OpcionesOrdenP
 import { CUOTA_CON_MOVIMIENTO } from "@/infrastructure/persistence/facturacion-movimientos";
 import type { SolicitudRow, RevisionEntity, RevisionHistorialEntity, ReevaluacionEntity, PlanCuotasSolicitud, DatosFacturacionSolicitud } from "@/domain/models/entities";
 import type { SolicitudAuspicioEntity, SolicitudAuspicioInput } from "@/domain/models/solicitud-auspicio";
+import type { EmpresasContratoPersistir } from "@/domain/models/empresas-contrato";
 import { DomainError } from "@/domain/errors/domain-error";
-import { ACCIONES_FACTURACION, ADMIN_USER_ID, API_ERROR_CODES, MENSAJE_ORDEN_PAGO_SOLICITUD_DADA_DE_BAJA, MOTIVOS_EDICION_CUOTAS_SOLICITUD, MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES, REVISION_AREAS, RESULTADOS_APROBACION, ESTADOS_SOLICITUD, ESTADOS_REVISION, ESTADOS_REEVALUACION, ESTADOS_CIERRE_SGC, ESTADOS_CUOTA, ESTADOS_STAND, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_FACTURACION, IDIOMAS, IIMP_NUMERO_SOLICITUD_PREFIJO, MODOS_PAGO, TIPOS_FACTURACION, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ORIGENES_DOCUMENTO, MONEDAS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_TIPO, normalizarCategorias, type ContratoTitular, type MotivoEdicionCuotasSolicitud, type SolicitudesFiltroTipo } from "@/lib/shared/constants";
+import { ACCIONES_FACTURACION, ADMIN_USER_ID, API_ERROR_CODES, MENSAJE_ORDEN_PAGO_SOLICITUD_DADA_DE_BAJA, MOTIVOS_EDICION_CUOTAS_SOLICITUD, MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES, MOTIVOS_EMPRESAS_CONTRATO, MOTIVOS_EMPRESAS_CONTRATO_MENSAJES, REVISION_AREAS, RESULTADOS_APROBACION, ESTADOS_SOLICITUD, ESTADOS_REVISION, ESTADOS_REEVALUACION, ESTADOS_CIERRE_SGC, ESTADOS_CUOTA, ESTADOS_STAND, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_FACTURACION, IDIOMAS, IIMP_NUMERO_SOLICITUD_PREFIJO, MODOS_PAGO, TIPOS_FACTURACION, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ORIGENES_DOCUMENTO, MONEDAS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_TIPO, normalizarCategorias, type ContratoTitular, type MotivoEmpresasContrato, type MotivoEdicionCuotasSolicitud, type SolicitudesFiltroTipo } from "@/lib/shared/constants";
 import { esContratoTitular } from "@/lib/shared/utils/contrato-titular";
+import { admiteEmpresasContrato, contratoPabellonFirmado } from "@/lib/shared/utils/empresas-contrato";
 import { getAppUrl } from "@/lib/server/app-url";
 import { getAlertaPlantilla } from "@/lib/shared/alert-templates";
 import { observadaPorArea } from "@/lib/shared/utils/revision-areas";
@@ -120,6 +122,69 @@ async function planCuotasVigente(solicitudId: string, plan: PlanCuotasSolicitud 
       fechaVencimiento: c.fechaVencimiento ? c.fechaVencimiento.toISOString().slice(0, 10) : null,
     })),
   );
+}
+
+/** Registra el contrato generado por el sistema (ver `upsertContratoSistema`), dentro o fuera de una transaccion. */
+async function registrarContratoSistema(
+  cliente: Pick<Prisma.TransactionClient, "solicitudDocumento">,
+  solicitudId: string,
+  url: string,
+  nombre: string,
+): Promise<void> {
+  const existente = await cliente.solicitudDocumento.findFirst({
+    where: { solicitudId, categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO, uploadedBy: "sistema", flgActivo: true },
+    select: { id: true, estado: true },
+    orderBy: { createdAt: "desc" },
+  });
+  if (existente) {
+    /*
+     * Si el contrato fue observado (o reemplazado), NO se sobrescribe: se conserva
+     * como historial (`reemplazado`) y se crea una version nueva activa para que
+     * el cliente la firme. Nunca se elimina el contrato anterior.
+     */
+    if (existente.estado === ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO || existente.estado === ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO) {
+      await cliente.solicitudDocumento.update({
+        where: { id: existente.id },
+        data: { estado: ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO },
+      });
+      await cliente.solicitudDocumento.create({
+        data: {
+          solicitudId,
+          url,
+          nombre,
+          uploadedBy: "sistema",
+          userId: null,
+          categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO,
+          origen: ORIGENES_DOCUMENTO.GENERADO,
+        },
+      });
+      return;
+    }
+    await cliente.solicitudDocumento.update({
+      where: { id: existente.id },
+      data: { url, nombre, origen: ORIGENES_DOCUMENTO.GENERADO, createdAt: dateUtils.now() },
+    });
+    return;
+  }
+  await cliente.solicitudDocumento.create({
+    data: {
+      solicitudId,
+      url,
+      nombre,
+      uploadedBy: "sistema",
+      userId: null,
+      categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO,
+      origen: ORIGENES_DOCUMENTO.GENERADO,
+    },
+  });
+}
+
+/** true = Facturacion ya cargo el comprobante de alguna cuota de la solicitud. */
+async function tieneComprobanteCuota(db: Pick<typeof prisma, "facturacionCuota">, solicitudId: string): Promise<boolean> {
+  const cargadas = await db.facturacionCuota.count({
+    where: { facturacion: { solicitudId, flgActivo: true }, comprobanteFiscal: { not: null } },
+  });
+  return cargadas > 0;
 }
 
 async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
@@ -407,6 +472,20 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
       }
     }
 
+    /* Pabellones con dos empresas: la bandeja muestra a la que firma el contrato (la otra solo recibe la factura). */
+    if (row.contratoEmpresaId) {
+      const empresaContrato = await prisma.empresa.findUnique({
+        where: { id: row.contratoEmpresaId },
+        select: { razonSocial: true, ruc: true, pais: true, representanteLegalNombre: true },
+      });
+      if (empresaContrato) {
+        empresa = empresaContrato.razonSocial;
+        ruc = empresaContrato.ruc;
+        paisEmpresa = empresaContrato.pais;
+        if (!nombreUsuario) nombreUsuario = empresaContrato.representanteLegalNombre;
+      }
+    }
+
     /* Auspicios (referencia a KBServicios): solo el tipo con auspicios los tiene. Si no hay stands, el evento sale de ellos. */
     let auspicios: SolicitudAuspicioEntity[] | undefined;
     if (esSolicitudConAuspicios(row.tipo)) {
@@ -480,6 +559,8 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
     facturacionAnticipadaPor: row.facturacionAnticipadaPor ?? null,
     contratoTitular: esContratoTitular(row.contratoTitular) ? row.contratoTitular : null,
     rucCuenta,
+    contratoEmpresaId: row.contratoEmpresaId ?? null,
+    facturacionEmpresaId: row.facturacionEmpresaId ?? null,
     ocultarFechasCuotas: row.ocultarFechasCuotas === true,
     sgcEstadoEnvio: row.sgcExpediente?.estadoEnvio ?? null,
     sgcLifecycleStatus: row.sgcExpediente?.lifecycleStatus ?? null,
@@ -546,7 +627,10 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
       WITH sol_base AS (
         SELECT
           s.id,
-          (SELECT ur.empresa_id FROM user_role ur WHERE ur.user_id = s.user_id AND ur.empresa_id IS NOT NULL LIMIT 1) AS empresa_id
+          COALESCE(
+            s.contrato_empresa_id,
+            (SELECT ur.empresa_id FROM user_role ur WHERE ur.user_id = s.user_id AND ur.empresa_id IS NOT NULL LIMIT 1)
+          ) AS empresa_id
         FROM solicitud s
         WHERE true ${filtroActivo} ${filtroEvento} ${filtroTipo}
       )
@@ -627,6 +711,8 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
           { iimpContrato: { contains: q, mode: "insensitive" } },
           { iimpClienteCodigo: { contains: q, mode: "insensitive" } },
           ...(userIds.length > 0 ? [{ userId: { in: userIds } }] : []),
+          { contratoEmpresa: { is: { razonSocial: { contains: q, mode: "insensitive" } } } },
+          { facturacionEmpresa: { is: { razonSocial: { contains: q, mode: "insensitive" } } } },
           { gessStand: { is: { OR: [{ empresa: { contains: q, mode: "insensitive" } }, { standCode: { contains: q, mode: "insensitive" } }] } } },
           { stands: { some: { gessStand: { OR: [{ empresa: { contains: q, mode: "insensitive" } }, { standCode: { contains: q, mode: "insensitive" } }] } } } },
         ],
@@ -643,6 +729,7 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
       and.push({
         OR: [
           ...(userIds.length > 0 ? [{ userId: { in: userIds } }] : []),
+          { contratoEmpresa: { is: { razonSocial: { contains: q, mode: "insensitive" } } } },
           { gessStand: { is: { empresa: { contains: q, mode: "insensitive" } } } },
           { stands: { some: { gessStand: { empresa: { contains: q, mode: "insensitive" } } } } },
         ],
@@ -686,9 +773,13 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
         .map((ruc) => ({
           email: { startsWith: `acceso-${ruc.toLowerCase()}@acceso.iimp` },
         }));
+      const porEmpresaContrato = empresaIds.length > 0 ? [{ contratoEmpresaId: { in: empresaIds } }] : [];
+      /* Con dos empresas manda el pais de la que firma, no el de la cuenta. */
+      const porCuenta = [...(userIds.length > 0 ? [{ userId: { in: userIds } }] : []), ...provisionales]
+        .map((filtro) => ({ contratoEmpresaId: null, ...filtro }));
       and.push(
-        userIds.length > 0 || provisionales.length > 0
-          ? { OR: [...(userIds.length > 0 ? [{ userId: { in: userIds } }] : []), ...provisionales] }
+        porCuenta.length > 0 || porEmpresaContrato.length > 0
+          ? { OR: [...porCuenta, ...porEmpresaContrato] }
           : { id: "__sin_pais__" },
       );
     }
@@ -842,6 +933,7 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
           ...(userIds.length > 0 ? [{ userId: { in: userIds } }] : []),
           ...(emails.length > 0 ? [{ email: { in: emails } }] : []),
           ...provisionales,
+          { contratoEmpresaId: empresaId },
           ...(referencias.length > 0
             ? [
                 { gessStand: { is: { empresa: { in: referencias } } } },
@@ -890,7 +982,10 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
       },
     });
     if (!row) return null;
-    return mapRow(row);
+    const detalle = await mapRow(row);
+    return admiteEmpresasContrato(row.tipo)
+      ? { ...detalle, tieneComprobanteCuota: await tieneComprobanteCuota(prisma, solicitudId) }
+      : detalle;
   }
 
   async crearOActualizarRevision(data: {
@@ -1773,52 +1868,7 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
    * `categoria = contrato` con `origen = generado`.
    */
   async upsertContratoSistema(solicitudId: string, url: string, nombre: string): Promise<void> {
-    const existente = await prisma.solicitudDocumento.findFirst({
-      where: { solicitudId, categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO, uploadedBy: "sistema", flgActivo: true },
-      select: { id: true, estado: true },
-      orderBy: { createdAt: "desc" },
-    });
-    if (existente) {
-      /*
-       * Si el contrato fue observado (o reemplazado), NO se sobrescribe: se conserva
-       * como historial (`reemplazado`) y se crea una version nueva activa para que
-       * el cliente la firme. Nunca se elimina el contrato anterior.
-       */
-      if (existente.estado === ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO || existente.estado === ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO) {
-        await prisma.solicitudDocumento.update({
-          where: { id: existente.id },
-          data: { estado: ESTADOS_DOCUMENTO_SOLICITUD.REEMPLAZADO },
-        });
-        await prisma.solicitudDocumento.create({
-          data: {
-            solicitudId,
-            url,
-            nombre,
-            uploadedBy: "sistema",
-            userId: null,
-            categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO,
-            origen: ORIGENES_DOCUMENTO.GENERADO,
-          },
-        });
-        return;
-      }
-      await prisma.solicitudDocumento.update({
-        where: { id: existente.id },
-        data: { url, nombre, origen: ORIGENES_DOCUMENTO.GENERADO, createdAt: dateUtils.now() },
-      });
-      return;
-    }
-    await prisma.solicitudDocumento.create({
-      data: {
-        solicitudId,
-        url,
-        nombre,
-        uploadedBy: "sistema",
-        userId: null,
-        categoria: TIPOS_DOCUMENTO_SOLICITUD.CONTRATO,
-        origen: ORIGENES_DOCUMENTO.GENERADO,
-      },
-    });
+    await registrarContratoSistema(prisma, solicitudId, url, nombre);
   }
 
   async guardarReservaIImp(solicitudId: string, data: {
@@ -1864,7 +1914,60 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
     });
   }
 
-  async datosReservaIImp(solicitudId: string) {    const row = await prisma.solicitud.findUnique({
+  async guardarEmpresasContrato(solicitudId: string, datos: EmpresasContratoPersistir, actor: string | null): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      /* Dos cambios a la vez se ordenan y el contrato tarda en generarse: se vuelve a mirar antes de escribir. */
+      await tx.$queryRaw`SELECT id FROM solicitud WHERE id = ${solicitudId} FOR UPDATE`;
+      const actual = await tx.solicitud.findUnique({
+        where: { id: solicitudId },
+        select: {
+          flgActivo: true,
+          iimpContrato: true,
+          contratoEmpresaId: true,
+          facturacionEmpresaId: true,
+          gessStandId: true,
+          stands: { select: { gessStandId: true } },
+          docsAdjuntos: { where: { flgActivo: true }, select: { categoria: true, userId: true, estado: true, createdAt: true } },
+        },
+      });
+      if (!actual) throw new DomainError("Solicitud no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
+      const rechazar = (motivo: MotivoEmpresasContrato): never => {
+        throw new DomainError(MOTIVOS_EMPRESAS_CONTRATO_MENSAJES[motivo], API_ERROR_CODES.CONFLICT, 409);
+      };
+      if (!actual.flgActivo) rechazar(MOTIVOS_EMPRESAS_CONTRATO.DADA_DE_BAJA);
+      if (datos.cambiaFacturacion && actual.iimpContrato) rechazar(MOTIVOS_EMPRESAS_CONTRATO.REGISTRADA_EN_SIE);
+      if (datos.cambiaFacturacion && (await tieneComprobanteCuota(tx, solicitudId))) rechazar(MOTIVOS_EMPRESAS_CONTRATO.COMPROBANTE_CARGADO);
+      if (datos.contrato && contratoPabellonFirmado(actual.docsAdjuntos)) rechazar(MOTIVOS_EMPRESAS_CONTRATO.CONTRATO_FIRMADO);
+      if (
+        actual.contratoEmpresaId !== datos.previo.contratoEmpresaId ||
+        actual.facturacionEmpresaId !== datos.previo.facturacionEmpresaId
+      ) {
+        throw new DomainError("Otra persona cambió las empresas de la solicitud. Vuelve a abrirla.", API_ERROR_CODES.CONFLICT, 409);
+      }
+
+      await tx.solicitud.update({
+        where: { id: solicitudId },
+        data: {
+          contratoEmpresaId: datos.contratoEmpresaId,
+          facturacionEmpresaId: datos.facturacionEmpresaId,
+          datosFacturacion: datos.datosFacturacion as never,
+          ...(datos.contacto ? { email: datos.contacto.email, userId: datos.contacto.userId } : {}),
+          updatedBy: actor,
+        },
+      });
+      if (datos.contacto) {
+        const standIds = [actual.gessStandId, ...actual.stands.map((s) => s.gessStandId)].filter((id): id is string => Boolean(id));
+        await tx.gessStand.updateMany({
+          where: { id: { in: standIds } },
+          data: { email: datos.contacto.email, userId: datos.contacto.userId },
+        });
+      }
+      if (datos.contrato) await registrarContratoSistema(tx, solicitudId, datos.contrato.url, datos.contrato.nombre);
+    });
+  }
+
+  async datosReservaIImp(solicitudId: string) {
+    const row = await prisma.solicitud.findUnique({
       where: { id: solicitudId },
       include: {
         gessStand: { select: { eventoId: true, standApiId: true, standCode: true, medidas: true, tipoStand: true, rawData: true } },
@@ -1899,6 +2002,7 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
       planCuotas: await planCuotasVigente(solicitudId, (row.planCuotas ?? null) as PlanCuotasSolicitud | null),
       datosFacturacion: (row.datosFacturacion ?? null) as DatosFacturacionSolicitud | null,
       requisitosFacturacion: (row.requisitosFacturacion ?? null) as unknown,
+      facturacionEmpresaId: row.facturacionEmpresaId ?? null,
     };
   }
 

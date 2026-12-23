@@ -23,6 +23,7 @@ import type { PlanoEntity } from "@/domain/models/plano-entities";
 import type { EmpresaEntity, EmpresaRepresentanteAdicionalEntity } from "@/domain/models/empresa";
 import type { DatosContrato, DatosFacturacionSolicitud, PlanCuotasSolicitud, SolicitudRow } from "@/domain/models/entities";
 import type { ContratoTitularInfo, TerceroPagadorContrato } from "@/domain/models/contrato-titular";
+import type { EmpresasParaContrato } from "@/domain/models/empresas-contrato";
 import type { PlanoItem } from "@/lib/shared/planos/registry";
 import type { StorageAdapter } from "@/lib/server/storage";
 import { DomainError } from "@/lib/server/router";
@@ -30,6 +31,7 @@ import { API_ERROR_CODES, CONTRATO_TITULARES, MOTIVOS_CONTRATO_TITULAR, MOTIVOS_
 import { esContratoOperador, resolverTipoContrato } from "@/lib/shared/utils/tipo-contrato";
 import { ocultaFechasCuotasAlCrear } from "@/lib/shared/utils/tipo-solicitud";
 import { modoCuotasSolicitado, planPorMontoValidado, type CuotaSolicitada } from "@/application/contratos/cuotas-por-monto";
+import { correoContactoEmpresa } from "@/application/facturacion/datos-facturacion-empresa";
 import { ALERTA_CLAVES } from "@/lib/shared/alert-templates";
 import { resolverIdiomaDestinatario } from "@/application/idioma/resolver-idioma";
 import { aplicarDescuentoMonto, aplicarDescuentoNeto, calcularImportes, descuentoMontoValido, descuentoPorcentajeValido, redondear2 } from "@/lib/shared/utils/importes";
@@ -46,6 +48,7 @@ import { dateUtils } from "@/lib/shared/utils/date";
 import { puedeClienteSubirDocumentos } from "@/lib/shared/utils/solicitud-documentos";
 import { camposFaltantesEmpresaTitular, esContratoTitular, mensajeFaltantesEmpresaTitular, motivoNoCambiarTitular, titularEfectivo, titularEsSolicitante } from "@/lib/shared/utils/contrato-titular";
 import { normalizarDocumentoEmpresa } from "@/lib/shared/utils/documento-empresa";
+import { admiteEmpresasContrato, contratoPabellonFirmado } from "@/lib/shared/utils/empresas-contrato";
 
 /** Limite de espera de la conversion DOCX -> PDF (LibreOffice/Word headless). */
 const CONVERSION_PDF_TIMEOUT_MS = 90_000;
@@ -224,11 +227,17 @@ export interface GenerarContratoInput {
   esFirma?: boolean;
   /** true = cambio interno de cuotas (`prepararCambioCuotas`): cantidad y fechas libres, ya validadas por quien llama. */
   cronogramaLibre?: boolean;
+  /** Pabellones (`prepararConEmpresas`): empresas nuevas, aun sin guardar; sin esto rigen las de la solicitud. */
+  empresas?: EmpresasParaContrato;
+  /** true = quien llama ya comprobo el permiso (p. ej. Facturacion PI): se genera como lo haria el administrador. */
+  autorizado?: boolean;
 }
 
 /** Contrato listo para guardarse: el plan de cuotas ya calculado y la generacion del documento, sin escribir en la BD. */
 interface ContratoPreparado {
   plan: PlanCuotasSolicitud;
+  /** Plan guardado hoy en la solicitud. */
+  planVigente: PlanCuotasSolicitud | null;
   renderizar: () => Promise<{ generado: ContratoGenerado; documento: DocumentoContrato }>;
 }
 
@@ -352,15 +361,38 @@ export class ContratoApplicationService {
       userPermissions: input.userPermissions,
       cronogramaLibre: true,
     });
-    const total = plan.total ?? 0;
-    if (Math.abs(total - input.totalVigente) > TOLERANCIA_TOTAL_CUOTAS) {
-      throw new DomainError(
-        `El total del contrato es ahora ${total.toFixed(2)} y el cronograma guardado suma ${input.totalVigente.toFixed(2)} (cambió el precio del stand). Regenera primero el contrato desde Revisar.`,
-        API_ERROR_CODES.CONFLICT,
-        409,
-      );
-    }
+    this.exigirMismoTotal(plan, input.totalVigente, "Regenera primero el contrato desde Revisar.");
     return { plan, contrato: input.conContrato ? (await renderizar()).documento : null };
+  }
+
+  /**
+   * Pabellones: genera el contrato con las empresas indicadas (quien firma y quien factura) SIN guardar nada. Quien
+   * llama comprueba el permiso y guarda empresas, datos y contrato en una sola transaccion: si la generacion falla, la
+   * solicitud queda igual.
+   */
+  async prepararConEmpresas(input: {
+    solicitudId: string;
+    empresas: EmpresasParaContrato;
+    userEmail?: string;
+    userSub: string;
+    userPermissions: string[];
+  }): Promise<DocumentoContrato> {
+    const { plan, planVigente, renderizar } = await this.prepararContrato({ ...input, autorizado: true });
+    if (planVigente?.total !== undefined) {
+      this.exigirMismoTotal(plan, planVigente.total, "Actualiza primero la reserva con Editar.");
+    }
+    return (await renderizar()).documento;
+  }
+
+  /** El contrato no puede decir un total distinto al del cronograma guardado (p. ej. si cambio el precio del stand). */
+  private exigirMismoTotal(plan: PlanCuotasSolicitud, totalVigente: number, accion: string): void {
+    const total = plan.total ?? 0;
+    if (Math.abs(total - totalVigente) <= TOLERANCIA_TOTAL_CUOTAS) return;
+    throw new DomainError(
+      `El total del contrato es ahora ${total.toFixed(2)} y el cronograma guardado suma ${totalVigente.toFixed(2)} (cambió el precio del stand). ${accion}`,
+      API_ERROR_CODES.CONFLICT,
+      409,
+    );
   }
 
   /** Valida permisos, importes y cuotas, y deja listo el contrato. No escribe en la BD. */
@@ -369,6 +401,7 @@ export class ContratoApplicationService {
     if (!detalle) throw new DomainError("Solicitud no encontrada", API_ERROR_CODES.NOT_FOUND, 404);
 
     const isAdmin =
+      input.autorizado === true ||
       input.userPermissions.includes(PERMISSIONS.ADMIN_FULL) ||
       input.userPermissions.includes(PERMISSIONS.SOLICITUDES_UPLOAD);
     /*
@@ -419,6 +452,9 @@ export class ContratoApplicationService {
     if (!empresa && snapshotFacturacion?.numeroDocumento) {
       empresa = await this.empresas.findByRuc(snapshotFacturacion.numeroDocumento).catch(() => null);
     }
+    /* Pabellones: empresa que firma elegida por el administrador (la que factura puede ser otra). */
+    const empresasPabellon = input.empresas ?? (await this.empresasDeSolicitud(detalle, snapshotFacturacion));
+    if (empresasPabellon) empresa = empresasPabellon.contrato;
     const contratoSnapshot: DatosContrato | null = snapshotFacturacion
       ? {
           razonSocial: snapshotFacturacion.razonSocial,
@@ -446,9 +482,11 @@ export class ContratoApplicationService {
      * EL EXHIBIDOR con sus datos de Perfil > Empresa y representante, y la de facturacion
      * figura solo como tercero pagador. Rige en toda (re)generacion, tambien al firmar.
      */
-    const titular = titularEsSolicitante(detalle)
-      ? this.titularSolicitante(empresaCuenta, snapshotFacturacion)
-      : null;
+    const titular = empresasPabellon
+      ? this.titularPabellon(empresasPabellon)
+      : titularEsSolicitante(detalle)
+        ? this.titularSolicitante(empresaCuenta, snapshotFacturacion)
+        : null;
 
     /* Idioma del contrato: el elegido por quien lo genera (UI) o el del cliente (perfil/cookie). */
     const idioma: Idioma = input.idioma ?? (await resolverIdiomaDestinatario(this.auth, emailPropietario ?? null));
@@ -669,13 +707,13 @@ export class ContratoApplicationService {
         tipoContrato,
         /* El contacto comercial de la reserva se conserva aunque quien regenera envie sus propios datos. */
         contrato: titular
-          ? { ...titular.datos, correoContacto: input.contrato?.correoContacto?.trim() || contratoSnapshot?.correoContacto }
+          ? { ...titular.datos, correoContacto: titular.datos.correoContacto || input.contrato?.correoContacto?.trim() || contratoSnapshot?.correoContacto }
           : input.contrato
             ? { ...input.contrato, correoContacto: input.contrato.correoContacto?.trim() || contratoSnapshot?.correoContacto }
             : contratoSnapshot,
         terceroPagador: titular?.pagador ?? null,
         ocultarFechasCuotas: detalle.ocultarFechasCuotas === true,
-        pais: detalle.pais ?? null,
+        pais: empresasPabellon?.contrato.pais ?? detalle.pais ?? null,
         tablaEconomica,
         auspicios: auspiciosContrato,
         esFirma: input.esFirma === true,
@@ -694,7 +732,7 @@ export class ContratoApplicationService {
       };
     };
 
-    return { plan: planSolicitud, renderizar };
+    return { plan: planSolicitud, planVigente: detalle.planCuotas ?? null, renderizar };
   }
 
   /** Titular del contrato de la solicitud y las empresas entre las que el admin puede elegir. */
@@ -809,21 +847,56 @@ export class ContratoApplicationService {
     if (faltantes.length > 0) {
       throw new DomainError(mensajeFaltantesEmpresaTitular(faltantes), API_ERROR_CODES.CONFLICT, 409);
     }
-    const razonSocialPagador = facturacion?.razonSocial?.trim();
-    const rucPagador = facturacion?.numeroDocumento?.trim();
+    return { datos: this.datosContratoDeEmpresa(empresaCuenta), pagador: this.pagadorDeFacturacion(facturacion) };
+  }
+
+  /** Datos del contrato tomados de la ficha de la empresa. */
+  private datosContratoDeEmpresa(empresa: EmpresaEntity): DatosContrato {
     return {
-      datos: {
-        razonSocial: empresaCuenta.razonSocial,
-        ruc: empresaCuenta.ruc,
-        direccion: empresaCuenta.direccionFiscal ?? undefined,
-        representante: empresaCuenta.representanteLegalNombre ?? undefined,
-        tipoDocumentoRepresentante: empresaCuenta.representanteLegalTipoDocumento,
-        representanteDni: empresaCuenta.representanteLegalDni ?? undefined,
-        partidaElectronica: empresaCuenta.partidaElectronica ?? undefined,
-      },
-      pagador: razonSocialPagador && rucPagador
-        ? { razonSocial: razonSocialPagador, ruc: rucPagador, domicilio: facturacion?.direccion?.trim() || null }
-        : null,
+      razonSocial: empresa.razonSocial,
+      ruc: empresa.ruc,
+      direccion: empresa.direccionFiscal ?? undefined,
+      representante: empresa.representanteLegalNombre ?? undefined,
+      tipoDocumentoRepresentante: empresa.representanteLegalTipoDocumento,
+      representanteDni: empresa.representanteLegalDni ?? undefined,
+      partidaElectronica: empresa.partidaElectronica ?? undefined,
+    };
+  }
+
+  /** Empresa de facturacion como tercero pagador del contrato. */
+  private pagadorDeFacturacion(facturacion: DatosFacturacionSolicitud | null): TerceroPagadorContrato | null {
+    const razonSocial = facturacion?.razonSocial?.trim();
+    const ruc = facturacion?.numeroDocumento?.trim();
+    return razonSocial && ruc ? { razonSocial, ruc, domicilio: facturacion?.direccion?.trim() || null } : null;
+  }
+
+  /**
+   * Pabellones con dos empresas guardadas en la solicitud: la que firma y los datos de la que factura. null = la misma
+   * empresa hace las dos cosas (o no es un pabellon) y rige el flujo normal.
+   */
+  private async empresasDeSolicitud(
+    detalle: SolicitudRow,
+    facturacion: DatosFacturacionSolicitud | null,
+  ): Promise<EmpresasParaContrato | null> {
+    if (!detalle.contratoEmpresaId || !admiteEmpresasContrato(detalle.tipo)) return null;
+    const contrato = await this.empresas.findById(detalle.contratoEmpresaId);
+    if (!contrato || !facturacion) {
+      throw new DomainError(
+        "No se encontró la empresa del contrato o los datos de facturación de la solicitud. Revísalos en Ver detalle > Contrato.",
+        API_ERROR_CODES.CONFLICT,
+        409,
+      );
+    }
+    return { contrato, facturacion, distintas: true };
+  }
+
+  /** Pabellones: el contrato sale con la ficha de la empresa que firma; si factura otra, figura solo como quien paga. */
+  private titularPabellon(empresas: EmpresasParaContrato): { datos: DatosContrato; pagador: TerceroPagadorContrato | null } {
+    const datos = this.datosContratoDeEmpresa(empresas.contrato);
+    const correoFirma = empresas.distintas ? correoContactoEmpresa(empresas.contrato) : empresas.facturacion.email?.trim();
+    return {
+      datos: { ...datos, correoContacto: correoFirma || undefined },
+      pagador: empresas.distintas ? this.pagadorDeFacturacion(empresas.facturacion) : null,
     };
   }
 
@@ -869,6 +942,8 @@ export class ContratoApplicationService {
       ) {
         continue;
       }
+      /* Pabellones: corregir la ficha no anula un contrato ya firmado (se firma en papel, fuera del portal). */
+      if (admiteEmpresasContrato(detalle.tipo) && contratoPabellonFirmado(detalle.docsAdjuntos)) continue;
       try {
         await this.generar({
           solicitudId,
@@ -1535,6 +1610,7 @@ export class ContratoApplicationService {
       tercero_pagador: Boolean(params.terceroPagador),
       pagador_razon_social: params.terceroPagador?.razonSocial ?? "",
       pagador_ruc: params.terceroPagador?.ruc ?? "",
+      pagador_domicilio: params.terceroPagador?.domicilio ?? "",
       pagador_domicilio_texto: params.terceroPagador?.domicilio
         ? `${esContratoEn ? ", with fiscal address at" : ", con domicilio fiscal en"} ${params.terceroPagador.domicilio}`
         : "",
@@ -1719,9 +1795,8 @@ export class ContratoApplicationService {
       if (!perfil?.firmaUrl) {
         throw new DomainError("Antes de firmar digitalmente, sube tu firma (imagen) en tu Perfil.", API_ERROR_CODES.VALIDATION, 409);
       }
-      const empresaFirmanteId = emailFirmante
-        ? await this.auth.findEmpresaIdDeUsuario(emailFirmante).catch(() => null)
-        : null;
+      const empresaFirmanteId = detalle.contratoEmpresaId
+        ?? (emailFirmante ? await this.auth.findEmpresaIdDeUsuario(emailFirmante).catch(() => null) : null);
       const empresaFirmante = empresaFirmanteId ? await this.empresas.findById(empresaFirmanteId) : null;
       const representantesSinFirma = (empresaFirmante?.representantesAdicionales ?? []).filter((rep) => !rep.firmaUrl);
       if (representantesSinFirma.length > 0) {

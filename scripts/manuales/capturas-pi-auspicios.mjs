@@ -74,7 +74,15 @@ const CAPTURAS = [
   { id: "10-auspicio-importe", ...AUSPICIO, pasos: async (c) => { await elegirEmpresa(c, c.page, EMPRESA_AUSPICIO.razonSocial); await avanzar(c, 2); await c.page.getByText("Auspicio Oro").click(); await c.page.locator("#importe-901").fill("8000"); await c.page.waitForTimeout(400); await c.contenido(680); } },
   { id: "11-auspicio-condiciones", ...AUSPICIO, pasos: async (c) => { await elegirEmpresa(c, c.page, EMPRESA_AUSPICIO.razonSocial); await avanzar(c, 2); await c.page.getByText("Auspicio Oro").click(); await c.page.locator("#importe-901").fill("8000"); await avanzar(c, 1); await c.contenido(620); } },
   { id: "12-bandeja-auspicios", ...bandeja("/dashboard/solicitudes-auspicios", AUS_NUEVA), pasos: (c) => c.contenido(520) },
+  { id: "13-empresas-contrato", ...bandeja("/dashboard/solicitudes-pi", PI_POR_FIRMAR), vista: { width: 1440, height: 760 }, pasos: async (c) => { await c.fila(PI_POR_FIRMAR).getByRole("button", { name: "Ver detalle" }).click(); await c.ventana().getByRole("tab", { name: /Contrato/ }).click(); await c.ventana().getByText("Empresas distintas").waitFor(); await c.dialogo(); } },
 ];
+
+/** Una empresa firma el contrato y otra recibe la factura. */
+const EMPRESAS_CONTRATO = {
+  solicitudId: PI_POR_FIRMAR.id, mismaEmpresa: false, tipoComprobante: "factura", contratoFirmado: false, registradaEnSie: false, motivoNoModificar: null,
+  contrato: { id: EMPRESA.id, razonSocial: EMPRESA.razonSocial, documento: EMPRESA.ruc, tipoDocumento: "0", pais: "DE", direccion: EMPRESA.direccionFiscal, telefono: EMPRESA.telefono, correo: EMPRESA.emailContacto, representante: EMPRESA.representanteLegalNombre, representanteDocumento: EMPRESA.representanteLegalDni, responsablePagos: null, faltantes: [], motivoNoCambiar: null },
+  facturacion: { id: "empresa-pago-demo", razonSocial: "SERVICIOS DE PAGO DEMO S.A.C.", documento: "20999999991", tipoDocumento: "6", pais: "PE", direccion: "Av. Ejemplo 123, San Isidro, Lima", telefono: "999777666", correo: "facturas@pagosdemo.pe", representante: "Luis Demo Paz", representanteDocumento: "00000000", responsablePagos: "Rosa Demo Paz", faltantes: [], motivoNoCambiar: null },
+};
 
 const pagina = (data) => ({ data, total: data.length, page: 1, perPage: 10, totalPages: 1 });
 
@@ -94,6 +102,7 @@ await capturar({
     "solicitudes/listar": (route) => { const url = route.request().url(); return pagina(filtrarSolicitudes(url.includes("auspicio") ? FILAS_AUS : FILAS_PI, url)); },
     "solicitudes/detalle": (route) => FILAS.find((f) => f.id === idDe(route)) ?? PI_POR_FIRMAR,
     "solicitudes/dd-estado": () => null,
+    "solicitudes/empresas-contrato": () => EMPRESAS_CONTRATO,
     "solicitudes/historial": () => [],
     "solicitudes/paises": () => [{ pais: "DE", solicitudes: 1 }],
     "solicitudes/sgc-vinculo": () => null,
