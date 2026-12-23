@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { ClipboardCheck, FileCheck2, Receipt, ShieldCheck, Store } from "lucide-react";
+import { FileCheck2, Receipt, ShieldCheck, Store } from "lucide-react";
 import { useSesion } from "@/hooks/use-sesion";
 import { PERMISSIONS } from "@/lib/shared/constants";
 
-export type GuiaManual = "reservas" | "dd" | "facturacion" | "subsanacion" | "subsanacionAsociado";
+export type GuiaManual = "reservas" | "dd" | "facturacion" | "subsanacion";
 
 const GUIAS: {
   id: GuiaManual;
@@ -38,16 +38,9 @@ const GUIAS: {
   {
     id: "subsanacion",
     href: "/manual/subsanacion",
-    label: "Subsanación SGC",
-    descripcion: "Observaciones, documentos y firma",
+    label: "Corregir observaciones",
+    descripcion: "Documentos, contrato y firma",
     icon: FileCheck2,
-  },
-  {
-    id: "subsanacionAsociado",
-    href: "/manual/subsanacion-asociado",
-    label: "Subsanación SGC (Asociados)",
-    descripcion: "Revisión, contrato y reenvío interno",
-    icon: ClipboardCheck,
   },
 ];
 
@@ -63,17 +56,7 @@ export function GuiaTabs({
   const permisos = session?.permissions ?? [];
   const esAdmin = permisos.includes(PERMISSIONS.ADMIN_FULL);
   const esCliente = esAdmin || permisos.includes(PERMISSIONS.MIS_RESERVAS_VIEW) || permisos.includes(PERMISSIONS.WRITE_RESERVAS);
-  const esStaff = esAdmin ||
-    permisos.includes(PERMISSIONS.SOLICITUDES_VIEW) ||
-    permisos.includes(PERMISSIONS.SOLICITUDES_GESTION) ||
-    permisos.includes(PERMISSIONS.SOLICITUDES_REVIEW_ASOCIADO) ||
-    permisos.includes(PERMISSIONS.SOLICITUDES_REVIEW_LEGAL) ||
-    permisos.includes(PERMISSIONS.SOLICITUDES_UPLOAD);
-  const visibles = GUIAS.filter((g) => {
-    if (g.id === "subsanacion") return esCliente;
-    if (g.id === "subsanacionAsociado") return esStaff;
-    return true;
-  });
+  const visibles = GUIAS.filter((g) => g.id !== "subsanacion" || esCliente);
 
   return (
     <nav

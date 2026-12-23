@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import Link from "next/link";
-import { BookOpen, Download, ExternalLink, Eye, FileDown } from "lucide-react";
+import { BookOpen, Download, Eye, FileDown } from "lucide-react";
 import { Button, Card, CardContent, Tabs, TabsContent, TabsList, TabsTrigger } from "@nrivera-iimp/ui-kit-iimp";
 import { DocumentoPreviewDialog } from "@/components/shared/documento-preview-dialog";
 import { DOCUMENTACION_GRUPO_LABELS, DOCUMENTACION_TIPOS } from "@/lib/shared/constants";
@@ -50,14 +49,6 @@ function TarjetaManual({ documento, onVer }: TarjetaProps) {
               </Button>
               <BotonDescargar archivo={documento.archivo} texto="Descargar PDF" icono={Download} />
             </>
-          )}
-          {documento.enlace && (
-            <Button size="sm" className="text-xs" asChild>
-              <Link href={documento.enlace} target="_blank">
-                <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-                <span>Abrir guía</span>
-              </Link>
-            </Button>
           )}
         </div>
       </CardContent>

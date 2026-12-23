@@ -7,9 +7,9 @@ import { MANUAL_SUBSANACION_HTML, MANUAL_SUBSANACION_TOC } from "../content-subs
 import { ManualShell } from "../manual-shell";
 
 export const metadata: Metadata = {
-  title: "Manual de subsanación SGC | IIMP",
+  title: "Corregir observaciones | IIMP",
   description:
-    "Guía para corregir observaciones del SGC, subir versiones o archivos nuevos, firmar el contrato y solicitar una nueva revisión.",
+    "Guía para empresas exhibidoras: corregir documentos observados, firmar el contrato corregido y pedir una nueva revisión.",
 };
 
 export default async function ManualSubsanacionPage() {
@@ -25,16 +25,16 @@ export default async function ManualSubsanacionPage() {
   return (
     <ManualShell
       guia="subsanacion"
-      titulo="Manual de subsanación SGC"
-      subtitulo="Observaciones, documentos y firma"
-      descripcion="Guía práctica para corregir observaciones del SGC, distinguir una versión corregida de un archivo nuevo, firmar el contrato y solicitar una nueva revisión."
-      version="1.0"
-      audiencia="Exhibidores y soporte IIMP"
+      titulo="Corregir observaciones"
+      subtitulo="Documentos, contrato y firma"
+      descripcion="Guía para saber qué te observaron, corregir tus documentos, firmar el contrato corregido y pedir una nueva revisión."
+      version="2.0"
+      audiencia="Empresas exhibidoras"
       actualizado="2026"
       metadatos={[
         { label: "Incluye", value: "Documentos y contrato" },
-        { label: "Casos", value: "Individuales y agrupados" },
-        { label: "Firma", value: "Cursor y sello" },
+        { label: "Dónde", value: "Mis reservas" },
+        { label: "Firma", value: "Dentro del portal" },
       ]}
       toc={MANUAL_SUBSANACION_TOC}
       html={MANUAL_SUBSANACION_HTML}

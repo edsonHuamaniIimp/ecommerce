@@ -95,8 +95,10 @@ Ver [`07-seguridad/README.md`](./07-seguridad/README.md).
 |---|---|
 | [manual-exhibidor.md](./08-manual/manual-exhibidor.md) | Manual del exhibidor (Portal del Cliente): acceso, selección de evento, plano, reserva en 4 pasos, contrato, seguimiento, pagos y perfil |
 | [manual-debida-diligencia.md](./08-manual/manual-debida-diligencia.md) | Guía de debida diligencia para la empresa |
+| [manual-observaciones.md](./08-manual/manual-observaciones.md) | Guía para la empresa: corregir documentos observados, firmar el contrato corregido y pedir nueva revisión (`/manual/subsanacion`) |
 | [manual-procesos.md](./08-manual/manual-procesos.md) | Interno: mapa, proceso general, fichas y diagramas de todos los procesos |
 | [manual-asociado.md](./08-manual/manual-asociado.md) | Interno: solicitudes de alquiler regulares |
+| [manual-subsanacion-sgc.md](./08-manual/manual-subsanacion-sgc.md) | Interno: qué hacer cuando Legal observa un contrato o un documento |
 | [manual-facturacion-interno.md](./08-manual/manual-facturacion-interno.md) | Interno: facturas, pagos y programación |
 | [manual-pi-auspicios.md](./08-manual/manual-pi-auspicios.md) | Interno: pabellones internacionales y stands por auspicio |
 | [manual-debida-diligencia-interno.md](./08-manual/manual-debida-diligencia-interno.md) | Interno: evaluación de empresas (SIG, Comunicaciones y Legal): subprocesos, criterios, casos, avisos y administración |

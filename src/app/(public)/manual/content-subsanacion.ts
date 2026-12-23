@@ -1,207 +1,41 @@
-import type { ManualSeccion } from "./content";
-
+/* Generado por scripts/build-manual-page.mjs desde docs/08-manual/manual-observaciones.md. No editar a mano. */
+export interface ManualSeccion { id: string; label: string }
 export const MANUAL_SUBSANACION_TOC: ManualSeccion[] = [
-  { id: "seccion-1", label: "1. Qué es una observación del SGC" },
-  { id: "seccion-2", label: "2. Revisar la bandeja y el detalle" },
-  { id: "seccion-3", label: "3. Versión corregida vs archivo nuevo" },
-  { id: "seccion-4", label: "4. Corregir varios documentos" },
-  { id: "seccion-5", label: "5. Adjuntos agrupados (v11)" },
-  { id: "seccion-6", label: "6. Casos antiguos" },
-  { id: "seccion-7", label: "7. Corregir el contrato" },
-  { id: "seccion-8", label: "8. Firmar con cursor o sello" },
-  { id: "seccion-9", label: "9. Agregar o quitar representantes" },
-  { id: "seccion-10", label: "10. Solicitar nueva revisión" },
-  { id: "seccion-11", label: "11. Errores frecuentes" },
-  { id: "seccion-12", label: "12. Checklist y soporte" },
+  {
+    "id": "seccion-1",
+    "label": "1. Cuándo usar esta guía"
+  },
+  {
+    "id": "seccion-2",
+    "label": "2. Ver qué te pidieron"
+  },
+  {
+    "id": "seccion-3",
+    "label": "3. Corregir un documento"
+  },
+  {
+    "id": "seccion-4",
+    "label": "4. Cuando te piden varios documentos"
+  },
+  {
+    "id": "seccion-5",
+    "label": "5. Cuando observan el contrato"
+  },
+  {
+    "id": "seccion-6",
+    "label": "6. Firmar el contrato"
+  },
+  {
+    "id": "seccion-7",
+    "label": "7. Pedir la nueva revisión"
+  },
+  {
+    "id": "seccion-8",
+    "label": "8. Problemas frecuentes"
+  },
+  {
+    "id": "seccion-9",
+    "label": "9. Ayuda"
+  }
 ];
-
-export const MANUAL_SUBSANACION_HTML: string = `
-<h1>Manual de subsanación de observaciones del SGC</h1>
-<blockquote>
-<p><strong>Versión:</strong> 1.0<br>
-<strong>Audiencia:</strong> empresas exhibidoras y personal autorizado del IIMP.<br>
-<strong>Alcance:</strong> corrección de observaciones del SGC, firma del contrato y reenvío a revisión.<br>
-<strong>Regla de oro:</strong> el SGC es la autoridad; una corrección no está resuelta hasta que el SGC la acepta.</p>
-</blockquote>
-
-<hr>
-<h2 id="seccion-1">1. Qué es una observación del SGC</h2>
-<p>El SGC puede devolver el expediente cuando falta un documento, cuando un adjunto debe corregirse o cuando el contrato requiere una nueva versión.</p>
-<div class="manual-table-wrap"><table>
-<thead><tr><th>Tipo</th><th>Qué pide el SGC</th><th>Qué debes hacer</th></tr></thead>
-<tbody>
-<tr><td>Adjunto observado</td><td>Una versión nueva de un documento que ya existe</td><td>Subir por <strong>Versión corregida</strong></td></tr>
-<tr><td>Faltante individual</td><td>Un documento que no existe todavía</td><td>Subir por <strong>Archivo nuevo</strong></td></tr>
-<tr><td>Contrato observado</td><td>Una nueva versión firmada del contrato</td><td>Regenerar y firmar</td></tr>
-<tr><td>Grupo v11</td><td>Varias piezas dentro de una misma observación</td><td>Subir cada pieza con su <code>pieceId</code></td></tr>
-</tbody></table></div>
-<p><img src="/manual/img-subsanacion/01-bandeja-observada.png" alt="Bandeja con una solicitud observada por el SGC">
-<em>Figura 1. Identifica la solicitud observada y abre su revisión o detalle.</em></p>
-
-<hr>
-<h2 id="seccion-2">2. Revisar la bandeja y el detalle</h2>
-<ol>
-<li>Ingresa a <strong>Mis solicitudes</strong> o, si eres administrador, a <strong>Solicitudes de alquiler</strong>.</li>
-<li>Busca por código de stand, empresa o solicitud.</li>
-<li>Confirma que el estado sea <strong>Observado</strong>.</li>
-<li>Abre <strong>Ver detalle</strong> o <strong>Revisar solicitud</strong>.</li>
-<li>Revisa el estado del SGC: debe estar en <code>observed</code> o <code>rejected</code> y, para corregir, en etapa <code>drafting</code>.</li>
-</ol>
-<p><img src="/manual/img-subsanacion/03-detalle-anotado.png" alt="Detalle de una solicitud observada">
-<em>Figura 2. El detalle concentra resumen, documentos, contrato y estado de revisión.</em></p>
-<blockquote>
-<p>No confundas las secciones. <strong>Documentos observados</strong> se refiere a anexos; <strong>Contrato observado</strong> se refiere al documento principal.</p>
-</blockquote>
-
-<hr>
-<h2 id="seccion-3">3. Versión corregida vs archivo nuevo</h2>
-<p>La diferencia es crítica. El SGC valida una corrección por <code>documentId</code>; un archivo aparte no reemplaza al documento observado.</p>
-<h3>3.1 Versión corregida</h3>
-<ol>
-<li>Busca la fila con el badge <strong>Versión corregida</strong>.</li>
-<li>Pulsa <strong>Subir versión corregida</strong>.</li>
-<li>Selecciona el archivo corregido.</li>
-<li>Verifica que quede como <strong>Listo para enviar</strong>.</li>
-</ol>
-<h3>3.2 Archivo nuevo</h3>
-<ol>
-<li>Busca la fila con el badge <strong>Archivo nuevo</strong>.</li>
-<li>Pulsa <strong>Adjuntar archivo nuevo</strong>.</li>
-<li>Sube el documento solicitado con su título exacto.</li>
-<li>Verifica que quede como <strong>Listo para enviar</strong>.</li>
-</ol>
-<blockquote>
-<p>Si el SGC responde “Un adjunto corregido debe subirse como versión nueva”, significa que se usó un archivo nuevo donde correspondía una versión.</p>
-</blockquote>
-
-<hr>
-<h2 id="seccion-4">4. Corregir varios documentos</h2>
-<p>Una devolución puede pedir varios archivos. Cada uno cuenta por separado.</p>
-<ol>
-<li>Revisa el contador <strong>Te piden N archivos; llevas M</strong>.</li>
-<li>Sube cada documento pendiente.</li>
-<li>Si dos faltantes comparten un título similar, no uses un solo archivo para ambos.</li>
-<li>No uses un anexo cualquiera para cubrir un documento con título específico.</li>
-<li>Cuando el contador llegue a cero, habilita <strong>Solicitar nueva revisión</strong>.</li>
-</ol>
-<p><img src="/manual/img-subsanacion/02-revision-anotada.png" alt="Documentos y revisión de la solicitud">
-<em>Figura 3. Revisa documentos, versiones y estado de la revisión antes de reenviar.</em></p>
-
-<hr>
-<h2 id="seccion-5">5. Adjuntos agrupados (v11)</h2>
-<p>En una observación agrupada, el SGC devuelve <code>pieces[]</code> con <code>id</code>, <code>title</code> y, si existe, <code>acceptedDocumentId</code>.</p>
-<ol>
-<li>El modal muestra las piezas esperadas.</li>
-<li>Sube un archivo por pieza.</li>
-<li>Cada archivo se envía con <code>observationId</code> + <code>pieceId</code>.</li>
-<li>No se puede reenviar mientras haya una pieza pendiente.</li>
-<li>Una pieza aceptada no se vuelve a subir.</li>
-</ol>
-<blockquote>
-<p>Si el caso es antiguo y no trae <code>pieces[]</code>, no adivines la pieza. Solicita al SGC que reemita la observación o escala a corrección administrativa.</p>
-</blockquote>
-
-<hr>
-<h2 id="seccion-6">6. Casos antiguos</h2>
-<h3>6.1 Adjunto individual con documentId</h3>
-<p>Corrige con una versión nueva del mismo documento. No envíes un archivo aparte.</p>
-<h3>6.2 Faltante individual</h3>
-<p>Sube un archivo nuevo. El SGC lo valida como faltante, no como reemplazo.</p>
-<h3>6.3 Observación agrupada antigua sin pieces</h3>
-<p>No se puede reconstruir la relación archivo-pieza de forma segura. No inventes <code>pieceId</code>. Las salidas válidas son:</p>
-<ol>
-<li>Que el SGC reemita la observación agrupada con <code>pieces[]</code>.</li>
-<li>Usar corrección administrativa, si el expediente lo permite.</li>
-<li>Escalar a soporte con el número de expediente.</li>
-</ol>
-
-<hr>
-<h2 id="seccion-7">7. Corregir el contrato</h2>
-<h3>7.1 Contrato en preparación</h3>
-<p>Cuando el SGC observa el contrato, el portal inicia la regeneración.</p>
-<ul>
-<li>Verás <strong>Preparando contrato corregido</strong>.</li>
-<li>El botón de firma queda deshabilitado.</li>
-<li>No cierres el caso ni crees un contrato manual paralelo.</li>
-<li>Espera unos segundos y vuelve a abrir el detalle.</li>
-</ul>
-<h3>7.2 Contrato corregido listo</h3>
-<ul>
-<li>Aparece <strong>Contrato corregido listo</strong>.</li>
-<li>El bloque del administrador muestra <strong>Contrato corregido para firmar</strong>.</li>
-<li>Se habilitan las firmas de los representantes.</li>
-<li>Puedes abrir <strong>Firmar contrato corregido</strong>.</li>
-</ul>
-<p><img src="/manual/img-subsanacion/04-firmas-anotado.png" alt="Modal de firma del contrato">
-<em>Figura 4. El modal de firma muestra el contrato y las firmas requeridas.</em></p>
-
-<hr>
-<h2 id="seccion-8">8. Firmar con cursor o sello</h2>
-<h3>8.1 Firma con cursor</h3>
-<ol>
-<li>Selecciona al firmante.</li>
-<li>Elige <strong>Firma con cursor</strong>.</li>
-<li>Dibuja la firma en el lienzo.</li>
-<li>Confirma y verifica que las dos secciones del firmante queden completas.</li>
-<li>Repite con cada representante.</li>
-</ol>
-<h3>8.2 Firma con sello</h3>
-<ol>
-<li>Selecciona al firmante.</li>
-<li>Elige <strong>Sello</strong>.</li>
-<li>Verifica el sello generado con nombre y apellidos.</li>
-<li>Arrastra el sello a la zona de firma.</li>
-<li>Confirma y revisa la sección.</li>
-</ol>
-<blockquote>
-<p>La firma debe corresponder al representante legal autorizado. No reemplaces una firma del cliente por una firma del administrador.</p>
-</blockquote>
-
-<hr>
-<h2 id="seccion-9">9. Agregar o quitar representantes</h2>
-<ol>
-<li>En la vista de firma, abre <strong>¿Necesitas quitar o agregar un firmante adicional?</strong>.</li>
-<li>Agrega el representante con sus datos y documento.</li>
-<li>Guarda. El sistema regenera el contrato con los nuevos firmantes.</li>
-<li>Vuelve a capturar la firma de cada representante.</li>
-<li>Verifica que el número de firmantes y secciones coincida.</li>
-</ol>
-<p>No elimines un firmante con firma ya estampada sin regenerar el contrato. Si el expediente ya está aprobado, no se puede modificar.</p>
-
-<hr>
-<h2 id="seccion-10">10. Solicitar nueva revisión</h2>
-<ol>
-<li>Confirma que todas las observaciones abiertas tengan archivo o versión.</li>
-<li>Pulsa <strong>Solicitar nueva revisión</strong> una sola vez.</li>
-<li>El sistema sube las correcciones y ejecuta <code>/resend</code>.</li>
-<li>El SGC pasa a revisión o devuelve una nueva observación.</li>
-</ol>
-<p>Si recibes un error <code>422</code>, lee el mensaje. Normalmente indica exactamente qué versión o archivo falta.</p>
-
-<hr>
-<h2 id="seccion-11">11. Errores frecuentes</h2>
-<div class="manual-table-wrap"><table>
-<thead><tr><th>Mensaje</th><th>Causa</th><th>Solución</th></tr></thead>
-<tbody>
-<tr><td>Indica observationId y pieceId válidos</td><td>Se envió un observationId suelto o una pieza inválida</td><td>Usar ambos solo en un grupo v11</td></tr>
-<tr><td>Un adjunto corregido debe subirse como versión nueva</td><td>Se subió un archivo nuevo para un adjunto existente</td><td>Subir por <strong>Versión corregida</strong></td></tr>
-<tr><td>Todavía falta: Adjunto corregido</td><td>Falta la versión de un documento existente</td><td>Subir la versión del documentId indicado</td></tr>
-<tr><td>Todavía falta: documento</td><td>Falta un archivo nuevo</td><td>Subir por <strong>Archivo nuevo</strong></td></tr>
-<tr><td>409 pieza ajena</td><td>pieceId no corresponde a la observación</td><td>Sincronizar y elegir la pieza correcta</td></tr>
-<tr><td>500 al reenviar</td><td>Error interno o error SGC no mapeado</td><td>Revisar logs; no reintentar a ciegas</td></tr>
-</tbody></table></div>
-
-<hr>
-<h2 id="seccion-12">12. Checklist y soporte</h2>
-<ul>
-<li>La solicitud sigue observada y no está aprobada, cerrada ni finalizada.</li>
-<li>Cada observación tiene su archivo o versión.</li>
-<li>Las versiones usan el documentId correcto.</li>
-<li>Los faltantes usan un archivo nuevo.</li>
-<li>Las piezas v11 usan pieceId.</li>
-<li>El contrato fue firmado por todos los representantes.</li>
-<li>No se eliminó ningún documento.</li>
-<li>Se solicitó la nueva revisión una sola vez.</li>
-</ul>
-<p>Si el caso no encaja en ninguno de estos escenarios, no adivines. Adjunta el número de expediente, el estado SGC y el mensaje exacto, y escala a soporte del IIMP.</p>
-`;
+export const MANUAL_SUBSANACION_HTML: string = "<h1>Guía para corregir observaciones</h1>\n<h2 id=\"seccion-1\">1. Cuándo usar esta guía</h2>\n<p>Úsala cuando tu reserva diga <strong>Observado</strong>. Significa que alguien del IIMP la revisó y te pide corregir algo antes de continuar.</p>\n<p>Tu reserva la revisan dos áreas, en este orden:</p>\n<div class=\"manual-table-wrap\"><table>\n<thead>\n<tr>\n<th>Quién revisa</th>\n<th>Qué mira</th>\n<th>Cómo termina tu corrección</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>Asociado (área revisora)</td>\n<td>Tus datos, documentos y firma</td>\n<td><strong>Reenviar a revisión</strong></td>\n</tr>\n<tr>\n<td>Área legal</td>\n<td>El contrato firmado y sus documentos</td>\n<td><strong>Solicitar nueva revisión</strong></td>\n</tr>\n</tbody></table></div>\n<p>Los pasos son casi iguales en los dos casos:</p>\n<ol>\n<li>Lee qué te pidieron.</li>\n<li>Corrige el documento o firma el contrato corregido.</li>\n<li>Pide la nueva revisión.</li>\n</ol>\n<blockquote>\n<p><strong>Importante:</strong> Subir el archivo o firmar no basta. La revisión continúa recién cuando completas el paso 3.</p>\n</blockquote>\n<blockquote>\n<p><strong>Nota:</strong> Las empresas, personas y correos de las imágenes son inventados.</p>\n</blockquote>\n<h2 id=\"seccion-2\">2. Ver qué te pidieron</h2>\n<p>Cuando hay una observación, te avisamos por correo y en la campana del portal.</p>\n<ol>\n<li>En el menú, abre <strong>Mis reservas</strong>.</li>\n<li>Busca la reserva con el estado <strong>Observado</strong>.</li>\n<li>Lee el recuadro <strong>Acción requerida</strong>. Dice qué documento corregir y el comentario de quien lo revisó.</li>\n</ol>\n<p><img src=\"/manual/img/obs-01-mis-reservas.png\" alt=\"Mis reservas con una solicitud observada\"></p>\n<p><em>Figura 1. El recuadro Acción requerida indica qué corregir.</em></p>\n<p>El botón que aparece debajo te dice qué toca hacer:</p>\n<div class=\"manual-table-wrap\"><table>\n<thead>\n<tr>\n<th>Botón</th>\n<th>Qué hacer</th>\n<th>Sección</th>\n</tr>\n</thead>\n<tbody><tr>\n<td><strong>Subir / reemplazar documentos</strong></td>\n<td>Corregir uno o más documentos</td>\n<td>3 y 4</td>\n</tr>\n<tr>\n<td><strong>Subsanar observación</strong></td>\n<td>Esperar el contrato corregido</td>\n<td>5</td>\n</tr>\n<tr>\n<td><strong>Firmar contrato corregido</strong></td>\n<td>Firmar la versión nueva</td>\n<td>5 y 6</td>\n</tr>\n<tr>\n<td><strong>Esperando contrato corregido</strong></td>\n<td>Nada por ahora: el IIMP lo está preparando</td>\n<td>5</td>\n</tr>\n<tr>\n<td><strong>Reenviar a revisión</strong> o <strong>Solicitar nueva revisión</strong></td>\n<td>Pedir que lo revisen otra vez</td>\n<td>7</td>\n</tr>\n</tbody></table></div>\n<blockquote>\n<p><strong>Consejo:</strong> El botón con forma de libro abre los pasos para el estado exacto de tu reserva.</p>\n</blockquote>\n<h2 id=\"seccion-3\">3. Corregir un documento</h2>\n<ol>\n<li>En tu reserva, haz clic en <strong>Subir / reemplazar documentos</strong>.</li>\n</ol>\n<p><img src=\"/manual/img/obs-03-observado-legal.png\" alt=\"Reserva observada por el área legal\"></p>\n<p><em>Figura 2. Reserva con un documento observado.</em></p>\n<ol start=\"2\">\n<li>Busca la fila marcada en color. Haz clic en <strong>Reemplazar</strong> o <strong>Adjuntar</strong> y elige el archivo corregido.</li>\n</ol>\n<p><img src=\"/manual/img/obs-04-reemplazar.png\" alt=\"Documento observado\"></p>\n<p><em>Figura 3. La fila marcada es la que debes corregir.</em></p>\n<ol start=\"3\">\n<li>Comprueba que la fila diga <strong>Listo para enviar</strong>.</li>\n<li>Haz clic en <strong>Enviar documentos</strong>.</li>\n</ol>\n<p><img src=\"/manual/img/obs-05-listo-para-enviar.png\" alt=\"Documento listo para enviar\"></p>\n<p><em>Figura 4. Con el archivo listo se activa Enviar documentos.</em></p>\n<ol start=\"5\">\n<li>Pide la nueva revisión. Mira la sección 7.</li>\n</ol>\n<blockquote>\n<p><strong>Importante:</strong> Corrige siempre en la fila del documento observado. Si lo subes con <strong>Agregar otro documento</strong>, la observación seguirá abierta.</p>\n</blockquote>\n<p><strong>Formatos permitidos</strong> (hasta 10 MB por archivo):</p>\n<div class=\"manual-table-wrap\"><table>\n<thead>\n<tr>\n<th>Documento</th>\n<th>Formato</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>Ficha RUC y Vigencia de Poder</td>\n<td>PDF</td>\n</tr>\n<tr>\n<td>DNI o Pasaporte del representante</td>\n<td>PDF, PNG o JPG</td>\n</tr>\n<tr>\n<td>Otros documentos</td>\n<td>PDF, PNG, JPG o Word (DOCX)</td>\n</tr>\n</tbody></table></div>\n<h2 id=\"seccion-4\">4. Cuando te piden varios documentos</h2>\n<p>El área legal puede pedir varios documentos juntos. Cada uno tiene su propia fila.</p>\n<ol>\n<li>Haz clic en <strong>Adjuntar</strong> en la primera fila pendiente y elige un solo archivo.</li>\n<li>Repite en cada fila hasta que ninguna diga <strong>Pendiente</strong>.</li>\n<li>Haz clic en <strong>Enviar documentos</strong>.</li>\n</ol>\n<p><img src=\"/manual/img/obs-06-varios-documentos.png\" alt=\"Varios documentos pedidos\"></p>\n<p><em>Figura 5. Un archivo por fila. El aviso rojo cuenta cuántos llevas.</em></p>\n<p><strong>Enviar documentos</strong> se activa solo cuando todas las filas tienen su archivo.</p>\n<h3>El área legal no marcó ningún documento</h3>\n<p>A veces la devolución trae solo un comentario. En ese caso:</p>\n<ol>\n<li>Lee el comentario. Si no queda claro qué te piden, pregunta al IIMP.</li>\n<li>En <strong>Subir / reemplazar documentos</strong>, haz clic en <strong>Reemplazar</strong> en la fila de ese documento.</li>\n<li>Firma también el contrato corregido. Mira la sección 5.</li>\n</ol>\n<h2 id=\"seccion-5\">5. Cuando observan el contrato</h2>\n<p>El IIMP prepara una versión nueva del contrato y tú la firmas otra vez. Tu firma anterior ya no cuenta.</p>\n<p><strong>Mientras se prepara.</strong> Si abres <strong>Subsanar observación</strong> y dice <strong>Preparando contrato corregido</strong>, todavía no puedes firmar. Cierra la ventana y vuelve en unos minutos.</p>\n<p><img src=\"/manual/img/obs-07-preparando-contrato.png\" alt=\"Preparando el contrato corregido\"></p>\n<p><em>Figura 6. El contrato corregido aún no está listo.</em></p>\n<p><strong>Cuando está listo:</strong></p>\n<ol>\n<li>En tu reserva, haz clic en <strong>Firmar contrato corregido</strong>.</li>\n</ol>\n<p><img src=\"/manual/img/obs-08-contrato-listo.png\" alt=\"Contrato corregido listo\"></p>\n<p><em>Figura 7. El botón azul indica que ya puedes firmar.</em></p>\n<ol start=\"2\">\n<li>Haz clic en <strong>Ver contrato</strong> y léelo completo.</li>\n<li>Haz clic en <strong>Firmar contrato corregido</strong>.</li>\n</ol>\n<p><img src=\"/manual/img/obs-09-contrato-corregido.png\" alt=\"Ventana del contrato corregido\"></p>\n<p><em>Figura 8. Revisa el contrato antes de firmarlo.</em></p>\n<blockquote>\n<p><strong>Nota:</strong> Si el área legal también te pidió un documento, súbelo antes de solicitar la nueva revisión. Se envía junto con el contrato.</p>\n</blockquote>\n<h2 id=\"seccion-6\">6. Firmar el contrato</h2>\n<p>El contrato se firma dentro del portal. Primero elige el tipo de firmado:</p>\n<p><img src=\"/manual/img/obs-10-elegir-firma.png\" alt=\"Tipos de firmado\"></p>\n<p><em>Figura 9. Los tres tipos de firmado.</em></p>\n<div class=\"manual-table-wrap\"><table>\n<thead>\n<tr>\n<th>Tipo</th>\n<th>Úsalo si</th>\n</tr>\n</thead>\n<tbody><tr>\n<td><strong>Con cursor</strong></td>\n<td>Quieres dibujar tu firma con el mouse o el dedo</td>\n</tr>\n<tr>\n<td><strong>Firma digital</strong></td>\n<td>Prefieres un sello con tu nombre y la fecha</td>\n</tr>\n<tr>\n<td><strong>Firmar automáticamente</strong></td>\n<td>Ya cargaste la firma en PNG de todos los representantes</td>\n</tr>\n</tbody></table></div>\n<h3>6.1 Con cursor</h3>\n<ol>\n<li>Dibuja tu firma en el recuadro. Usa <strong>Ampliar</strong> para tener más espacio o <strong>Limpiar</strong> para repetirla.</li>\n<li>Haz clic en <strong>Usar esta firma en</strong> y confirma.</li>\n<li>Repite en cada sección que falte y con cada firmante.</li>\n<li>Haz clic en <strong>Firmar contrato</strong> y confirma.</li>\n</ol>\n<p><img src=\"/manual/img/obs-11-firma-cursor.png\" alt=\"Firma con cursor\"></p>\n<p><em>Figura 10. Firma dibujada con el cursor.</em></p>\n<h3>6.2 Firma digital</h3>\n<ol>\n<li>Arrastra el sello a la zona de firma del contrato, o haz clic en <strong>Usar esta firma en</strong>.</li>\n<li>Confirma y repite en cada sección y con cada firmante.</li>\n<li>Haz clic en <strong>Firmar contrato</strong> y confirma.</li>\n</ol>\n<p><img src=\"/manual/img/obs-12-firma-digital.png\" alt=\"Firma digital\"></p>\n<p><em>Figura 11. El sello se arrastra a la zona marcada.</em></p>\n<h3>6.3 Firmar automáticamente</h3>\n<ol>\n<li>Elige <strong>Firmar automáticamente</strong>. El portal muestra las firmas PNG que va a usar.</li>\n<li>Si falta alguna o quieres otra, haz clic en <strong>Cambiar firmas</strong> y súbela.</li>\n<li>Haz clic en <strong>Firmar definitivamente</strong>.</li>\n</ol>\n<h3>6.4 Agregar o quitar un firmante</h3>\n<ol>\n<li>En la vista de firma, haz clic en <strong>¿Necesitas quitar o agregar un firmante adicional?</strong></li>\n<li>Cambia los datos y haz clic en <strong>Guardar representantes</strong>.</li>\n<li>El contrato se vuelve a generar. Todos los representantes deben firmar otra vez.</li>\n</ol>\n<blockquote>\n<p><strong>Importante:</strong> Solo pueden firmar representantes con poder vigente. El área legal lo compara con la Vigencia de Poder.</p>\n</blockquote>\n<h2 id=\"seccion-7\">7. Pedir la nueva revisión</h2>\n<ol>\n<li>En tu reserva, haz clic en <strong>Solicitar nueva revisión</strong>. Si te observó el Asociado, el botón dice <strong>Reenviar a revisión</strong>.</li>\n</ol>\n<p><img src=\"/manual/img/obs-13-solicitar-revision.png\" alt=\"Solicitar nueva revisión\"></p>\n<p><em>Figura 12. El botón dorado indica que ya puedes pedir la revisión.</em></p>\n<ol start=\"2\">\n<li>Confirma con <strong>Reenviar</strong>.</li>\n</ol>\n<p><img src=\"/manual/img/obs-14-confirmar-envio.png\" alt=\"Confirmar el envío\"></p>\n<p><em>Figura 13. Confirmación del envío.</em></p>\n<ol start=\"3\">\n<li>Listo. El botón cambia a <strong>Revisión solicitada</strong> y ya no tienes que hacer nada más.</li>\n</ol>\n<p><img src=\"/manual/img/obs-15-revision-solicitada.png\" alt=\"Revisión solicitada\"></p>\n<p><em>Figura 14. Tu corrección ya está en revisión.</em></p>\n<p>Te avisaremos por correo y en la campana cuando haya una respuesta. Si vuelven a observar algo, repite los pasos de esta guía.</p>\n<h2 id=\"seccion-8\">8. Problemas frecuentes</h2>\n<div class=\"manual-table-wrap\"><table>\n<thead>\n<tr>\n<th>Lo que ves</th>\n<th>Qué significa</th>\n<th>Qué hacer</th>\n</tr>\n</thead>\n<tbody><tr>\n<td><strong>Falta corregir documentos</strong> en gris</td>\n<td>Queda un documento o la firma por corregir</td>\n<td>Revisa el recuadro <strong>Acción requerida</strong></td>\n</tr>\n<tr>\n<td><strong>Falta subir 1</strong> en gris</td>\n<td>El Asociado observó un documento y no lo has reemplazado</td>\n<td>Súbelo en su fila</td>\n</tr>\n<tr>\n<td><strong>Enviar documentos</strong> no se activa</td>\n<td>Falta el archivo de alguna fila marcada</td>\n<td>Adjunta un archivo en cada una</td>\n</tr>\n<tr>\n<td><strong>Formato no permitido</strong></td>\n<td>El archivo no es del tipo pedido</td>\n<td>Conviértelo a PDF y súbelo otra vez</td>\n</tr>\n<tr>\n<td><strong>Preparando contrato corregido</strong> por más de una hora</td>\n<td>El contrato nuevo no terminó de generarse</td>\n<td>Escribe al IIMP</td>\n</tr>\n<tr>\n<td><strong>Firmar contrato</strong> no se activa</td>\n<td>Falta firmar una sección o un firmante</td>\n<td>Mira cuántas secciones faltan bajo el botón</td>\n</tr>\n<tr>\n<td>Un mensaje rojo al reenviar</td>\n<td>Falta algo por corregir</td>\n<td>Lee el mensaje, corrige y vuelve a intentar</td>\n</tr>\n</tbody></table></div>\n<h2 id=\"seccion-9\">9. Ayuda</h2>\n<p>Escribe a la Mesa de Ayuda del IIMP con estos datos:</p>\n<ul>\n<li>El código de tu stand, por ejemplo <strong>E-90</strong>.</li>\n<li>El nombre de tu empresa.</li>\n<li>Una captura del mensaje que ves.</li>\n</ul>\n<p>No envíes tu contraseña por ningún medio.</p>\n";

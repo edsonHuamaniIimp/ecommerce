@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Genera las páginas /manual y /manual/dd a partir de los Markdown de
+ * Genera las páginas /manual, /manual/dd y /manual/subsanacion a partir de los Markdown de
  * docs/08-manual.
  *
  * Uso: node scripts/build-manual-page.mjs
@@ -36,6 +36,12 @@ const GUIAS = [
     out: "content-dd.ts",
     htmlExport: "MANUAL_DD_HTML",
     tocExport: "MANUAL_DD_TOC",
+  },
+  {
+    md: "manual-observaciones.md",
+    out: "content-subsanacion.ts",
+    htmlExport: "MANUAL_SUBSANACION_HTML",
+    tocExport: "MANUAL_SUBSANACION_TOC",
   },
 ];
 

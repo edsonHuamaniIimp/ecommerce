@@ -1,6 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { MANUAL_HTML } from "@/app/(public)/manual/content";
+import { MANUAL_DD_HTML } from "@/app/(public)/manual/content-dd";
+import { MANUAL_FACTURACION_HTML } from "@/app/(public)/manual/content-facturacion";
+import { MANUAL_SUBSANACION_HTML } from "@/app/(public)/manual/content-subsanacion";
+import { MANUALES_POR_CASO } from "@/components/manual/manual-casos-contenido";
 import { DOCUMENTACION_GRUPOS, DOCUMENTACION_TIPOS, PERMISSIONS, ROLES, ROLES_PERMISSIONS, type Rol } from "@/lib/shared/constants";
 import { DOCUMENTACION_CARPETAS, DOCUMENTOS_INTERNOS, documentacionInternaUtils } from "../documentacion-interna";
 
@@ -69,6 +74,21 @@ describe("documentacion interna", () => {
         expect(existsSync(path.join(process.cwd(), "public", "manual", archivo)), archivo).toBe(false);
       }
     }
+  });
+
+  it("los manuales del cliente no muestran procesos ni pantallas internas", () => {
+    const publicos = [MANUAL_HTML, MANUAL_DD_HTML, MANUAL_FACTURACION_HTML, MANUAL_SUBSANACION_HTML, JSON.stringify(MANUALES_POR_CASO)];
+    const interno = /documentId|pieceId|observationId|\/resend|Solicitudes de alquiler|\/dashboard\/solicitudes|Regenerar y enviar|base de datos|soporte t[eé]cnico/i;
+    for (const contenido of publicos) expect(contenido.match(interno)?.[0]).toBeUndefined();
+    /* Las capturas internas (img-asociado, img-dd, img-subsanacion...) se quedan en docs/. */
+    expect(readdirSync(path.join(process.cwd(), "public", "manual")).filter((c) => c.startsWith("img-"))).toEqual([]);
+  });
+
+  it("cada imagen de los manuales del cliente existe en la carpeta publica", () => {
+    const contenidos = [MANUAL_HTML, MANUAL_DD_HTML, MANUAL_FACTURACION_HTML, MANUAL_SUBSANACION_HTML, JSON.stringify(MANUALES_POR_CASO)].join("\n");
+    const imagenes = [...new Set(contenidos.match(/\/manual\/[\w/.-]+\.png/g))];
+    expect(imagenes.length).toBeGreaterThan(0);
+    expect(imagenes.filter((i) => !existsSync(path.join(process.cwd(), "public", i)))).toEqual([]);
   });
 
   it("la imagen Docker incluye las dos carpetas y sigue sin llevar el resto de docs/", () => {

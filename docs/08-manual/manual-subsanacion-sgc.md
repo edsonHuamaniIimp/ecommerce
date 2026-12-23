@@ -1,335 +1,171 @@
-# Manual de subsanación de observaciones del SGC
+# Guía de subsanación SGC
 
-> Manual operativo para corregir observaciones del Sistema de Gestión de Contratos
-> (SGC) desde el portal de stands del IIMP.
->
-> Las capturas fueron tomadas con Playwright sobre QA y están anotadas para señalar
-> el paso o la zona relevante. Los datos mostrados son de prueba.
+> **Tema:** Qué hacer cuando Legal observa un contrato o un documento
+> **Sistema:** Portal de Reserva de Stands del IIMP
+> **Dirigido a:** Asociado, Legal y soporte del IIMP
+> **Versión:** 2.0
+> **Fecha:** 22 de diciembre de 2026
 
-## 1. Objetivo
+## 1. Para qué sirve esta guía
 
-Explicar, de principio a fin, cómo interpretar una observación del SGC, corregirla,
-firmar el contrato cuando corresponda y solicitar una nueva revisión sin perder
-documentos ni romper el expediente.
+Legal revisa los contratos en el **SGC** (Sistema de Gestión de Contratos). Si encuentra un problema, devuelve la solicitud y el portal la marca como **Observado**. Esta guía explica cómo llevarla de vuelta a revisión.
 
-Aplica a:
+Es una guía **interna**. El cliente tiene la suya en el portal: **Manuales > Corregir observaciones**.
 
-- observaciones del contrato;
-- observaciones de anexos;
-- documentos faltantes;
-- varios faltantes en una misma devolución;
-- adjuntos agrupados v11;
-- casos antiguos con o sin metadatos SGC;
-- firma digital, firma con cursor y firma con sello;
-- alta o baja de representantes/firmantes adicionales.
+> **Nota:** Las empresas, personas y correos de las imágenes son inventados.
 
-## 2. Reglas que nunca se deben romper
+### Quién hace qué
 
-1. El SGC es la autoridad. Una observación no se considera resuelta hasta que el SGC
-   la marca como `resolved` o acepta el reenvío.
-2. No se elimina historial. Las correcciones crean versiones nuevas; los documentos
-   anteriores quedan como `reemplazado`.
-3. Una **observación individual con `documentId`** se corrige con una **versión nueva
-   de ese mismo documento**.
-4. Un **faltante con `documentId: null`** se corrige con un **archivo nuevo**.
-5. Un **grupo v11** se corrige con `observationId` + `pieceId` por cada pieza.
-6. Nunca se adivina una pieza, un `documentId` o un firmante.
-7. No se modifica un expediente aprobado, vigente, cerrado, finalizado o archivado.
-8. No se reemplaza una firma del cliente por una firma del administrador.
-9. Toda corrección urgente debe quedar auditada: quién, cuándo, qué archivo y por qué.
-10. Si el SGC devuelve `422`, leer el mensaje: normalmente indica exactamente qué
-    versión o archivo falta.
-
-## 3. Roles
-
-| Rol | Puede hacer |
+| Persona | Qué hace |
 |---|---|
-| Cliente / empresa | Ver sus observaciones, subir correcciones, firmar digitalmente, solicitar nueva revisión |
-| Asociado | Revisar la solicitud, observar, habilitar contrato, aprobar |
-| Legal | Revisar en el SGC, observar, aprobar o devolver |
-| Administrador | Ver como empresa, corregir, regenerar contrato, firmar en modo prueba, reenviar |
-| Soporte autorizado | Ejecutar correcciones excepcionales con auditoría |
+| Legal | Observa en el SGC y explica qué corregir |
+| Cliente | Sube el documento corregido, firma el contrato nuevo y pide la nueva revisión |
+| Asociado | Comprueba que el contrato corregido se haya generado y acompaña al cliente |
+| Soporte | Atiende los casos que el portal no puede resolver |
 
-## 4. Flujo general
+### Control de versiones
 
-```text
-SGC devuelve expediente
-        |
-        v
-Portal sincroniza observaciones
-        |
-        v
-Cliente/operador abre "Mis solicitudes"
-        |
-        v
-Revisa "Acción requerida"
-        |
-        +--> Documentos: versión nueva o archivo nuevo
-        |
-        +--> Contrato: regenerar, firmar y enviar
-        |
-        v
-"Subir / reemplazar documentos" o "Firmar contrato"
-        |
-        v
-"Solicitar nueva revisión"
-        |
-        v
-SGC valida y vuelve a observar, aprueba o rechaza
-```
-
-## 5. Ingreso y localización de la solicitud
-
-1. Ingresar al portal.
-2. Abrir **Mis solicitudes** o, si se es administrador, **Solicitudes de alquiler**.
-3. Buscar por código de stand, empresa o código de solicitud.
-4. Identificar el estado **Observado**.
-5. Abrir **Ver detalle** o **Revisar solicitud**.
-
-![Bandeja con solicitud observada](img-subsanacion/01-bandeja-observada.png)
-
-### Qué revisar antes de tocar un documento
-
-- Estado de la solicitud: `Observado`.
-- Estado SGC: `observed` o `rejected`.
-- Etapa SGC: normalmente `drafting` para corrección.
-- Observaciones abiertas: contrato, anexos o faltantes.
-- Si el botón dice **Solicitar nueva revisión**, el sistema ya detecta una corrección
-  registrada; no significa que el SGC ya la haya aceptado.
-
-## 6. Leer el detalle sin confundir acciones
-
-El detalle puede mostrar varias secciones. No son lo mismo:
-
-| Sección | Qué significa | Acción |
+| Versión | Fecha | Cambio |
 |---|---|---|
-| Documentos observados por el área legal | Anexos concretos que deben corregirse | Subir versión o archivo nuevo |
-| Contrato observado por el área legal | El contrato debe corregirse y firmarse | Regenerar y firmar |
-| Estado de revisión | Historial del flujo local y SGC | Solo lectura |
-| Expediente y documentación | Historial de archivos y versiones | Revisar, no borrar |
+| 1.0 | 14/11/2026 | Primera versión. |
+| 2.0 | 22/12/2026 | Se separa de la guía del cliente. Se actualizan los pasos y las imágenes. |
 
-![Detalle de la solicitud](img-subsanacion/03-detalle-anotado.png)
+## 2. Cómo es el recorrido
 
-### 6.1 No confundir “Documentos” con “Contrato”
+1. Legal observa en el SGC.
+2. El portal recibe la observación y marca la solicitud como **Observado**.
+3. El cliente recibe un correo y un aviso en la campana.
+4. Si se observó el contrato, el portal genera solo la versión corregida.
+5. El cliente corrige y hace clic en **Solicitar nueva revisión**.
+6. Legal revisa otra vez.
 
-- **Documentos** agrupa Ficha RUC, Vigencia de Poder, DNI, adjuntos adicionales y
-  faltantes.
-- **Contrato** es el documento principal. Se firma digitalmente; no se sube a mano.
+El diagrama **Aprobar el contrato en el SGC** muestra el proceso completo. Está en **Manuales y diagramas**, pestaña de solicitudes.
 
-## 7. Corregir documentos del cliente
+> **Importante:** Una observación queda resuelta solo cuando Legal la acepta en el SGC. Que el cliente haya subido el archivo no la cierra.
 
-Abrir **Subir / reemplazar documentos**. El modal muestra únicamente los documentos
-pendientes y su tipo.
+## 3. Encontrar las solicitudes observadas
 
-![Firmas y contrato en el modal](img-subsanacion/04-firmas-anotado.png)
+1. Abre **Solicitudes de alquiler**.
+2. Haz clic en la tarjeta **Observadas por Legal**.
+3. Haz clic en **Revisar** en la solicitud.
 
-### 7.1 Versión corregida de un adjunto existente
+![Observadas por Legal](img-subsanacion/01-observadas-por-legal.png)
 
-Se usa cuando el SGC ya tiene un documento y pide corregirlo.
+*Figura 1. La tarjeta filtra las solicitudes que Legal devolvió.*
 
-1. Identificar la fila con el badge **Versión corregida**.
-2. Pulsar **Subir versión corregida**.
-3. Seleccionar el archivo corregido.
-4. Verificar que la fila pase a **Listo para enviar**.
-5. Repetir para cada documento observado.
+## 4. Saber qué observó Legal
 
-Regla: el SGC valida por `documentId`, no por nombre de archivo. Un archivo nuevo con
-otro nombre no reemplaza el adjunto observado.
-
-### 7.2 Archivo nuevo para un faltante
-
-Se usa cuando el SGC pide un documento que todavía no existe.
-
-1. Identificar la fila con el badge **Archivo nuevo**.
-2. Pulsar **Adjuntar archivo nuevo**.
-3. Subir el archivo con el título exacto solicitado.
-4. Verificar que la fila pase a **Listo para enviar**.
-
-### 7.3 Varios faltantes con el mismo título o títulos similares
-
-Ejemplo típico: `documento1`, `documento2`, o dos “Vigencia de poder”.
-
-- Cada faltante necesita **un archivo propio**.
-- No usar un archivo para cubrir dos faltantes.
-- No confundir un faltante con una versión existente.
-- Si el mismo título aparece dos veces, revisar el badge:
-  - **Versión corregida** = adjunto existente;
-  - **Archivo nuevo** = documento que falta.
-
-### 7.4 Observación agrupada v11 (`pieces[]`)
-
-El SGC puede pedir varios archivos dentro de una sola observación.
-
-1. La fila muestra las piezas esperadas.
-2. Cada pieza tiene su propio estado: `Recibido`, `Listo para enviar` o `Pendiente`.
-3. Subir cada archivo en su pieza.
-4. No se habilita el reenvío hasta que todas las piezas tengan archivo.
-5. Cada archivo se envía con `observationId` + `pieceId`.
-
-### 7.5 Casos antiguos
-
-#### Antiguo con `documentId`
-Se corrige con una versión nueva del mismo documento.
-No enviar `observationId` suelto.
-
-#### Antiguo con faltante individual
-Se envía como archivo nuevo.
-
-#### Antiguo agrupado sin `pieces[]`
-No se puede reconstruir la relación archivo-pieza desde el portal. Opciones:
-
-1. Pedir al SGC que reemita la observación con `pieces[]`.
-2. Usar corrección administrativa, si el expediente y la política lo permiten.
-3. Escalar a soporte; no adivinar.
-
-### 7.6 Casos con documentos históricos
-
-Los documentos `reemplazado` no cuentan como corrección vigente. No borrar el
-historial. Si una corrección anterior quedó reemplazada por error, volver a subir el
-archivo como versión o como nuevo según el badge.
-
-## 8. Corregir el contrato
-
-### 8.1 Contrato observado y pendiente de regeneración
-
-Cuando el SGC observa el contrato:
-
-1. El portal detecta la observación.
-2. Se muestra **Preparando contrato corregido**.
-3. El botón de firma queda deshabilitado.
-4. El sistema regenera el contrato con los datos actuales de la empresa, incluidos
-   representantes y partida electrónica.
-5. No se debe cerrar el expediente ni crear un contrato manual paralelo.
-
-### 8.2 Contrato corregido listo
-
-Cuando la regeneración termina:
-
-1. Aparece **Contrato corregido listo**.
-2. Se muestra **Contrato corregido para firmar**.
-3. Se habilitan las firmas.
-4. Se puede abrir **Firmar contrato corregido**.
-
-### 8.3 Firmar digitalmente
-
-1. Abrir **Firmar contrato** o **Firmar contrato corregido**.
-2. Revisar el contrato vigente del administrador.
-3. Cargar la firma PNG de cada representante.
-4. Verificar que todos los firmantes estén completos.
-5. Abrir la vista de firma.
-6. Firmar las secciones indicadas.
-7. Confirmar la firma.
-8. El sistema genera el contrato firmado y lo adjunta como historial nuevo.
-
-No se debe subir un contrato firmado manualmente cuando la política es firma digital.
-
-## 9. Firmar con cursor
-
-1. En la vista de firma, seleccionar el firmante.
-2. Elegir **Firma con cursor**.
-3. Dibujar la firma en el lienzo.
-4. Confirmar.
-5. Verificar que el firmante muestre **2/2 secciones firmadas**.
-6. Repetir con cada firmante.
-
-## 10. Firmar con sello
-
-1. En la vista de firma, seleccionar el firmante.
-2. Elegir **Sello**.
-3. Revisar el sello generado con nombre y apellidos.
-4. Arrastrar el sello a la zona de firma.
-5. Confirmar.
-6. Verificar que la sección quede firmada.
-7. Repetir para el contrato y la declaración.
-
-El sello no reemplaza una firma del cliente: es una representación visual autorizada
-del firmante seleccionado.
-
-## 11. Agregar o quitar representantes/firmantes
-
-La vista de firma permite administrar firmantes adicionales.
-
-1. Abrir **¿Necesitas quitar o agregar un firmante adicional?**
-2. Agregar el representante con nombre, documento, correo y datos requeridos.
-3. Guardar.
-4. El sistema regenera el contrato con los nuevos firmantes.
-5. Volver a cargar o capturar las firmas.
-6. Verificar que el número de firmantes y secciones coincida.
-
-Reglas:
-
-- No agregar un firmante que no tenga sustento legal.
-- No eliminar un firmante con firma ya estampada sin regenerar el contrato.
-- Si se agregó un representante, el contrato anterior queda como historial.
-- Si el expediente ya está aprobado, no se puede cambiar el contrato.
-
-## 12. Solicitar nueva revisión
-
-1. Confirmar que todas las observaciones abiertas tienen archivo o versión.
-2. Pulsar **Solicitar nueva revisión**.
-3. El backend sube las versiones y faltantes.
-4. Se ejecuta `/resend` una sola vez por ronda.
-5. El SGC pasa a revisión o devuelve una nueva observación.
-
-No pulsar varias veces. Si el SGC responde `422`, leer el mensaje y corregir el
-documento indicado; no reintentar a ciegas.
-
-## 13. Errores frecuentes
-
-| Error | Causa | Solución |
+| Qué observó Legal | Quién corrige | Qué haces tú |
 |---|---|---|
-| `Indica observationId y pieceId válidos` | Se envió `observationId` suelto o pieza inválida | Enviar ambos solo en grupo v11 |
-| `Un adjunto corregido debe subirse como versión nueva` | Se envió un archivo nuevo para un adjunto existente | Subir por la fila **Versión corregida** |
-| `Todavía falta: Adjunto corregido...` | Falta versión de un documento existente | Subir versión del `documentId` indicado |
-| `Todavía falta: ...` con faltante | Falta un archivo nuevo | Subir por **Archivo nuevo** |
-| `409` pieza ajena a la devolución | `pieceId` no corresponde a la observación abierta | Sincronizar y usar la pieza correcta |
-| `422` flujo activo | Ya se reenvió la ronda | No repetir; esperar revisión |
-| `500` al reenviar | Error interno o SGC devolvió un error no mapeado | Revisar logs; no reintentar sin diagnóstico |
-| Contrato en regeneración | Aún no existe versión corregida | Esperar y refrescar |
-| Botón de subir oculto | No hay observaciones abiertas | Usar **Solicitar nueva revisión** |
-| Documento “reemplazado” no cuenta | Es historial | Subir una versión vigente |
+| Un documento que ya existe | El cliente sube la versión corregida en la misma fila | Seguimiento |
+| Un documento que falta | El cliente lo adjunta en la fila nueva | Seguimiento |
+| Varios documentos juntos | El cliente adjunta uno en cada fila | Seguimiento |
+| El contrato | El cliente firma la versión corregida | Comprobar que se generó. Ver sección 5 |
+| Nada marcado, solo un comentario | El cliente sube lo que dice el comentario y firma otra vez | Aclararle qué documento es |
 
-## 14. Casos cubiertos por este manual
+> **Consejo:** Si el comentario de Legal no se entiende, pídele que lo aclare antes de que el cliente corrija. Evita una vuelta más.
 
-- Observación de contrato.
-- Observación de Ficha RUC.
-- Observación de Vigencia de Poder.
-- Observación de DNI.
-- Faltante individual.
-- Varios faltantes (`documento1`, `documento2`).
-- Faltante con el mismo título que una versión existente.
-- Observación agrupada v11 con `pieces[]`.
-- Caso antiguo con `documentId`.
-- Caso antiguo agrupado sin `pieces[]`.
-- Contrato en regeneración.
-- Contrato corregido listo.
-- Firma con cursor.
-- Firma con sello.
-- Alta de representante/firmante adicional.
-- Baja de firmante adicional.
-- Reenvío y nueva revisión.
-- Error `400`, `409`, `422` y `500`.
-- Documentos históricos y reemplazados.
+## 5. Legal observó el contrato
 
-## 15. Checklist final
+El portal genera la versión corregida de forma automática, con los datos actuales de la solicitud y de la empresa.
 
-- [ ] La solicitud sigue en `observado`.
-- [ ] No está aprobada, vigente, cerrada, finalizada ni archivada.
-- [ ] Cada observación abierta tiene su archivo o versión.
-- [ ] Las versiones usan el `documentId` correcto.
-- [ ] Los faltantes usan `documentId: null`.
-- [ ] Las piezas v11 usan `pieceId`.
-- [ ] El contrato corregido fue firmado por todos los representantes.
-- [ ] No se eliminó ningún documento.
-- [ ] Se pulsó **Solicitar nueva revisión** una sola vez.
-- [ ] Se verificó el estado en el SGC después del reenvío.
+### 5.1 Comprobar los datos primero
 
-## 16. Referencias
+Si Legal dice que un dato está mal, corrígelo **antes** de generar el contrato:
 
-- `docs/05-integraciones/integracion-sgc.md`
-- `docs/06-operacion/procedimiento-correccion-excepcional-sgc.md`
-- `APIS_USE_HOOKS (11).md`
-- `API_HOOK_SCENARIOS (2).md`
-- `src/components/solicitudes/cliente-upload-modal.tsx`
-- `src/lib/shared/utils/solicitud-documentos.ts`
-- `src/application/sgc-integracion/sgc-integracion-service.ts`
+- **Datos de la empresa o de los representantes:** el cliente los cambia en su **Perfil**.
+- **Cuotas:** después de tu aprobación ya no se editan en la solicitud. Coordínalo con soporte.
+
+### 5.2 Generar el contrato si no salió solo
+
+1. Abre **Revisar**.
+2. Si ves el botón **Regenerar y enviar contrato**, haz clic en él.
+
+![Regenerar el contrato](img-subsanacion/02-contrato-observado.png)
+
+*Figura 2. El botón aparece cuando falta la versión corregida.*
+
+3. El aviso cambia a **Enviado, esperando firma**.
+
+![Esperando la firma](img-subsanacion/03-esperando-firma.png)
+
+*Figura 3. El contrato corregido ya está disponible para el cliente.*
+
+4. Avisa al cliente que ya puede firmar en **Mis reservas**.
+
+### 5.3 Legal pide un contrato distinto
+
+Si el cambio no sale de los datos del portal, sube un PDF preparado por ustedes:
+
+1. En **Revisar**, pasa a **Área legal** con **Siguiente**.
+2. Haz clic en **Reemplazar con PDF personalizado** y elige el archivo.
+3. Avisa al cliente para que lo firme.
+
+## 6. Volver a enviar al SGC
+
+Lo normal es que el cliente lo haga con **Solicitar nueva revisión**. Si te pide ayuda, puedes hacerlo tú:
+
+1. Abre **Revisar** y comprueba que el **Contrato firmado (cliente)** tenga fecha **posterior** al **Contrato (administrador)**.
+2. Pasa a **Área legal** con **Siguiente**.
+3. Haz clic en **Reenviar al SGC**.
+
+![Reenviar al SGC](img-subsanacion/04-reenviar-sgc.png)
+
+*Figura 4. Reenvío desde el paso Área legal.*
+
+> **Importante:** El botón puede estar activo aunque el cliente no haya firmado la versión nueva. Si envías el contrato que Legal ya revisó, el portal lo rechaza y pide una firma nueva.
+
+Reenvía **una sola vez**. Después, el estado vuelve a revisión del área legal.
+
+## 7. Casos especiales
+
+### 7.1 Legal rechazó la solicitud
+
+Se corrige igual que una observación, pero siempre exige una versión nueva del contrato firmada por el cliente.
+
+### 7.2 El contrato se firmó fuera del portal
+
+Si ya tienes el PDF con la firma del cliente y de Gerencia, no hace falta otra vuelta. Usa **Cerrar con contrato firmado**. El detalle está en el **Manual del Asociado**, sección 5.3.
+
+### 7.3 El cliente no puede entrar al portal
+
+1. Ayúdalo a recuperar su contraseña desde la pantalla de ingreso.
+2. Si es urgente y no puede entrar, pide a soporte una **corrección excepcional**. Necesita la autorización de la persona responsable del área y queda registrada.
+
+### 7.4 El expediente ya está aprobado o cerrado
+
+No se modifica. Si hay que cambiar algo, coordínalo con Legal.
+
+## 8. Mensajes que puede mostrar el portal
+
+Casi todos le salen al cliente cuando hace clic en **Solicitar nueva revisión**.
+
+| Mensaje | Qué significa | Qué hacer |
+|---|---|---|
+| El area revisora aun no ha regenerado el contrato corregido | Falta la versión corregida | Genera el contrato. Ver sección 5.2 |
+| Firma el contrato corregido por el area revisora antes de reenviar al SGC | El cliente no firmó la versión nueva | El cliente firma en **Mis reservas** |
+| El área legal pide una versión nueva del contrato firmado | El contrato firmado es el mismo que Legal ya revisó | El cliente firma el contrato corregido |
+| Sube al menos un documento corregido antes de solicitar una nueva revision | No subió nada nuevo | El cliente sube el documento corregido |
+| Te piden 3 archivos; llevas 2. Falta: *documento* | Falta ese archivo | El cliente lo adjunta en su fila |
+| El área legal pidió corregir documentos adjuntos | Legal no marcó cuál y no hay ninguno nuevo | El cliente sube el que indica el comentario |
+| No se pudo enviar la solicitud para una nueva revision | Falló el envío al SGC | Intenta una vez más. Si se repite, avisa a soporte con el código de la solicitud |
+
+## 9. Qué no hacer
+
+- No borres documentos. El historial debe quedar completo.
+- No subas un contrato firmado en nombre del cliente sin tener su firma.
+- No reenvíes varias veces seguidas.
+- No subas un solo archivo para dos documentos distintos.
+- No cambies un expediente aprobado o cerrado.
+
+## 10. Lista de control
+
+Antes de dar el caso por resuelto, comprueba:
+
+- Cada documento observado tiene su archivo nuevo.
+- El contrato firmado es posterior al contrato corregido.
+- Firmaron todos los representantes.
+- La solicitud se reenvió una sola vez.
+- El área legal aparece otra vez en revisión.
+
+Si algo no encaja con esta guía, detente y escribe a soporte con el código de la solicitud, el nombre de la empresa y una captura del mensaje.

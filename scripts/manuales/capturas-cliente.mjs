@@ -1,6 +1,6 @@
 /**
  * Capturas del asistente de reserva y del perfil para el manual del cliente (docs/08-manual/img).
- * Ver scripts/manuales/captura.mjs. Las capturas de "Mis reservas" salen de scripts/capturas-manual-casos.mjs.
+ * Ver scripts/manuales/captura.mjs. Las capturas de "Mis reservas" salen de capturas-observaciones.mjs.
  * Uso: node scripts/manuales/capturas-cliente.mjs [id-de-captura ...]
  */
 import { capturar, idDe } from "./captura.mjs";

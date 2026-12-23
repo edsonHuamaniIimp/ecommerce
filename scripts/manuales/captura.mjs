@@ -98,8 +98,13 @@ export async function capturar({ rol, salida, ruta, listo, capturas, datos = {},
     for (const [api, respuesta] of Object.entries(simulados)) {
       await context.route(new RegExp(`/api/${api}(\\?|$)`), async (route) => {
         if (route.request().method() !== "GET") return route.fallback();
-        const r = await respuesta(route);
-        return route.fulfill({ status: 200, json: r?.__crudo ?? { success: true, data: r } });
+        /* Si el servidor local corta la conexion, falla solo esa peticion (el error trae la cookie: no se imprime). */
+        try {
+          const r = await respuesta(route);
+          return await route.fulfill({ status: 200, json: r?.__crudo ?? { success: true, data: r } });
+        } catch {
+          return route.abort().catch(() => undefined);
+        }
       });
     }
     if (antes) await antes(context);

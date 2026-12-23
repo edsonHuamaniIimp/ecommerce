@@ -16,8 +16,6 @@ export interface DocumentoInterno {
   archivo?: string;
   /** Diagrama editable para Bizagi (BPMN 2.0). */
   bpmn?: string;
-  /** Guia que ya existe como pagina del portal, en lugar de archivo. */
-  enlace?: string;
   /** Ademas de `documentacion:view`, exige UNO de estos permisos. */
   permisos?: readonly string[];
 }
@@ -37,7 +35,7 @@ export const DOCUMENTOS_INTERNOS: readonly DocumentoInterno[] = [
   { id: "proceso-general", tipo: DIAGRAMA, grupo: GENERAL, titulo: "Proceso general", descripcion: "Cómo se conectan los procesos, desde la cuenta hasta el pago.", archivo: "00-proceso-general.png", bpmn: "00-proceso-general.bpmn" },
 
   { id: "manual-asociado", tipo: MANUAL, grupo: SOLICITUDES, titulo: "Manual del Asociado", descripcion: "Revisar solicitudes de alquiler, contrato, cuotas y envío al SGC.", archivo: "manual-asociado.pdf" },
-  { id: "guia-subsanacion-sgc", tipo: MANUAL, grupo: SOLICITUDES, titulo: "Guía de subsanación SGC", descripcion: "Corregir observaciones del SGC y reenviar el expediente.", enlace: "/manual/subsanacion-asociado", permisos: [PERMISSIONS.SOLICITUDES_VIEW, PERMISSIONS.SOLICITUDES_GESTION] },
+  { id: "guia-subsanacion-sgc", tipo: MANUAL, grupo: SOLICITUDES, titulo: "Guía de subsanación SGC", descripcion: "Qué hacer cuando Legal observa un contrato o un documento.", archivo: "manual-subsanacion-sgc.pdf" },
   { id: "proceso-solicitud-regular", tipo: DIAGRAMA, grupo: SOLICITUDES, titulo: "Solicitud regular", descripcion: "De la reserva del stand al pago.", archivo: "01-solicitud-regular.png", bpmn: "01-solicitud-regular.bpmn" },
   { id: "proceso-solicitud-estados", tipo: DIAGRAMA, grupo: SOLICITUDES, titulo: "Estados de la solicitud", descripcion: "Qué significa cada estado y qué lo cambia.", archivo: "01-1-solicitud-estados.png" },
   { id: "proceso-contrato-sgc", tipo: DIAGRAMA, grupo: SOLICITUDES, titulo: "Aprobar el contrato en el SGC", descripcion: "Revisión de Legal y Gerencia, y correcciones.", archivo: "07-contrato-sgc.png", bpmn: "07-contrato-sgc.bpmn" },

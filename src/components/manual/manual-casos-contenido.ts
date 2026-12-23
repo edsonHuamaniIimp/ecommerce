@@ -23,7 +23,7 @@ const IMG = "/manual/casos";
 
 /**
  * Manuales por caso de "Mis reservas". Las capturas se generan con
- * `scripts/capturas-manual-casos.mjs` (datos de demostracion, sin datos de clientes).
+ * `scripts/manuales/capturas-observaciones.mjs` (datos de demostracion, sin datos de clientes).
  */
 export const MANUALES_POR_CASO: Record<ManualCaso, ManualCasoContenido> = {
   [MANUAL_CASOS.FIRMAR_CONTRATO]: {
@@ -81,7 +81,7 @@ export const MANUALES_POR_CASO: Record<ManualCaso, ManualCasoContenido> = {
       "Usa la fila del documento observado: un archivo subido como «otro documento» no corrige la observación.",
       "Formatos: Ficha RUC y Vigencia de Poder en PDF; DNI en PDF, PNG o JPG.",
     ],
-    manualCompleto: { href: "/manual/subsanacion", label: "Manual de subsanación (área legal)" },
+    manualCompleto: { href: "/manual/subsanacion", label: "Guía para corregir observaciones" },
   },
   [MANUAL_CASOS.SGC_GRUPO]: {
     caso: MANUAL_CASOS.SGC_GRUPO,
@@ -97,7 +97,7 @@ export const MANUALES_POR_CASO: Record<ManualCaso, ManualCasoContenido> = {
       "No selecciones varios archivos a la vez: sube uno por fila, en la fila que corresponde.",
       "El botón para enviar se habilita solo cuando todas las filas tienen su archivo.",
     ],
-    manualCompleto: { href: "/manual/subsanacion", label: "Manual de subsanación (área legal)" },
+    manualCompleto: { href: "/manual/subsanacion", label: "Guía para corregir observaciones" },
   },
   [MANUAL_CASOS.SGC_CONTRATO]: {
     caso: MANUAL_CASOS.SGC_CONTRATO,
@@ -114,7 +114,7 @@ export const MANUALES_POR_CASO: Record<ManualCaso, ManualCasoContenido> = {
       "Si la ventana sigue en Preparando contrato corregido por más de una hora, comunícate con el IIMP.",
       "Tu firma anterior no cuenta: el área legal necesita la versión nueva firmada.",
     ],
-    manualCompleto: { href: "/manual/subsanacion", label: "Manual de subsanación (área legal)" },
+    manualCompleto: { href: "/manual/subsanacion", label: "Guía para corregir observaciones" },
   },
   [MANUAL_CASOS.SGC_SIN_DETALLE]: {
     caso: MANUAL_CASOS.SGC_SIN_DETALLE,
@@ -169,7 +169,7 @@ export const MANUALES_POR_CASO: Record<ManualCaso, ManualCasoContenido> = {
 /** Manuales completos disponibles (paginas publicas). */
 export const MANUALES_COMPLETOS: { href: string; label: string; descripcion: string }[] = [
   { href: "/manual", label: "Reserva de stands", descripcion: "Plano, contrato y pagos" },
-  { href: "/manual/subsanacion", label: "Subsanación (área legal)", descripcion: "Observaciones, documentos y firma" },
+  { href: "/manual/subsanacion", label: "Corregir observaciones", descripcion: "Documentos, contrato y firma" },
   { href: "/manual/facturacion", label: "Facturación", descripcion: "Requisitos, solicitud y facturas" },
   { href: "/manual/dd", label: "Debida diligencia", descripcion: "Formulario, vigencia y documentos" },
 ];

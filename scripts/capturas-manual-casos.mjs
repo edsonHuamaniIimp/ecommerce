@@ -1,4 +1,5 @@
 /**
+ * REEMPLAZADO por scripts/manuales/capturas-observaciones.mjs, que no usa cuentas de clientes ni toca la base.
  * Capturas del manual contextual de "Mis reservas" (public/manual/casos).
  *
  * Usa el servidor local (`npm run dev` en localhost:3001) y una cuenta de prueba local.

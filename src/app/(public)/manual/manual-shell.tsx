@@ -4,7 +4,6 @@ import {
   ArrowRight,
   BookOpen,
   ChevronRight,
-  ClipboardCheck,
   FileCheck2,
   LifeBuoy,
   Receipt,
@@ -49,16 +48,10 @@ const GUIAS = {
     icon: Receipt,
   },
   subsanacion: {
-    nombre: "Subsanación SGC",
-    detalle: "Observaciones, documentos y firma",
+    nombre: "Corregir observaciones",
+    detalle: "Documentos, contrato y firma",
     href: "/manual/subsanacion",
     icon: FileCheck2,
-  },
-  subsanacionAsociado: {
-    nombre: "Subsanación SGC (Asociados)",
-    detalle: "Revisión, contrato y reenvío interno",
-    href: "/manual/subsanacion-asociado",
-    icon: ClipboardCheck,
   },
 } as const;
 
@@ -67,7 +60,6 @@ const GUIA_SIGUIENTE: Record<GuiaManual, keyof typeof GUIAS> = {
   dd: "facturacion",
   facturacion: "subsanacion",
   subsanacion: "reservas",
-  subsanacionAsociado: "reservas",
 };
 
 export function ManualShell({

@@ -239,7 +239,7 @@ Cuando Legal observa el contrato o un documento, la solicitud aparece en **Obser
 - **Si observó un documento:** el cliente sube la versión corregida y pide una nueva revisión.
 - **Si observó el contrato:** abre **Revisar** y pulsa **Regenerar y enviar contrato**. El cliente firma otra vez y pide una nueva revisión.
 
-El detalle está en la guía **Subsanación SGC** del portal: `/manual/subsanacion-asociado`.
+El detalle está en la **Guía de subsanación SGC**, en **Manuales y diagramas**.
 
 ### 5.6 El cliente pide reevaluar una solicitud rechazada
 
