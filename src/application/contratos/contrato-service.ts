@@ -30,6 +30,7 @@ import { DomainError } from "@/lib/server/router";
 import { API_ERROR_CODES, CONTRATO_TITULARES, MOTIVOS_CONTRATO_TITULAR, MOTIVOS_CONTRATO_TITULAR_MENSAJES, CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR, CUOTA_MONTO_MINIMO, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD, IDIOMAS, MAX_CUOTAS_PAGO, MAX_CUOTAS_PERSONALIZADAS, MODOS_CUOTAS, MODOS_PAGO, ORIGENES_DOCUMENTO, PERMISSIONS, TIPOS_DESCUENTO, TIPOS_DOCUMENTO_PERSONA, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_CONTRATO, TIPOS_DOCUMENTO_SOLICITUD, TOLERANCIA_TOTAL_CUOTAS, type ContratoTitular, type Idioma, type ModoCuotas, type TipoContrato, type TipoDescuentoGlobal } from "@/lib/shared/constants";
 import { esContratoOperador, resolverTipoContrato } from "@/lib/shared/utils/tipo-contrato";
 import { ocultaFechasCuotasAlCrear } from "@/lib/shared/utils/tipo-solicitud";
+import type { CuotaNuevaContrato } from "@/lib/shared/utils/edicion-cuotas-solicitud";
 import { modoCuotasSolicitado, planPorMontoValidado, type CuotaSolicitada } from "@/application/contratos/cuotas-por-monto";
 import { correoContactoEmpresa } from "@/application/facturacion/datos-facturacion-empresa";
 import { ALERTA_CLAVES } from "@/lib/shared/alert-templates";
@@ -250,7 +251,8 @@ export interface DocumentoContrato {
 /** Cambio de cuotas de una solicitud regular desde Solicitudes (cronograma ya validado). */
 export interface PrepararCambioCuotasInput {
   solicitudId: string;
-  cuotas: Array<{ porcentaje: number; fechaVencimiento: string }>;
+  /** `montoConIgv` (pabellones): el monto exacto de la cuota manda y el porcentaje es informativo. */
+  cuotas: CuotaNuevaContrato[];
   /** Total del plan vigente: las cuotas nuevas reparten ese mismo total. */
   totalVigente: number;
   /** false = la solicitud aun no tiene contrato: solo se calcula el plan. */
@@ -517,14 +519,16 @@ export class ContratoApplicationService {
     const cuotasPersistidas: CuotaSolicitada[] | undefined = detalle.planCuotas?.cuotas.map((c) => ({
       porcentaje: c.porcentaje,
       fechaVencimiento: c.fechaVencimiento ?? "",
-      ...(planGuardadoPorMonto && c.montoNeto !== undefined ? { montoNeto: c.montoNeto } : {}),
+      /* Al regenerar, cada cuota conserva el monto con IGV pactado (al centimo). */
+      ...(planGuardadoPorMonto && c.montoNeto !== undefined ? { montoNeto: c.montoNeto, montoConIgv: c.monto } : {}),
     }));
     /*
      * Con la facturacion creada, las cuotas se cambian solo desde Facturacion (con adenda): nadie las cambia aqui.
-     * Antes, el personal las cambia desde Solicitudes (`prepararCambioCuotas`). El cliente las define una sola vez
+     * El personal las cambia desde Solicitudes (`prepararCambioCuotas`) antes o mientras Facturacion no tenga
+     * movimientos: eso lo comprueba quien llama, y otra vez al guardar. El cliente las define una sola vez
      * (al enviar la solicitud) y despues rige el plan guardado.
      */
-    if (detalle.tieneFacturacion && input.cuotas?.length) {
+    if (detalle.tieneFacturacion && input.cuotas?.length && input.cronogramaLibre !== true) {
       throw new DomainError(
         "La solicitud ya está en Facturación: sus cuotas solo se modifican desde Facturación.",
         API_ERROR_CODES.CONFLICT,

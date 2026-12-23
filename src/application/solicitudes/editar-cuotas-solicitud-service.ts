@@ -14,14 +14,14 @@ import {
 import { dateUtils } from "@/lib/shared/utils/date";
 import { cambiosCronograma, fechaCuota, mismoCronograma, validarCronogramaNuevo, type CuotaCronograma } from "@/lib/shared/utils/edicion-cuotas";
 import {
+  cuotasNuevasParaContrato,
   efectoContratoEdicionCuotas,
   mensajeTotalFacturacionDistinto,
   motivoNoEditarCuotasSolicitud,
-  porcentajesCronogramaSolicitud,
   puedeEditarCuotasSolicitud,
 } from "@/lib/shared/utils/edicion-cuotas-solicitud";
 import { sumarMontos } from "@/lib/shared/utils/importes";
-import { cuotasConPorcentajeEntero } from "@/lib/shared/utils/tipo-solicitud";
+import { cuotasConPorcentajeEntero, sieExigePorcentajeEntero } from "@/lib/shared/utils/tipo-solicitud";
 import type { VersionCuotasDTO } from "@/types/dto/facturacion";
 import type { EditarCuotasSolicitudRequestDTO } from "@/types/dto/solicitudes/editar-cuotas-solicitud-request.dto";
 import type {
@@ -56,12 +56,13 @@ function aVersionDTO(v: SolicitudCuotaVersionRow): VersionCuotasDTO {
 }
 
 /**
- * "Editar cuotas" de la bandeja de Solicitudes (stands regulares): cambia fechas y montos del plan de la solicitud
+ * "Editar cuotas" de la bandeja de Solicitudes (stands regulares y pabellones): cambia fechas y montos del plan de la solicitud
  * antes de que apruebe el Asociado, sin adenda. El total no cambia, la solicitud conserva su estado y no pasa a
  * Facturacion. El contrato se regenera con las cuotas nuevas; si ya estaba firmado, esa firma pasa al historial y se
  * necesita una nueva, para que contrato y Facturacion digan lo mismo. Si la solicitud ya esta en Facturacion pero sin
  * movimientos (ninguna factura solicitada o emitida, pago ni voucher), parte de las cuotas de Facturacion y tambien las
- * reemplaza; con movimientos se cambian alli (`EditarCuotasFacturacionApplicationService`, con adenda).
+ * reemplaza; con movimientos se cambian alli (`EditarCuotasFacturacionApplicationService`, con adenda). Los pabellones
+ * nacen en Facturacion y admiten el monto exacto de cada cuota (p. ej. el de la orden de compra del operador).
  */
 export class EditarCuotasSolicitudApplicationService {
   constructor(
@@ -82,6 +83,7 @@ export class EditarCuotasSolicitudApplicationService {
       editable: motivo === null,
       motivoNoEditable: motivo,
       porcentajeEntero: cuotasConPorcentajeEntero(detalle.tipo),
+      sieExigePorcentajeEntero: sieExigePorcentajeEntero(detalle.tipo),
       cuotas: vigentes.map((c) => ({ ...c, estado: ESTADOS_CUOTA.PENDIENTE, bloqueo: null })),
       versiones: versiones.map(aVersionDTO),
       contrato: efectoContratoEdicionCuotas(detalle.docsAdjuntos),
@@ -126,16 +128,17 @@ export class EditarCuotasSolicitudApplicationService {
       throw new DomainError("No hay cambios en las cuotas.", API_ERROR_CODES.VALIDATION, 400);
     }
 
-    /* El contrato trabaja con porcentajes: los montos definitivos los calcula el servidor desde ellos. */
-    const porcentajes = porcentajesCronogramaSolicitud(
-      (detalle.planCuotas?.cuotas ?? []).map((c) => ({ numero: c.numero, monto: c.monto, porcentaje: c.porcentaje })),
+    /* Los montos definitivos los calcula el servidor: del porcentaje o, en pabellones, el monto exacto tecleado. */
+    const cuotas = cuotasNuevasParaContrato({
+      tipo: detalle.tipo,
+      vigentes: (detalle.planCuotas?.cuotas ?? []).map((c) => ({ numero: c.numero, monto: c.monto, porcentaje: c.porcentaje })),
       nuevas,
       total,
-    );
+    });
     const efecto = efectoContratoEdicionCuotas(detalle.docsAdjuntos);
     const { plan, contrato } = await this.contratos.prepararCambioCuotas({
       solicitudId: body.solicitudId,
-      cuotas: nuevas.map((c, i) => ({ porcentaje: porcentajes[i] ?? 0, fechaVencimiento: c.fechaVencimiento ?? "" })),
+      cuotas,
       totalVigente: total,
       conContrato: efecto.regenera,
       userEmail: actor.email ?? undefined,

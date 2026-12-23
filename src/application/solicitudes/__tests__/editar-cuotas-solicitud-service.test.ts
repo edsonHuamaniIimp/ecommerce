@@ -199,6 +199,47 @@ describe("EditarCuotasSolicitudApplicationService.aplicar", () => {
     expect(repo.aplicarEdicionCuotas).not.toHaveBeenCalled();
   });
 
+  it("pabellon en Facturacion sin movimientos: pasa el monto exacto al contrato", async () => {
+    const plan = {
+      ...PLAN,
+      total: 38183.86,
+      cuotas: [
+        { numero: 1, porcentaje: 66.19, monto: 25273.9, fechaVencimiento: "2026-12-24" },
+        { numero: 2, porcentaje: 33.81, monto: 12909.96, fechaVencimiento: "2027-07-15" },
+      ],
+    };
+    const { svc, repo, contratos } = build({
+      tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA,
+      tieneFacturacion: true,
+      facturacionConMovimiento: false,
+      estadoPago: ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO,
+      revisiones: [],
+      docsAdjuntos: [CONTRATO],
+      userId: null,
+      planCuotas: plan,
+    });
+    repo.cronogramaFacturacion.mockResolvedValue({ total: 38183.86, cuotas: plan.cuotas.map(({ numero, monto, fechaVencimiento }) => ({ numero, monto, fechaVencimiento })) });
+
+    const edicion = await svc.obtener(ID, ADMIN);
+    expect(edicion).toMatchObject({ editable: true, porcentajeEntero: false, sieExigePorcentajeEntero: true, actualizaFacturacion: true });
+
+    await svc.aplicar(
+      body([{ numero: 1, monto: 22745.69, fechaVencimiento: "2026-12-24" }, { numero: 2, monto: 15438.17, fechaVencimiento: "2027-07-15" }]),
+      ADMIN,
+    );
+    expect(contratos.prepararCambioCuotas).toHaveBeenCalledWith(
+      expect.objectContaining({
+        totalVigente: 38183.86,
+        conContrato: true,
+        cuotas: [
+          { porcentaje: 59.57, fechaVencimiento: "2026-12-24", montoConIgv: 22745.69 },
+          { porcentaje: 40.43, fechaVencimiento: "2027-07-15", montoConIgv: 15438.17 },
+        ],
+      }),
+    );
+    expect(repo.aplicarEdicionCuotas).toHaveBeenCalledTimes(1);
+  });
+
   it("exige motivo", async () => {
     const { svc } = build();
     await expect(svc.aplicar(body(TRES, "  no "), ADMIN)).rejects.toMatchObject({ status: 400 });

@@ -2653,13 +2653,13 @@ paths:
   /solicitudes/editar-cuotas:
     get:
       tags: [Solicitudes]
-      summary: Editor de cuotas de una solicitud regular (antes de la aprobación del Asociado)
+      summary: Editor de cuotas de una solicitud regular o de un pabellón (antes de la aprobación del Asociado)
       description: >-
         Devuelve el cronograma vigente, si se puede editar, el historial de cambios y qué pasa con el contrato al
         guardar. El cronograma es el plan de la solicitud (`solicitud.plan_cuotas`) o, si ya pasó a Facturación, el de
-        `facturacion_cuota` (lo que el cliente ve en Mis pagos). Editable solo en solicitudes regulares activas, antes de
-        que apruebe el Asociado y fuera del SGC. En Facturación (también la anticipada) solo mientras no tenga
-        movimientos: ninguna cuota pagada, con voucher o con factura solicitada, programada, intentada o emitida, sin
+        `facturacion_cuota` (lo que el cliente ve en Mis pagos). Editable en solicitudes regulares y en pabellones
+        internacionales ya en Facturación, activos, antes de que apruebe el Asociado y fuera del SGC. En Facturación
+        (también la anticipada) solo mientras no tenga movimientos: ninguna cuota pagada, con voucher o con factura solicitada, programada, intentada o emitida, sin
         registro en el SIE y con la facturación pendiente; con movimientos se usa `/facturacion/editar-cuotas` con
         adenda. Si el total de Facturación no coincide con el del plan, no es editable. Permisos: `admin:full`,
         `solicitudes:upload` o revisor Asociado.
@@ -2686,7 +2686,8 @@ paths:
                       versionVigente: { type: integer, description: 1 = cronograma original }
                       editable: { type: boolean }
                       motivoNoEditable: { type: string, nullable: true }
-                      porcentajeEntero: { type: boolean, description: Cada cuota es un porcentaje entero del total }
+                      porcentajeEntero: { type: boolean, description: "Cada cuota es un porcentaje entero del total (regulares); false en pabellones: montos exactos" }
+                      sieExigePorcentajeEntero: { type: boolean, description: "El SIE solo confirma porcentajes enteros: con otros montos puede rechazar la solicitud de factura" }
                       cuotas:
                         type: array
                         items:
@@ -2733,15 +2734,15 @@ paths:
           $ref: "#/components/responses/NotFound"
     post:
       tags: [Solicitudes]
-      summary: Cambia las cuotas de una solicitud regular y regenera el contrato
+      summary: Cambia las cuotas de una solicitud regular o de un pabellón y regenera el contrato
       description: >-
         Reemplaza el cronograma del plan de la solicitud (fechas, montos, agregar o quitar cuotas), sin adenda. No
         cambia el estado ni las revisiones. Si la solicitud ya está en Facturación sin movimientos, en la misma
         transacción también reemplaza las cuotas de `facturacion_cuota` (con las cuotas bloqueadas, vuelve a revisar que
         nadie haya pagado ni pedido la factura; si pasó, responde 409) y deja el cambio en el historial de Facturación
         (`facturacion_historial`, origen `solicitudes`). Reglas: mismo total, de 1 a 9 cuotas, porcentajes
-        enteros (la última recibe el saldo), fechas ascendentes, una fecha nueva vence entre hoy y la fecha máxima del
-        cronograma (15/07/2027) y motivo obligatorio. Los montos definitivos los calcula el servidor. Primero genera el contrato con las cuotas nuevas
+        enteros en regulares (la última recibe el saldo) o el monto exacto con IGV en pabellones, fechas ascendentes,
+        una fecha nueva vence entre hoy y la fecha máxima del cronograma (15/07/2027) y motivo obligatorio. Los montos definitivos los calcula el servidor. Primero genera el contrato con las cuotas nuevas
         y luego, en una sola transacción, guarda el plan, reemplaza el contrato del administrador, pasa al historial la
         firma vigente (`reemplazado`) y guarda la versión anterior en `solicitud_cuota_version`. Si la generación
         falla, no se guarda nada. Si había firma, hace falta una nueva (cliente en Mis solicitudes o carga del
@@ -2795,9 +2796,9 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: >-
-            La solicitud no es regular, está dada de baja, rechazada, aprobada por el Asociado, en el SGC, en
-            Facturación o sin cronograma; las cuotas cambiaron mientras se editaban; o el total del contrato ya no
-            coincide con el del plan (cambió el precio del stand)
+            La solicitud es de stands y auspicios (o un pabellón fuera de Facturación), está dada de baja, rechazada,
+            aprobada por el Asociado, en el SGC, con movimientos en Facturación o sin cronograma; las cuotas cambiaron
+            mientras se editaban; o el total del contrato ya no coincide con el del plan (cambió el precio del stand)
   /solicitudes/cerrar-sgc:
     post:
       tags: [Solicitudes]

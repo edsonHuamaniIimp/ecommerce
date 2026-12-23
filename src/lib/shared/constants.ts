@@ -1619,6 +1619,7 @@ export const CUOTAS_PORCENTAJE_DECIMALES_ESTANDAR = 2;
  * Como se fijan las cuotas del plan. `porcentaje`: el porcentaje manda y el monto sale del total (la ultima cuota
  * absorbe el redondeo). `monto` (stands y auspicios): manda el monto sin IGV de cada cuota; el monto con IGV es ese
  * neto mas su IGV (la ultima cuota absorbe el redondeo del IGV) y el porcentaje, con 2 decimales, es solo informativo.
+ * En pabellones se fija desde "Editar cuotas" con el monto CON IGV de cada cuota, que queda exacto.
  */
 export const MODOS_CUOTAS = {
   PORCENTAJE: "porcentaje",
@@ -2224,7 +2225,7 @@ export const UPLOADS_URL_PREFIX = "/uploads/";
 export const MAX_NOMBRE_DOCUMENTO = 200;
 
 /**
- * Motivos por los que el personal no puede cambiar las cuotas de una solicitud regular desde Solicitudes. Misma
+ * Motivos por los que el personal no puede cambiar las cuotas de una solicitud (regular o pabellon) desde Solicitudes. Misma
  * ventana que la carga del contrato firmado: antes de que apruebe el Asociado y fuera del SGC. Con la solicitud ya
  * en Facturacion, las cuotas se cambian alli (con adenda).
  */
@@ -2273,7 +2274,13 @@ export const EDICION_CUOTAS_SOLICITUD_TEXTOS = {
   CONTRATO_SUBIDO:
     "El contrato actual se subió como archivo. Se reemplazará por el generado desde la plantilla: los cambios hechos a mano en ese archivo no se conservan.",
   ESPERAR_FIRMA: "Espera la nueva firma antes de aprobar la solicitud.",
+  SIE_SOLO_ENTEROS:
+    "Estos montos no son un porcentaje entero del total. Antes de «Solicitar factura», confirma que el SIE ya acepta montos exactos en pabellones: si no los acepta, rechazará la solicitud y, tras ese intento, las cuotas ya no se podrán cambiar aquí.",
 } as const;
+
+/** Pabellon con cuotas por monto exacto en un ambiente que no envia los importes de cada cuota al SIE. */
+export const SIE_CUOTAS_POR_MONTO_NO_ADMITIDAS =
+  "Las cuotas de esta solicitud son montos exactos y este ambiente no envía los importes de cada cuota al SIE. Facturación debe registrar esta factura a mano.";
 
 /** Estados de la solicitud de factura programada (solicitudes internas). */
 export const ESTADOS_FACTURACION_PROGRAMADA = {

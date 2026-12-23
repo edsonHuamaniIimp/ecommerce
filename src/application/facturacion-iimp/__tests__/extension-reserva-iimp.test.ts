@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { extensionReserva, importesPorCuota, tipoCambioPactado, type ContextoExtensionReserva, type StandPrecioReserva } from "../extension-reserva-iimp";
 import type { PlanCuotasSolicitud } from "@/domain/models/entities";
+import { MODOS_CUOTAS } from "@/lib/shared/constants";
 
 const AHORA = new Date("2026-11-24T17:26:18Z");
 
@@ -112,6 +113,36 @@ describe("extensionReserva", () => {
     expect(r.comercial?.tipoDescuento).toBe("PORCENTAJE");
     expect(r.standsDetalle?.map((s) => s.precioNeto)).toEqual(["8316.00", "8316.00", "8316.00"]);
     expect(r.standsDetalle?.every((s) => s.descuentoPorcentaje === "10.00")).toBe(true);
+  });
+
+  describe("pabellon con cuotas por monto exacto (orden de compra)", () => {
+    const plan: PlanCuotasSolicitud = {
+      modalidad: "personalizado", modoCuotas: MODOS_CUOTAS.MONTO, moneda: "USD", tipoCambio: 1,
+      netoLista: 32359.2, descuentoMonto: 0, netoDescontado: 32359.2, igv: 5824.66, total: 38183.86,
+      cuotas: [
+        { numero: 1, porcentaje: 59.57, monto: 22745.69, montoNeto: 19276.01, fechaVencimiento: "2026-12-24" },
+        { numero: 2, porcentaje: 40.43, monto: 15438.17, montoNeto: 13083.19, fechaVencimiento: "2027-07-15" },
+      ],
+    };
+    const cuotas = [{ porcentaje: 60, fecha: "2026-12-24" }, { porcentaje: 40, fecha: "2027-07-15" }];
+    const stands = [{ codigo: "177", standCode: "177", precioUsd: 32359.2 }];
+
+    it("viajan los importes exactos con el porcentaje entero referencial", () => {
+      const r = extensionReserva(ctx({ moneda: "USD", plan, stands, cuotas, interna: true }));
+      expect(r.cuotas).toEqual([
+        { porcentaje: 60, fecha: "2026-12-24", baseImponible: "19276.01", igv: "3469.68", monto: "22745.69" },
+        { porcentaje: 40, fecha: "2027-07-15", baseImponible: "13083.19", igv: "2354.98", monto: "15438.17" },
+      ]);
+      expect(r.comercial).toMatchObject({ baseImponible: "32359.20", igv: "5824.66", total: "38183.86" });
+    });
+
+    it("por porcentaje sigue exigiendo que la base corresponda", () => {
+      expect(() => extensionReserva(ctx({ moneda: "USD", plan: { ...plan, modoCuotas: undefined }, stands, cuotas, interna: true }))).toThrow(/no es proporcional/);
+    });
+
+    it("con el plan incompleto no se envia: el SIE facturaria el porcentaje redondeado", () => {
+      expect(() => extensionReserva(ctx({ moneda: "USD", plan: { ...plan, igv: undefined }, stands, cuotas, interna: true }))).toThrow(/incompleto/);
+    });
   });
 
   it("usa el codigo con que el stand viaja en Stands (standApiId) y no el comercial", () => {

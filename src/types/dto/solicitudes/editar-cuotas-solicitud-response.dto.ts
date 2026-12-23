@@ -13,6 +13,8 @@ export interface EdicionCuotasSolicitudResponseDTO {
   motivoNoEditable: string | null;
   /** Cada cuota es un porcentaje ENTERO del total (el SIE no acepta decimales en stands). */
   porcentajeEntero: boolean;
+  /** El SIE solo confirma porcentajes enteros: con otros montos puede rechazar la solicitud de factura. */
+  sieExigePorcentajeEntero: boolean;
   cuotas: CuotaEditableDTO[];
   /** Cambios hechos desde Solicitudes (sin adendas). */
   versiones: VersionCuotasDTO[];

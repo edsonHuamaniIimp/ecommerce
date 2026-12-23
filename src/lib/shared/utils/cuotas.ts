@@ -1,6 +1,6 @@
 import { CUOTAS_DIAS_MIN_ENTRE, CUOTAS_DIAS_PLAZO_RELATIVO, CUOTAS_FECHA_LIMITE_DOS_CUOTAS, CUOTAS_FECHA_MAXIMA, CUOTAS_MESES_MAX_POR_CUOTA, CUOTAS_PORCENTAJE_PASO, CUOTAS_PORCENTAJE_TOTAL, CUOTAS_PORCENTAJE_TOLERANCIA, HITOS_CUOTAS, MAX_CUOTAS_PERSONALIZADAS, MODALIDADES_CUOTAS, MODOS_CUOTAS, MODOS_PAGO, PORCENTAJES_POR_MODALIDAD, type ModalidadCuotas } from "@/lib/shared/constants";
 import { dateUtils } from "./date";
-import { calcularImportes, redondear2, sumarMontos } from "./importes";
+import { calcularImportes, desglosarTotalConIgv, redondear2, sumarMontos } from "./importes";
 
 /** Cuota del cronograma del contrato (Anexo 2). */
 export interface CuotaPlan {
@@ -551,6 +551,32 @@ export function planCuotasPorMonto(netos: number[], baseNeta: number, fechas: Ar
     porcentaje: calculo.porcentajes[i] ?? 0,
     monto: calculo.montos[i] ?? 0,
     montoNeto: redondear2(neto),
+    fechaVencimiento: fechas[i] ?? null,
+  }));
+}
+
+/**
+ * Plan por monto fijado CON IGV (pabellones, "Editar cuotas"): cada cuota queda exactamente con el monto indicado. Su
+ * neto es ese monto sin IGV y la ultima recibe el neto que falta (el mismo reparto que viaja al SIE). Devuelve null si
+ * los montos no suman exactamente el total del contrato.
+ */
+export function planCuotasPorMontoConIgv(montos: number[], baseNeta: number, fechas: Array<string | null>): CuotaPlan[] | null {
+  if (montos.length === 0 || !Number.isFinite(baseNeta) || baseNeta <= 0) return null;
+  if (!montos.every((monto) => monto > 0 && tieneDecimalesMaximos(monto, 2))) return null;
+  const importes = calcularImportes(baseNeta);
+  const montosC = montos.map(aCentavos);
+  if (montosC.reduce((suma, c) => suma + c, 0) !== aCentavos(importes.total)) return null;
+  const baseC = aCentavos(importes.valorVenta);
+  const ultima = montosC.length - 1;
+  const netosC = montos.map((monto) => aCentavos(desglosarTotalConIgv(monto).valorVenta));
+  netosC[ultima] = baseC - netosC.slice(0, ultima).reduce((suma, c) => suma + c, 0);
+  if (netosC.some((neto, i) => neto <= 0 || neto > (montosC[i] ?? 0))) return null;
+  const porcentajes = porcentajesInformativos(netosC, baseC, true);
+  return montosC.map((c, i) => ({
+    numero: i + 1,
+    porcentaje: porcentajes[i] ?? 0,
+    monto: c / 100,
+    montoNeto: (netosC[i] ?? 0) / 100,
     fechaVencimiento: fechas[i] ?? null,
   }));
 }

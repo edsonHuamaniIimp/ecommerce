@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { TIPOS_SOLICITUD } from "@/lib/shared/constants";
+import { MODOS_CUOTAS, TIPOS_SOLICITUD } from "@/lib/shared/constants";
 import { SolicitarFacturaApplicationService } from "../solicitar-factura-service";
 import type { IFacturacionRepository } from "@/domain/ports/facturacion-repository";
 import type { ISolicitudesRepository } from "@/domain/ports/solicitudes-repository";
@@ -24,10 +24,10 @@ const servicio = new SolicitarFacturaApplicationService(
   {} as IFacturacionRepository, {} as ISolicitudesRepository, {} as IAuthRepository, {} as IEmpresaRepository,
   {} as IReservaIimpClient, {} as IPersonaClient, {} as IConsultaDocumentoClient,
 );
-const cuotasDeReserva = (datos: { tipoSolicitud?: string | null; porcentajes: number[] }): Cuotas =>
+const cuotasDeReserva = (datos: { tipoSolicitud?: string | null; porcentajes: number[]; modoCuotas?: string }): Cuotas =>
   (servicio as unknown as { cuotasDeReserva: (d: unknown) => Cuotas }).cuotasDeReserva({
     tipoSolicitud: datos.tipoSolicitud,
-    planCuotas: { cuotas: datos.porcentajes.map((porcentaje, i) => ({ porcentaje, fechaVencimiento: `2027-0${i + 1}-10` })) },
+    planCuotas: { modoCuotas: datos.modoCuotas, cuotas: datos.porcentajes.map((porcentaje, i) => ({ porcentaje, fechaVencimiento: `2027-0${i + 1}-10` })) },
   });
 
 /* Plan fijado por monto exacto: 48,500 / 48,810 / 48,810 sobre 146,120 (guardado con 8 decimales y con 2). */
@@ -58,6 +58,11 @@ describe("cuotas que viajan al SIE", () => {
         expect(r.reduce((s, p) => s + p, 0)).toBe(100);
       }
     }
+  });
+
+  it("pabellon por monto exacto: viaja el entero referencial (los importes van en la extension)", () => {
+    const r = cuotasDeReserva({ tipoSolicitud: TIPOS_SOLICITUD.RESERVA_EMPRESA, porcentajes: [59.57, 40.43], modoCuotas: MODOS_CUOTAS.MONTO });
+    expect(r.map((c) => c.porcentaje)).toEqual([60, 40]);
   });
 
   it("stands y auspicios: una cuota chica por monto (< 0.5 %) viaja con 1 y no rompe el envio", () => {

@@ -13,12 +13,14 @@ import {
   MAX_STANDS_IIMP,
   MENSAJE_SIE_NO_DISPONIBLE_CLIENTE,
   MENSAJE_SIE_SIN_CONEXION,
+  MODOS_CUOTAS,
   MOTIVOS_PENDIENTE_SIE,
   OPERACIONES_INTENTO_FACTURA,
   ORIGENES_INTENTO_FACTURA,
   RESULTADOS_INTENTO_FACTURA,
   REGEX_FECHA_ISO,
   REGEX_RUC,
+  SIE_CUOTAS_POR_MONTO_NO_ADMITIDAS,
   TIPOS_COMPROBANTE,
   TIPOS_DOCUMENTO_EMPRESA,
   TIPOS_DOCUMENTO_FACTURACION_IIMP,
@@ -245,16 +247,17 @@ export class SolicitarFacturaApplicationService {
 
   /**
    * Cuotas del plan en el formato del IIMP: porcentajes ENTEROS que suman 100 (el SIE rechaza decimales) y fecha AAAA-MM-DD.
-   * Stands y auspicios con porcentajes no enteros (plan por monto): el entero es referencial (la ultima recibe lo que
+   * Stands y auspicios con porcentajes no enteros y pabellones por monto exacto: el entero es referencial (la ultima recibe lo que
    * falta) y los importes exactos de cada cuota viajan en BaseImponible/Igv/Monto. En los demas casos, como siempre.
    */
-  private cuotasDeReserva(datos: { tipoSolicitud?: string | null; planCuotas: { cuotas: Array<{ porcentaje: number; fechaVencimiento: string | null }> } | null }): ReservaIimpCuotaInput[] {
+  private cuotasDeReserva(datos: { tipoSolicitud?: string | null; planCuotas: { modoCuotas?: string; cuotas: Array<{ porcentaje: number; fechaVencimiento: string | null }> } | null }): ReservaIimpCuotaInput[] {
     const cuotasPlan = datos.planCuotas?.cuotas ?? [];
     if (cuotasPlan.length === 0) throw new DomainError("La solicitud no tiene plan de cuotas", API_ERROR_CODES.VALIDATION, 400);
     if (cuotasPlan.length > MAX_CUOTAS_IIMP) {
       throw new DomainError(`El IIMP permite hasta ${MAX_CUOTAS_IIMP} cuotas`, API_ERROR_CODES.VALIDATION, 400);
     }
-    const conDecimales = esSolicitudConAuspicios(datos.tipoSolicitud) && cuotasPlan.some((c) => !Number.isInteger(c.porcentaje));
+    const porMonto = esSolicitudConAuspicios(datos.tipoSolicitud) || datos.planCuotas?.modoCuotas === MODOS_CUOTAS.MONTO;
+    const conDecimales = porMonto && cuotasPlan.some((c) => !Number.isInteger(c.porcentaje));
     if (conDecimales) return this.conFechasIimp(cuotasPlan, porcentajesEnterosParaSie(cuotasPlan.map((c) => c.porcentaje)));
     /* El IIMP exige porcentajes enteros que sumen 100: se redondea y el ultimo absorbe el ajuste. */
     const porcentajes = cuotasPlan.map((c) => Math.round(c.porcentaje));
@@ -501,6 +504,11 @@ export class SolicitarFacturaApplicationService {
       throw new DomainError(conAuspicios ? "La solicitud no tiene stands ni auspicios" : "La solicitud no tiene stands", API_ERROR_CODES.VALIDATION, 400);
     }
     if (datos.stands.length > MAX_STANDS_IIMP) throw new DomainError(`El IIMP permite reservar hasta ${MAX_STANDS_IIMP} stands por operacion`, API_ERROR_CODES.VALIDATION, 400);
+
+    /* Sin los importes de cada cuota el SIE facturaria el porcentaje redondeado: se corta antes de enviar. */
+    if (!conAuspicios && !this.enviarCamposExtendidos && datos.planCuotas?.modoCuotas === MODOS_CUOTAS.MONTO) {
+      throw new DomainError(SIE_CUOTAS_POR_MONTO_NO_ADMITIDAS, API_ERROR_CODES.CONFLICT, 409);
+    }
 
     const cuotas = this.cuotasDeReserva(datos);
     const cuotasPlan = datos.planCuotas?.cuotas ?? [];

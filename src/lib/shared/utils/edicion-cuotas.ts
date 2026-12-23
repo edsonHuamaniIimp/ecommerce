@@ -134,6 +134,18 @@ function fechaLegible(fecha: string): string {
   return fecha.split("-").reverse().join("/");
 }
 
+/** El monto corresponde a un porcentaje entero del total (con la tolerancia del SIE). */
+function esPorcentajeEnteroDelTotal(monto: number, total: number): boolean {
+  const porcentaje = Math.round((monto / total) * CUOTAS_PORCENTAJE_TOTAL);
+  const esperado = redondear2((total * porcentaje) / CUOTAS_PORCENTAJE_TOTAL);
+  return porcentaje >= 1 && Math.abs(monto - esperado) <= TOLERANCIA_PORCENTAJE_ENTERO_CUOTA;
+}
+
+/** Todas las cuotas (salvo la ultima, que recibe el saldo) son un porcentaje entero del total, como exige el SIE. */
+export function cronogramaConPorcentajesEnteros(cuotas: CuotaCronograma[], total: number): boolean {
+  return total > 0 && cuotas.slice(0, -1).every((c) => esPorcentajeEnteroDelTotal(c.monto, total));
+}
+
 /** Primera cuota nueva o con monto cambiado (sin contar la ultima, que recibe el saldo) que no es un porcentaje entero del total. */
 function errorPorcentajeEntero(
   vigentes: Array<CuotaCronograma & { bloqueo: BloqueoCuotaEdicion | null }>,
@@ -144,9 +156,7 @@ function errorPorcentajeEntero(
   for (const nueva of nuevas.slice(0, -1)) {
     const vigente = vigentes.find((v) => v.numero === nueva.numero);
     if (vigente && (vigente.bloqueo || Math.abs(vigente.monto - nueva.monto) < 0.005)) continue;
-    const porcentaje = Math.round((nueva.monto / total) * CUOTAS_PORCENTAJE_TOTAL);
-    const esperado = redondear2((total * porcentaje) / CUOTAS_PORCENTAJE_TOTAL);
-    if (porcentaje < 1 || Math.abs(nueva.monto - esperado) > TOLERANCIA_PORCENTAJE_ENTERO_CUOTA) {
+    if (!esPorcentajeEnteroDelTotal(nueva.monto, total)) {
       return `La cuota ${nueva.numero} debe ser un porcentaje entero del total (el SIE solo acepta porcentajes enteros en stands).`;
     }
   }

@@ -195,7 +195,7 @@ mostrando sus fechas.
 
 ### 6.1 Cambiar las cuotas desde Solicitudes
 
-En la bandeja de Solicitudes (stands regulares) el botón **Editar cuotas** cambia fechas y montos **antes de que
+En las bandejas de Solicitudes (stands regulares) y Solicitudes PI (pabellones) el botón **Editar cuotas** cambia fechas y montos **antes de que
 apruebe el Asociado**, sin adenda. El total no cambia y la solicitud conserva su estado.
 
 - **Cuándo:** solicitud activa, no rechazada, sin aprobación del Asociado y fuera del SGC.
@@ -207,6 +207,12 @@ apruebe el Asociado**, sin adenda. El total no cambia y la solicitud conserva su
   Si el total de Facturación no coincide con el de la solicitud, tampoco se edita desde aquí.
 - **Reglas:** de 1 a 9 cuotas, porcentajes enteros (la última recibe el saldo), fechas ascendentes, una fecha nueva vence
   entre hoy y el 15/07/2027, motivo obligatorio.
+- **Pabellones (Solicitudes PI):** nacen en Facturación, así que se editan allí mientras no haya movimientos. Admiten el
+  **monto exacto con IGV** de cada cuota (p. ej. el de la orden de compra del operador); la última recibe el resto. Si el
+  monto sale de un porcentaje (60/40), el plan sigue por porcentaje; si no, se guarda por monto (`modoCuotas: monto`) y
+  el porcentaje del contrato es informativo. Al SIE viajan los importes exactos, con el porcentaje entero solo como
+  referencia, pero **falta que el SIE los acepte en pabellones**: la pantalla avisa y, mientras tanto, «Solicitar
+  factura» puede volver rechazada (`docs/05-integraciones/pedido-sie-cuotas-por-monto-pabellones.md`).
 - **Contrato:** se genera uno nuevo con esas cuotas. Si ya estaba firmado, esa firma pasa al historial y hace falta
   otra: el cliente firma en Mis solicitudes (recibe un aviso en la campana) o el Asociado sube el contrato firmado
   desde Revisar. Si el contrato vigente se subió como archivo, se reemplaza por el de la plantilla (la pantalla avisa).

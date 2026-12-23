@@ -1996,6 +1996,68 @@ describe("ContratoApplicationService.prepararCambioCuotas (Editar cuotas en Soli
     expect(solicitudes.upsertContratoSistema).not.toHaveBeenCalled();
   });
 
+  it("con la solicitud ya en Facturacion (sin movimientos, lo comprueba quien llama) tambien se puede", async () => {
+    const { svc } = build({ detalle: { planCuotas, tieneFacturacion: true } });
+    const { plan } = await svc.prepararCambioCuotas({ ...base, cuotas: tresCuotas });
+    expect(plan.cuotas.map((c) => c.monto)).toEqual([472, 708, 1180]);
+  });
+
+  describe("pabellon con montos exactos (los de la orden de compra)", () => {
+    const pabellon = {
+      tipo: "reserva_empresa",
+      precio: 32359.2,
+      tieneFacturacion: true,
+      standsDetalle: [{ standCode: "177", bloqueId: "177", planoId: null, planoCodigo: null, planoNombre: null, precio: 32359.2, tipoStand: "Preferencial" }],
+      planCuotas: {
+        modalidad: "personalizado",
+        total: 38183.86,
+        cuotas: [
+          { numero: 1, porcentaje: 66.19, monto: 25273.9, fechaVencimiento: "2026-12-24" },
+          { numero: 2, porcentaje: 33.81, monto: 12909.96, fechaVencimiento: "2027-07-15" },
+        ],
+      },
+    } as unknown as Partial<SolicitudRow>;
+    const exactas = [
+      { numero: 1, porcentaje: 59.57, monto: 22745.69, montoNeto: 19276.01, fechaVencimiento: "2026-12-24" },
+      { numero: 2, porcentaje: 40.43, monto: 15438.17, montoNeto: 13083.19, fechaVencimiento: "2027-07-15" },
+    ];
+    const entrada = { ...base, totalVigente: 38183.86, userPermissions: [PERMISSIONS.ADMIN_FULL] };
+
+    it("el plan y el contrato dicen esos montos", async () => {
+      const { svc, storage } = build({ detalle: pabellon });
+      const { plan, contrato } = await svc.prepararCambioCuotas({
+        ...entrada,
+        cuotas: exactas.map(({ porcentaje, fechaVencimiento, monto }) => ({ porcentaje, fechaVencimiento, montoConIgv: monto })),
+      });
+      expect(plan).toMatchObject({ modoCuotas: MODOS_CUOTAS.MONTO, total: 38183.86, cuotas: exactas });
+      expect(contrato?.nombre).toContain("59.57% / 40.43%");
+      const texto = textoDocx(vi.mocked(storage.upload).mock.calls[0]?.[0] as Buffer);
+      expect(texto).toContain("22,745.69");
+      expect(texto).toContain("15,438.17");
+      expect(texto).not.toContain("22,746.13");
+    });
+
+    it("al regenerar el contrato despues, los montos no cambian", async () => {
+      const guardado = { ...pabellon.planCuotas, modoCuotas: MODOS_CUOTAS.MONTO, cuotas: exactas };
+      const { svc, solicitudes } = build({ detalle: { ...pabellon, planCuotas: guardado } as never });
+      await svc.generar({ solicitudId: ID, userSub: "admin", userPermissions: [PERMISSIONS.ADMIN_FULL] });
+      expect(solicitudes.guardarPlanCuotas).toHaveBeenCalledWith(ID, expect.objectContaining({ modoCuotas: MODOS_CUOTAS.MONTO, cuotas: exactas }));
+    });
+
+    it("si no suman el total: 400", async () => {
+      const { svc } = build({ detalle: pabellon });
+      await expect(
+        svc.prepararCambioCuotas({
+          ...entrada,
+          cuotas: [
+            { porcentaje: 59.57, fechaVencimiento: "2026-12-24", montoConIgv: 22745.69 },
+            { porcentaje: 40.43, fechaVencimiento: "2027-07-15", montoConIgv: 15438.16 },
+          ],
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+    });
+  });
+
   it("sin contrato previo solo calcula el plan", async () => {
     const { svc, storage } = build({ detalle: { planCuotas } });
     const { plan, contrato } = await svc.prepararCambioCuotas({ ...base, conContrato: false, cuotas: tresCuotas });

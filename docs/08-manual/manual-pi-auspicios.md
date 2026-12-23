@@ -175,7 +175,20 @@ Ten en cuenta:
 
 > **Nota:** La empresa debe estar registrada en **Empresas**. Si es nueva, regístrala primero.
 
-### 5.7 Registrar el contrato firmado
+### 5.7 Cambiar las cuotas
+
+El administrador o el Asociado pueden cambiar los montos y las fechas mientras no haya factura pedida ni pagos. El total no cambia.
+
+1. En **Solicitudes PI**, ubica la solicitud y haz clic en el **lápiz** (**Editar cuotas**).
+2. Escribe el monto de cada cuota, con IGV. Puede ser el monto exacto de la orden de compra. La última cuota recibe el resto.
+3. Escribe el motivo. Es obligatorio.
+4. Haz clic en **Revisar cambios** y luego en **Confirmar y guardar**.
+
+El portal genera un contrato nuevo y cambia también las cuotas de Facturación. No envía correos. Si el contrato ya estaba firmado, hay que firmarlo otra vez.
+
+> **Importante:** Si el monto no es un porcentaje entero del total (por ejemplo, 60 %), confirma con el SIE que ya acepta montos exactos en pabellones antes de usar **Solicitar factura**. Si lo rechaza, las cuotas ya no se podrán cambiar aquí.
+
+### 5.8 Registrar el contrato firmado
 
 El contrato de pabellones **no va al SGC**. Lo firman el cliente y Gerencia en PDF y luego se sube al portal.
 

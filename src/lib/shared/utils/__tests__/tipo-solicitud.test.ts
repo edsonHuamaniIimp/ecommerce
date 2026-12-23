@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import { BANDEJAS_SOLICITUD, PERMISSIONS, SOLICITUDES_FILTRO_TIPO, TIPOS_SOLICITUD } from "@/lib/shared/constants";
 import {
   bandejaDeSolicitud,
+  cuotasConPorcentajeEntero,
   esSolicitudAdministrativa,
   esSolicitudConAuspicios,
   ocultaFechasCuotasAlCrear,
   puedeAccederABandeja,
   rutaBandejaSolicitud,
+  sieExigePorcentajeEntero,
 } from "../tipo-solicitud";
 
 describe("tipo de solicitud", () => {
@@ -22,6 +24,12 @@ describe("tipo de solicitud", () => {
     expect(esSolicitudConAuspicios(TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO)).toBe(true);
     expect(esSolicitudConAuspicios(TIPOS_SOLICITUD.RESERVA_EMPRESA)).toBe(false);
     expect(esSolicitudConAuspicios(null)).toBe(false);
+  });
+
+  it("pabellones admiten montos exactos, aunque el SIE aun les exige porcentajes enteros", () => {
+    const { RESERVA_EMPRESA: pabellon, RESERVA_EMPRESA_AUSPICIO: auspicios } = TIPOS_SOLICITUD;
+    expect([null, pabellon, auspicios].map(cuotasConPorcentajeEntero)).toEqual([true, false, false]);
+    expect([null, pabellon, auspicios].map(sieExigePorcentajeEntero)).toEqual([true, true, false]);
   });
 
   it("solo las solicitudes regulares nuevas ocultan al cliente las fechas de sus cuotas", () => {

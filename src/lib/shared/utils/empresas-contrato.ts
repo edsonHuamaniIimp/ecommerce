@@ -6,12 +6,12 @@ import {
   TIPOS_COMPROBANTE,
   TIPOS_DOCUMENTO_EMPRESA,
   TIPOS_DOCUMENTO_SOLICITUD,
-  TIPOS_SOLICITUD,
   type MotivoEmpresasContrato,
   type RolEmpresaContrato,
   type TipoComprobante,
 } from "@/lib/shared/constants";
 import { dateUtils } from "./date";
+import { esPabellonInternacional } from "./tipo-solicitud";
 
 interface DocumentoContratoLike {
   categoria?: string | null;
@@ -32,7 +32,7 @@ export interface SolicitudEmpresasContratoLike {
 
 /** Solo los pabellones internacionales eligen por separado la empresa del contrato y la que factura. */
 export function admiteEmpresasContrato(tipo: string | null | undefined): boolean {
-  return tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA;
+  return esPabellonInternacional(tipo);
 }
 
 /** Quien puede ver y cambiar las empresas de un pabellon desde Solicitudes PI: el administrador. */

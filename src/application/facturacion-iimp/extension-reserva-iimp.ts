@@ -185,8 +185,10 @@ export function extensionReserva(ctx: ContextoExtensionReserva): Partial<Reserva
     typeof plan.total === "number" &&
     typeof plan.igv === "number" &&
     typeof plan.netoLista === "number";
+  /* Pabellones por monto exacto: mandan los importes de cada cuota y el porcentaje entero es solo referencial. */
+  const planPorMonto = plan?.modoCuotas === MODOS_CUOTAS.MONTO;
   if (!completo || !plan) {
-    if (esPen || lectura) throw invalido("El plan de pagos de la solicitud esta incompleto; no se puede armar el detalle para el SIE.");
+    if (esPen || lectura || planPorMonto) throw invalido("El plan de pagos de la solicitud esta incompleto; no se puede armar el detalle para el SIE.");
     return extra;
   }
   const netoLista = plan.netoLista as number;
@@ -210,13 +212,13 @@ export function extensionReserva(ctx: ContextoExtensionReserva): Partial<Reserva
     total: decimal(aCentavos(totalPlan)),
   };
 
-  /* Cuotas: la base de cada una debe corresponder a su porcentaje (el SIE tolera 0.05). */
+  /* Cuotas por porcentaje: la base de cada una debe corresponder a su porcentaje (el SIE tolera 0.05). */
   const importes = importesPorCuota(plan.cuotas.map((c) => c.monto), base);
   const baseC = aCentavos(base);
   ctx.cuotas.forEach((c, i) => {
     const baseCuotaC = aCentavos(Number(importes[i]?.baseImponible ?? 0));
     const esperadaC = (baseC * c.porcentaje) / 100;
-    if (Math.abs(baseCuotaC - esperadaC) > TOLERANCIA_CUOTA_C) {
+    if (!planPorMonto && Math.abs(baseCuotaC - esperadaC) > TOLERANCIA_CUOTA_C) {
       throw invalido(
         `La cuota ${i + 1} (${c.porcentaje} %) no es proporcional a su monto; el SIE exige que la base corresponda al porcentaje. Ajusta el plan de cuotas.`,
       );

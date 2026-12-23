@@ -33,7 +33,7 @@ import { solicitudesService } from "@/lib/client/api/services/solicitudes-servic
 import { EDICION_CUOTAS_SOLICITUD_TEXTOS, MAX_MOTIVO_EDICION_CUOTAS, MIN_MOTIVO_EDICION_CUOTAS } from "@/lib/shared/constants";
 import { codigoSolicitud } from "@/lib/shared/utils/codigo-solicitud";
 import { dateUtils } from "@/lib/shared/utils/date";
-import { cambiosCronograma, mismoCronograma, validarCronogramaNuevo, type CuotaCronograma } from "@/lib/shared/utils/edicion-cuotas";
+import { cambiosCronograma, cronogramaConPorcentajesEnteros, mismoCronograma, validarCronogramaNuevo, type CuotaCronograma } from "@/lib/shared/utils/edicion-cuotas";
 import { formatearMonto, monedaContratoDesdeSimbolo } from "@/lib/shared/utils/moneda";
 import type { SolicitudDTO } from "@/types/dto/solicitudes/solicitudes-response.dto";
 import type { EdicionCuotasSolicitudResponseDTO } from "@/types/dto/solicitudes/editar-cuotas-solicitud-response.dto";
@@ -57,6 +57,16 @@ function AvisoFacturacion() {
     <p className="flex gap-2 rounded-md border border-info/30 bg-info/10 p-3 text-xs text-foreground">
       <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       <span>{EDICION_CUOTAS_SOLICITUD_TEXTOS.FACTURACION}</span>
+    </p>
+  );
+}
+
+/** Pabellones con montos exactos: se guardan, pero el SIE aun no los acepta. */
+function AvisoSie() {
+  return (
+    <p className="flex gap-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-foreground">
+      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <span>{EDICION_CUOTAS_SOLICITUD_TEXTOS.SIE_SOLO_ENTEROS}</span>
     </p>
   );
 }
@@ -106,7 +116,7 @@ function AvisosContrato({
 }
 
 /**
- * "Editar cuotas" de la bandeja de Solicitudes (stands regulares), en panel lateral: fechas y montos de las cuotas
+ * "Editar cuotas" de la bandeja de Solicitudes (stands regulares y pabellones), en panel lateral: fechas y montos de las cuotas
  * antes de que apruebe el Asociado. No pide adenda ni cambia el estado. Al guardar se regenera el contrato con las
  * cuotas nuevas y, si estaba firmado, hay que firmarlo otra vez. Si ya esta en Facturacion sin movimientos, tambien se
  * reemplazan sus cuotas.
@@ -163,6 +173,10 @@ export function EditarCuotasSolicitudDialog({ solicitud, onOpenChange, onGuardad
     });
   }, [datos, cuotasCambiaron, vigentes, nuevas, hoy]);
   const cambios = useMemo(() => (cuotasCambiaron ? cambiosCronograma(vigentes, nuevas) : []), [cuotasCambiaron, vigentes, nuevas]);
+
+  const avisarSie =
+    datos !== null && cuotasCambiaron && !errorCronograma && !datos.porcentajeEntero && datos.sieExigePorcentajeEntero &&
+    !cronogramaConPorcentajesEnteros(nuevas, datos.total);
 
   const motivoValido = motivo.trim().length >= MIN_MOTIVO_EDICION_CUOTAS;
   const puedeContinuar = cuotasCambiaron && !errorCronograma && motivoValido;
@@ -313,6 +327,7 @@ export function EditarCuotasSolicitudDialog({ solicitud, onOpenChange, onGuardad
                           />
                           <p className="text-right text-[10px] text-muted-foreground">{motivo.length}/{MAX_MOTIVO_EDICION_CUOTAS}</p>
                         </SeccionPanel>
+                        {avisarSie && <AvisoSie />}
                         <AvisosContrato contrato={datos.contrato} actualizaFacturacion={datos.actualizaFacturacion} />
                       </>
                     )}
@@ -361,6 +376,7 @@ export function EditarCuotasSolicitudDialog({ solicitud, onOpenChange, onGuardad
                   <SeccionPanel titulo="Motivo">
                     <p className="text-xs text-foreground">{motivo.trim()}</p>
                   </SeccionPanel>
+                  {avisarSie && <AvisoSie />}
                   <SeccionPanel titulo="Contrato">
                     <AvisosContrato contrato={datos.contrato} actualizaFacturacion={datos.actualizaFacturacion} />
                   </SeccionPanel>

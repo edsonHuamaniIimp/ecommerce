@@ -5,6 +5,7 @@ import {
   calcularCuotasPorMonto,
   planCuotasConFechas,
   planCuotasPorMonto,
+  planCuotasPorMontoConIgv,
   porcentajesEnterosParaSie,
   porcentajeVisible,
   porcentajesValidos,
@@ -145,5 +146,36 @@ describe("porcentajeVisible / porcentajesEnterosParaSie", () => {
       expect(r.every((p) => Number.isInteger(p) && p >= 1)).toBe(true);
       expect(r.reduce((s, p) => s + p, 0)).toBe(100);
     }
+  });
+});
+
+describe("planCuotasPorMontoConIgv (pabellones: manda el monto con IGV)", () => {
+  /* Neto 32,359.20 + IGV = 38,183.86; la primera cuota es el importe de la orden de compra. */
+  const NETO = 32359.2;
+  const FECHAS = ["2026-12-24", "2027-07-15"];
+
+  it("la primera queda en 22,745.69 y la segunda con el resto del total", () => {
+    const plan = planCuotasPorMontoConIgv([22745.69, 15438.17], NETO, FECHAS);
+    expect(plan).toEqual([
+      { numero: 1, porcentaje: 59.57, monto: 22745.69, montoNeto: 19276.01, fechaVencimiento: "2026-12-24" },
+      { numero: 2, porcentaje: 40.43, monto: 15438.17, montoNeto: 13083.19, fechaVencimiento: "2027-07-15" },
+    ]);
+    expect(validarPlanFacturacion({ cuotas: plan ?? [], modoCuotas: MODOS_CUOTAS.MONTO })).toBe(38183.86);
+  });
+
+  it("respeta al centavo cualquier monto (tambien los que ningun neto reproduce) y los netos suman la base", () => {
+    const total = aC(calcularImportes(NETO).total);
+    for (let c = 2_274_500; c < 2_274_700; c++) {
+      const plan = planCuotasPorMontoConIgv([c / 100, (total - c) / 100], NETO, FECHAS);
+      expect(plan?.map((q) => aC(q.monto))).toEqual([c, total - c]);
+      expect(plan?.reduce((s, q) => s + aC(q.montoNeto ?? 0), 0)).toBe(aC(NETO));
+    }
+  });
+
+  it("rechaza montos que no suman el total, con mas de 2 decimales, en cero o sin cuotas", () => {
+    expect(planCuotasPorMontoConIgv([22745.69, 15438.16], NETO, FECHAS)).toBeNull();
+    expect(planCuotasPorMontoConIgv([22745.685, 15438.175], NETO, FECHAS)).toBeNull();
+    expect(planCuotasPorMontoConIgv([38183.86, 0], NETO, FECHAS)).toBeNull();
+    expect(planCuotasPorMontoConIgv([], NETO, [])).toBeNull();
   });
 });

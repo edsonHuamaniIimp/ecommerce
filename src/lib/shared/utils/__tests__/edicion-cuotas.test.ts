@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   bloqueoCuota,
   cambiosCronograma,
+  cronogramaConPorcentajesEnteros,
   mismoCronograma,
   planConCuotasVigentes,
   porcentajesDeMontos,
@@ -95,6 +96,16 @@ describe("validarCronogramaNuevo", () => {
     const decimales = sinBloqueo();
     decimales[1] = { numero: 2, monto: 30000.001, fechaVencimiento: "2027-03-15" };
     expect(validarCronogramaNuevo({ vigentes: VIGENTES, nuevas: decimales, total: TOTAL })).toMatch(/2 decimales/);
+  });
+});
+
+describe("cronogramaConPorcentajesEnteros", () => {
+  const cuotas = (...montos: number[]) => montos.map((monto, i) => ({ numero: i + 1, monto, fechaVencimiento: null }));
+
+  it("60/40 lo acepta el SIE; el monto exacto de una orden de compra, no", () => {
+    expect(cronogramaConPorcentajesEnteros(cuotas(22910.32, 15273.54), 38183.86)).toBe(true);
+    expect(cronogramaConPorcentajesEnteros(cuotas(22745.69, 15438.17), 38183.86)).toBe(false);
+    expect(cronogramaConPorcentajesEnteros(cuotas(38183.86), 38183.86)).toBe(true);
   });
 });
 

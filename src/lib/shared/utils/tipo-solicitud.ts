@@ -22,6 +22,11 @@ export function esSolicitudConAuspicios(tipo: string | null | undefined): boolea
   return tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO;
 }
 
+/** Pabellon internacional (tipo `reserva_empresa`). */
+export function esPabellonInternacional(tipo: string | null | undefined): boolean {
+  return tipo === TIPOS_SOLICITUD.RESERVA_EMPRESA;
+}
+
 /** Facturacion edita el cronograma de cuotas (con adenda) de stands regulares y de stands y auspicios; no de pabellones. */
 export function editaCuotasDesdeFacturacion(tipo: string | null | undefined): boolean {
   return esSolicitudConAuspicios(tipo) || !esSolicitudAdministrativa(tipo);
@@ -29,9 +34,15 @@ export function editaCuotasDesdeFacturacion(tipo: string | null | undefined): bo
 
 /**
  * Las cuotas de stands regulares viajan al SIE como porcentajes ENTEROS (cada importe proporcional a su porcentaje);
- * las de stands y auspicios viajan por monto, sin esa restriccion.
+ * las de stands y auspicios viajan por monto, sin esa restriccion. Las de pabellones se pactan con el operador y pueden
+ * ser montos exactos (p. ej. los de su orden de compra), aunque el SIE aun no los acepte (`sieExigePorcentajeEntero`).
  */
 export function cuotasConPorcentajeEntero(tipo: string | null | undefined): boolean {
+  return !esSolicitudAdministrativa(tipo);
+}
+
+/** El SIE solo valida por monto las cuotas de stands y auspicios; en las demas exige que cada una sea un porcentaje entero. */
+export function sieExigePorcentajeEntero(tipo: string | null | undefined): boolean {
   return !esSolicitudConAuspicios(tipo);
 }
 

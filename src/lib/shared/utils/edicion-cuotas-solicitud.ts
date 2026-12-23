@@ -10,9 +10,10 @@ import {
   type MotivoEdicionCuotasSolicitud,
 } from "@/lib/shared/constants";
 import { motivoFueraDeVentanaAsociado, type SolicitudVentanaAsociadoLike } from "@/lib/shared/utils/carga-firma-asociado";
-import type { CuotaCronograma } from "@/lib/shared/utils/edicion-cuotas";
+import { planCuotasConFechas } from "@/lib/shared/utils/cuotas";
+import { porcentajesDeMontos, type CuotaCronograma } from "@/lib/shared/utils/edicion-cuotas";
 import { redondear2 } from "@/lib/shared/utils/importes";
-import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
+import { esPabellonInternacional, esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
 
 /** Datos minimos de la solicitud para decidir si sus cuotas se cambian desde Solicitudes. */
 export type SolicitudEdicionCuotasLike = SolicitudVentanaAsociadoLike & {
@@ -53,12 +54,14 @@ export function facturacionSinMovimiento(s: SolicitudEdicionCuotasLike): boolean
 
 /**
  * Regla unica (cliente y servidor): por que las cuotas de la solicitud NO se cambian desde Solicitudes; `null` = se
- * pueden cambiar. Solo solicitudes regulares, antes de que apruebe el Asociado y fuera del SGC. Si ya estan en
+ * pueden cambiar. Solicitudes regulares, antes de que apruebe el Asociado y fuera del SGC. Si ya estan en
  * Facturacion (tambien la anticipada), solo mientras ninguna cuota tenga factura solicitada o emitida, pago o voucher;
- * despues se cambian alli, con adenda.
+ * despues se cambian alli, con adenda. Los pabellones internacionales nacen en Facturacion y siguen la misma regla; si
+ * no estan alli, se usa "Editar reserva", igual que stands y auspicios.
  */
 export function motivoNoEditarCuotasSolicitud(s: SolicitudEdicionCuotasLike): MotivoEdicionCuotasSolicitud | null {
-  if (esSolicitudAdministrativa(s.tipo)) return MOTIVOS_EDICION_CUOTAS_SOLICITUD.NO_REGULAR;
+  const pabellonEnFacturacion = esPabellonInternacional(s.tipo) && s.tieneFacturacion;
+  if (esSolicitudAdministrativa(s.tipo) && !pabellonEnFacturacion) return MOTIVOS_EDICION_CUOTAS_SOLICITUD.NO_REGULAR;
   const fueraDeVentana = motivoFueraDeVentanaAsociado(s);
   if (
     fueraDeVentana === MOTIVOS_EDICION_CUOTAS_SOLICITUD.DADA_DE_BAJA ||
@@ -133,4 +136,38 @@ export function porcentajesCronogramaSolicitud(
   const ultimo = porcentajes.length - 1;
   porcentajes[ultimo] = redondear2(CUOTAS_PORCENTAJE_TOTAL - porcentajes.slice(0, ultimo).reduce((s, p) => s + p, 0));
   return porcentajes;
+}
+
+/** Cuota del cronograma nuevo como la recibe el generador del contrato. */
+export interface CuotaNuevaContrato {
+  porcentaje: number;
+  fechaVencimiento: string;
+  /** Monto con IGV exacto: solo si ningun porcentaje de 2 decimales da ese monto (pabellones). */
+  montoConIgv?: number;
+}
+
+/**
+ * Cronograma nuevo para generar el contrato. Regulares: porcentajes enteros. Pabellones: el monto tecleado se respeta al
+ * centimo; si sale de un porcentaje el plan sigue por porcentaje (el entero es el que acepta el SIE) y, si no, por monto.
+ */
+export function cuotasNuevasParaContrato(params: {
+  tipo: string | null | undefined;
+  vigentes: Array<Pick<CuotaCronograma, "numero" | "monto"> & { porcentaje: number }>;
+  nuevas: CuotaCronograma[];
+  total: number;
+}): CuotaNuevaContrato[] {
+  const { tipo, vigentes, nuevas, total } = params;
+  const fechas = nuevas.map((c) => c.fechaVencimiento ?? "");
+  if (!esPabellonInternacional(tipo)) {
+    const enteros = porcentajesCronogramaSolicitud(vigentes, nuevas, total);
+    return nuevas.map((_, i) => ({ porcentaje: enteros[i] ?? 0, fechaVencimiento: fechas[i] ?? "" }));
+  }
+  const porcentajes = porcentajesDeMontos(nuevas.map((c) => c.monto), total);
+  const calculadas = planCuotasConFechas(total, porcentajes, fechas);
+  const salenDelPorcentaje = nuevas.every((c, i) => Math.abs((calculadas[i]?.monto ?? 0) - c.monto) < 0.005);
+  return nuevas.map((c, i) => ({
+    porcentaje: porcentajes[i] ?? 0,
+    fechaVencimiento: fechas[i] ?? "",
+    ...(salenDelPorcentaje ? {} : { montoConIgv: c.monto }),
+  }));
 }
