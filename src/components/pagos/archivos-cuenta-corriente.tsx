@@ -147,7 +147,7 @@ export function ArchivosCuentaCorriente({ open, onOpenChange, cuotaId, cuotas, s
                 archivosRegistrados={archivos}
                 tiposPermitidos={tiposDisponibles}
                 onAgregar={(a) => { void agregar(a); }}
-                botonLabel={agregando ? "Agregando..." : "Agregar a la bandeja"}
+                botonLabel={agregando ? "Agregando..." : "Agregar enlace"}
               />
             </div>
 

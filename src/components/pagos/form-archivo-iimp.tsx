@@ -74,7 +74,7 @@ interface Props {
  * La lista de tipos es dinamica segun los pagos de la cuota elegida: "pago total"
  * es excluyente con "detraccion" y "diferencia".
  */
-export function FormArchivoIImp({ cuotas, cuotaInicial, onAgregar, botonLabel = "Agregar a la bandeja", tiposPermitidos, archivosRegistrados }: Props) {
+export function FormArchivoIImp({ cuotas, cuotaInicial, onAgregar, botonLabel = "Agregar enlace", tiposPermitidos, archivosRegistrados }: Props) {
   const permitidos: readonly TipoArchivoIImp[] = tiposPermitidos ?? (Object.values(TIPOS_ARCHIVO_IIMP) as TipoArchivoIImp[]);
   const [tipo, setTipo] = useState<string>(permitidos[0] ?? TIPOS_ARCHIVO_IIMP.OC);
   const [cuotaNum, setCuotaNum] = useState(cuotaInicial ? String(cuotaInicial) : "1");
@@ -109,7 +109,10 @@ export function FormArchivoIImp({ cuotas, cuotaInicial, onAgregar, botonLabel = 
   });
   const exigeCuota = TIPOS_ARCHIVO_IIMP_CON_CUOTA.includes(tipoEfectivo as (typeof TIPOS_ARCHIVO_IIMP_CON_CUOTA)[number]);
 
-  /** Con confirmacion: sube el archivo y lo agrega a la bandeja en un solo paso. */
+  /**
+   * Con confirmacion: sube el archivo y lo registra en la cuenta del IIMP en un solo paso (no hay un
+   * envio posterior). El aviso de exito o error lo da quien recibe `onAgregar`, tras la respuesta del IIMP.
+   */
   const subirYAgregar = async (file: File) => {
     if (exigeCuota && (!Number.isInteger(cuotaNumerica) || cuotaNumerica < 1)) {
       toast.error("Indica la cuota de la constancia de pago");
@@ -118,7 +121,7 @@ export function FormArchivoIImp({ cuotas, cuotaInicial, onAgregar, botonLabel = 
     const nombreVisible = file.name.length > 60 ? `${file.name.slice(0, 57)}...` : file.name;
     const aceptado = await confirm({
       title: "Subir documento",
-      description: `¿Subir "${nombreVisible}" a la bandeja?`,
+      description: `¿Subir "${nombreVisible}" a tu cuenta del IIMP? Se registra en ese momento para tu factura; no hay que presionar otro botón.`,
       confirmLabel: "Subir",
       cancelLabel: "Cancelar",
     });
@@ -134,7 +137,6 @@ export function FormArchivoIImp({ cuotas, cuotaInicial, onAgregar, botonLabel = 
       });
       setLink("");
       setNombre("");
-      toast.success("Documento agregado a la bandeja");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo subir el archivo");
     } finally {

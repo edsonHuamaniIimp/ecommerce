@@ -9,7 +9,9 @@ import { chromium } from "playwright-core";
 import { mkdirSync, readFileSync } from "node:fs";
 
 const CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
-const BASE = "http://localhost:3001";
+/* Servidor de las capturas: local por defecto; CAPTURAS_BASE (p. ej. QA) usa la cuenta de CAPTURAS_EMAIL/CAPTURAS_PASSWORD. */
+const BASE = process.env.CAPTURAS_BASE ?? "http://localhost:3001";
+const REMOTO = !BASE.startsWith("http://localhost");
 /** PERUMIN: evento con el que trabajan los manuales. */
 const EVENTO = { tipoEvento: 2, codigoEvento: 19, eventoNombre: "PERUMIN 2027", eventoPadreNombre: "PERUMIN" };
 
@@ -80,14 +82,20 @@ export async function capturar({ rol, salida, ruta, listo, capturas, datos = {},
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 940 }, locale: "es-PE", timezoneId: "America/Lima", deviceScaleFactor: 1.5 });
     if (rol) {
-      const { email, password } = usuarioSemilla(rol);
+      const { email, password } = REMOTO
+        ? { email: process.env.CAPTURAS_EMAIL, password: process.env.CAPTURAS_PASSWORD }
+        : usuarioSemilla(rol);
+      if (!email || !password) throw new Error("Faltan CAPTURAS_EMAIL / CAPTURAS_PASSWORD");
       const tokenDe = (res) => /token=([^;]+)/.exec(res.headers()["set-cookie"] ?? "")?.[1];
       const login = await context.request.post(`${BASE}/api/auth/login`, { data: { email, password }, timeout: 60000 });
       if (!login.ok()) throw new Error(`Login fallo: ${login.status()}`);
       const evento = await context.request.post(`${BASE}/api/auth/seleccionar-evento`, { data: EVENTO, headers: { cookie: `token=${tokenDe(login)}` }, timeout: 60000 });
       if (!evento.ok()) throw new Error(`Seleccion de evento fallo: ${evento.status()} ${await evento.text()}`);
-      await context.clearCookies();
-      await context.addCookies([{ name: "token", value: tokenDe(evento) ?? tokenDe(login), domain: "localhost", path: "/" }]);
+      /* En un servidor remoto la sesion ya quedo en el contexto (cookies seguras del dominio). */
+      if (!REMOTO) {
+        await context.clearCookies();
+        await context.addCookies([{ name: "token", value: tokenDe(evento) ?? tokenDe(login), domain: "localhost", path: "/" }]);
+      }
     }
     /* Seguridad: ninguna accion que escriba sale del navegador (la ultima ruta registrada tiene prioridad). */
     await context.route("**/api/**", (route) =>
