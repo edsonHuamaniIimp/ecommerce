@@ -1,4 +1,4 @@
-import type { IFacturacionRepository, FacturacionListParams, FacturacionListResult, FacturacionRow, DatosComprobanteFiscal, DivisionFacturaCuotaRow } from "@/domain/ports/facturacion-repository";
+import type { BajaFacturacionResultado, IFacturacionRepository, FacturacionListParams, FacturacionListResult, FacturacionRow, DatosComprobanteFiscal, DivisionFacturaCuotaRow } from "@/domain/ports/facturacion-repository";
 import { esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
 import { repartirCuotaPorConcepto } from "@/lib/shared/utils/division-factura-cuota";
 import { pesosConceptosAuspicios } from "@/application/facturacion-iimp/extension-reserva-iimp";
@@ -309,7 +309,8 @@ export class FacturacionApplicationService {
     return this.repo.actualizar(id, data, createdBy);
   }
 
-  async eliminar(id: string, createdBy: string): Promise<void> {
+  /** Da de baja la facturacion; si no tenia movimientos, la solicitud regular deja de figurar en Facturacion. */
+  async eliminar(id: string, createdBy: string): Promise<BajaFacturacionResultado> {
     return this.repo.eliminar(id, createdBy);
   }
 

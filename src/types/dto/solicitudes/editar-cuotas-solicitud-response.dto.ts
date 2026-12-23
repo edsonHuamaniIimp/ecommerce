@@ -22,6 +22,8 @@ export interface EdicionCuotasSolicitudResponseDTO {
     firmado: boolean;
     subidoComoArchivo: boolean;
   };
+  /** Ya esta en Facturacion sin movimientos: al guardar tambien se reemplazan sus cuotas (Mis pagos del cliente). */
+  actualizaFacturacion: boolean;
 }
 
 /** POST `/api/solicitudes/editar-cuotas`: version que quedo vigente y efecto en el contrato. */
@@ -31,4 +33,6 @@ export interface EditarCuotasSolicitudResponseDTO {
   contratoRegenerado: boolean;
   /** Habia un contrato firmado y paso al historial: se necesita una firma nueva. */
   requiereNuevaFirma: boolean;
+  /** Tambien se reemplazaron las cuotas de Facturacion. */
+  facturacionActualizada: boolean;
 }

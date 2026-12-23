@@ -51,18 +51,38 @@ type Paso = (typeof PASOS)[keyof typeof PASOS];
 
 const PESTANAS = { CUOTAS: "cuotas", HISTORIAL: "historial" } as const;
 
-/** Lo que pasa con el contrato al guardar, en el orden en que importa a quien edita. */
-function AvisosContrato({ contrato }: { contrato: EdicionCuotasSolicitudResponseDTO["contrato"] }) {
+/** La solicitud ya esta en Facturacion (sin movimientos): el cambio tambien reemplaza sus cuotas. */
+function AvisoFacturacion() {
+  return (
+    <p className="flex gap-2 rounded-md border border-info/30 bg-info/10 p-3 text-xs text-foreground">
+      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <span>{EDICION_CUOTAS_SOLICITUD_TEXTOS.FACTURACION}</span>
+    </p>
+  );
+}
+
+/** Lo que pasa con el contrato (y Facturacion) al guardar, en el orden en que importa a quien edita. */
+function AvisosContrato({
+  contrato,
+  actualizaFacturacion,
+}: {
+  contrato: EdicionCuotasSolicitudResponseDTO["contrato"];
+  actualizaFacturacion: boolean;
+}) {
   if (!contrato.regenera) {
     return (
-      <p className="flex gap-2 rounded-md bg-secondary/60 p-3 text-xs text-muted-foreground">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <span>{EDICION_CUOTAS_SOLICITUD_TEXTOS.SIN_CONTRATO}</span>
-      </p>
+      <div className="space-y-2">
+        {actualizaFacturacion && <AvisoFacturacion />}
+        <p className="flex gap-2 rounded-md bg-secondary/60 p-3 text-xs text-muted-foreground">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{EDICION_CUOTAS_SOLICITUD_TEXTOS.SIN_CONTRATO}</span>
+        </p>
+      </div>
     );
   }
   return (
     <div className="space-y-2">
+      {actualizaFacturacion && <AvisoFacturacion />}
       <p className="flex gap-2 rounded-md bg-secondary/60 p-3 text-xs text-muted-foreground">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>{EDICION_CUOTAS_SOLICITUD_TEXTOS.REGENERA}</span>
@@ -87,8 +107,9 @@ function AvisosContrato({ contrato }: { contrato: EdicionCuotasSolicitudResponse
 
 /**
  * "Editar cuotas" de la bandeja de Solicitudes (stands regulares), en panel lateral: fechas y montos de las cuotas
- * antes de que apruebe el Asociado. No pide adenda, no cambia el estado ni pasa a Facturacion. Al guardar se regenera
- * el contrato con las cuotas nuevas y, si estaba firmado, hay que firmarlo otra vez.
+ * antes de que apruebe el Asociado. No pide adenda ni cambia el estado. Al guardar se regenera el contrato con las
+ * cuotas nuevas y, si estaba firmado, hay que firmarlo otra vez. Si ya esta en Facturacion sin movimientos, tambien se
+ * reemplazan sus cuotas.
  */
 export function EditarCuotasSolicitudDialog({ solicitud, onOpenChange, onGuardado }: Props) {
   const [datos, setDatos] = useState<EdicionCuotasSolicitudResponseDTO | null>(null);
@@ -164,12 +185,13 @@ export function EditarCuotasSolicitudDialog({ solicitud, onOpenChange, onGuardad
         cuotas: nuevas.map((c) => ({ numero: c.numero, monto: c.monto, fechaVencimiento: c.fechaVencimiento ?? "" })),
         motivo: motivo.trim(),
       });
+      const mensaje = resultado.requiereNuevaFirma
+        ? "Cuotas actualizadas y contrato regenerado. Falta la nueva firma del cliente."
+        : resultado.contratoRegenerado
+          ? "Cuotas actualizadas y contrato regenerado."
+          : "Cuotas actualizadas.";
       toast.success(
-        resultado.requiereNuevaFirma
-          ? "Cuotas actualizadas y contrato regenerado. Falta la nueva firma del cliente."
-          : resultado.contratoRegenerado
-            ? "Cuotas actualizadas y contrato regenerado."
-            : "Cuotas actualizadas.",
+        resultado.facturacionActualizada ? `${mensaje} ${EDICION_CUOTAS_SOLICITUD_TEXTOS.FACTURACION_ACTUALIZADA}` : mensaje,
       );
       onGuardado?.();
       onOpenChange(false);
@@ -291,7 +313,7 @@ export function EditarCuotasSolicitudDialog({ solicitud, onOpenChange, onGuardad
                           />
                           <p className="text-right text-[10px] text-muted-foreground">{motivo.length}/{MAX_MOTIVO_EDICION_CUOTAS}</p>
                         </SeccionPanel>
-                        <AvisosContrato contrato={datos.contrato} />
+                        <AvisosContrato contrato={datos.contrato} actualizaFacturacion={datos.actualizaFacturacion} />
                       </>
                     )}
                   </TabsContent>
@@ -340,7 +362,7 @@ export function EditarCuotasSolicitudDialog({ solicitud, onOpenChange, onGuardad
                     <p className="text-xs text-foreground">{motivo.trim()}</p>
                   </SeccionPanel>
                   <SeccionPanel titulo="Contrato">
-                    <AvisosContrato contrato={datos.contrato} />
+                    <AvisosContrato contrato={datos.contrato} actualizaFacturacion={datos.actualizaFacturacion} />
                   </SeccionPanel>
                 </div>
                 <div className="flex shrink-0 gap-2 border-t border-border bg-background px-5 py-3">

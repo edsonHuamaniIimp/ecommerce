@@ -181,6 +181,15 @@ export interface NotificacionFacturaExterna {
   justificacion?: string | null;
 }
 
+/** Resultado de dar de baja una facturacion. */
+export interface BajaFacturacionResultado {
+  /**
+   * La solicitud (alquiler regular, sin pagos ni facturas) dejo de figurar en Facturacion: se limpio su estado de pago
+   * y la marca de facturacion anticipada, y vuelve a su etapa de revision en Solicitudes.
+   */
+  solicitudLiberada: boolean;
+}
+
 export interface IFacturacionRepository {
   listar(params: FacturacionListParams): Promise<FacturacionListResult>;
   /** Solicitudes aprobadas de la vista sin orden de pago (sin facturacion activa). */
@@ -201,7 +210,11 @@ export interface IFacturacionRepository {
   /** Registra el documento y el estado de pago notificados por el sistema de facturacion. */
   registrarNotificacionFactura(cuotaId: string, data: NotificacionFacturaExterna, createdBy: string): Promise<void>;
   actualizar(id: string, data: { tipo?: string; modoPago?: string }, createdBy: string): Promise<void>;
-  eliminar(id: string, createdBy: string): Promise<void>;
+  /**
+   * Da de baja la facturacion. Si era de un alquiler regular y no tenia movimientos (pagos, vouchers, facturas
+   * pedidas, programadas o emitidas, ni registro en el SIE), la solicitud tambien deja de figurar en Facturacion.
+   */
+  eliminar(id: string, createdBy: string): Promise<BajaFacturacionResultado>;
   eliminarCuota(cuotaId: string, createdBy: string): Promise<void>;
   /** true si la facturacion pertenece al cliente indicado. */
   esPropietario(facturacionId: string, ident: ClienteIdent): Promise<boolean>;

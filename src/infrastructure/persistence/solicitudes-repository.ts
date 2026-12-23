@@ -1,13 +1,13 @@
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/server/db";
-import type { EdicionCuotasSolicitudData, ISolicitudesRepository, OpcionesOrdenPago, PaisConteo, SolicitudCuotaVersionRow, SolicitudesListParams, SolicitudesPaginatedResult } from "@/domain/ports/solicitudes-repository";
+import type { CronogramaFacturacionSolicitud, EdicionCuotasSolicitudData, EdicionCuotasSolicitudResultado, ISolicitudesRepository, OpcionesOrdenPago, PaisConteo, SolicitudCuotaVersionRow, SolicitudesListParams, SolicitudesPaginatedResult } from "@/domain/ports/solicitudes-repository";
 import { CUOTA_CON_MOVIMIENTO } from "@/infrastructure/persistence/facturacion-movimientos";
 import type { SolicitudRow, RevisionEntity, RevisionHistorialEntity, ReevaluacionEntity, PlanCuotasSolicitud, DatosFacturacionSolicitud } from "@/domain/models/entities";
 import type { SolicitudAuspicioEntity, SolicitudAuspicioInput } from "@/domain/models/solicitud-auspicio";
 import type { EmpresasContratoPersistir } from "@/domain/models/empresas-contrato";
 import { DomainError } from "@/domain/errors/domain-error";
-import { ACCIONES_FACTURACION, ADMIN_USER_ID, API_ERROR_CODES, MENSAJE_ORDEN_PAGO_SOLICITUD_DADA_DE_BAJA, MOTIVOS_EDICION_CUOTAS_SOLICITUD, MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES, MOTIVOS_EMPRESAS_CONTRATO, MOTIVOS_EMPRESAS_CONTRATO_MENSAJES, REVISION_AREAS, RESULTADOS_APROBACION, ESTADOS_SOLICITUD, ESTADOS_REVISION, ESTADOS_REEVALUACION, ESTADOS_CIERRE_SGC, ESTADOS_CUOTA, ESTADOS_STAND, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_FACTURACION, IDIOMAS, IIMP_NUMERO_SOLICITUD_PREFIJO, MODOS_PAGO, TIPOS_FACTURACION, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ORIGENES_DOCUMENTO, MONEDAS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_TIPO, normalizarCategorias, type ContratoTitular, type MotivoEmpresasContrato, type MotivoEdicionCuotasSolicitud, type SolicitudesFiltroTipo } from "@/lib/shared/constants";
+import { ACCIONES_FACTURACION, ADMIN_USER_ID, API_ERROR_CODES, MENSAJE_ORDEN_PAGO_SOLICITUD_DADA_DE_BAJA, MOTIVOS_EDICION_CUOTAS_SOLICITUD, MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES, MOTIVOS_EMPRESAS_CONTRATO, MOTIVOS_EMPRESAS_CONTRATO_MENSAJES, REVISION_AREAS, RESULTADOS_APROBACION, ESTADOS_SOLICITUD, ESTADOS_REVISION, ESTADOS_REEVALUACION, ESTADOS_CIERRE_SGC, ESTADOS_CUOTA, ESTADOS_STAND, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_PAGO_SOLICITUD, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA_ACTIVOS, IDIOMAS, ORIGEN_EDICION_CUOTAS_SOLICITUDES, IIMP_NUMERO_SOLICITUD_PREFIJO, MODOS_PAGO, TIPOS_FACTURACION, TIPOS_DOCUMENTO_SOLICITUD, TIPOS_SOLICITUD, ORIGENES_DOCUMENTO, MONEDAS, SGC_LIFECYCLE_STATUSES, SOLICITUDES_FILTRO_CONTRATO, SOLICITUDES_FILTRO_SGC, SOLICITUDES_FILTRO_TIPO, normalizarCategorias, type ContratoTitular, type MotivoEmpresasContrato, type MotivoEdicionCuotasSolicitud, type SolicitudesFiltroTipo } from "@/lib/shared/constants";
 import { esContratoTitular } from "@/lib/shared/utils/contrato-titular";
 import { admiteEmpresasContrato, contratoPabellonFirmado } from "@/lib/shared/utils/empresas-contrato";
 import { getAppUrl } from "@/lib/server/app-url";
@@ -19,7 +19,7 @@ import { resolverPrecioStand } from "@/lib/shared/utils/precio-stand";
 import { areaComercialStand } from "@/lib/shared/utils/tipo-stand";
 import { sumarMontos } from "@/lib/shared/utils/importes";
 import { validarPlanFacturacion } from "@/lib/shared/utils/cuotas";
-import { mismoCronograma, planConCuotasVigentes, type CuotaCronograma } from "@/lib/shared/utils/edicion-cuotas";
+import { cambiosCronograma, mismaCuota, mismoCronograma, planConCuotasVigentes, type CuotaCronograma } from "@/lib/shared/utils/edicion-cuotas";
 import { convertirNeto, simboloMoneda } from "@/lib/shared/utils/moneda";
 import { documentoDesdeEmailProvisional } from "@/lib/shared/utils/email";
 import { usuariosDeEmpresa } from "@/infrastructure/persistence/empresa-usuarios";
@@ -35,11 +35,119 @@ type SolicitudConRelaciones = Prisma.SolicitudGetPayload<{
     revisiones: true;
     reevaluaciones: true;
     docsAdjuntos: true;
-    facturaciones: true;
+    facturaciones: { include: { _count: { select: { cuotas: true } } } };
     sgcExpediente: { include: { _count: { select: { documentos: true } } } };
-    _count: { select: { docsAdjuntos: true } };
+    _count: { select: { docsAdjuntos: true; facturacionesProgramadas: true; facturacionIntentos: true } };
   };
 }>;
+
+/** Por facturacion: cuantas cuotas ya tienen movimiento (decide si el cronograma aun cambia desde Solicitudes). */
+const FACTURACION_CON_CONTEO_MOVIMIENTO = {
+  _count: { select: { cuotas: { where: CUOTA_CON_MOVIMIENTO } } },
+} satisfies Prisma.FacturacionInclude;
+
+/** Facturas programadas que aun pueden ejecutarse: cuentan como factura ya pedida. */
+const PROGRAMADAS_ACTIVAS = { where: { estado: { in: [...ESTADOS_FACTURACION_PROGRAMADA_ACTIVOS] } } };
+
+/**
+ * La facturacion activa ya tiene movimientos: una cuota pagada, con voucher, con factura pedida o emitida, una factura
+ * programada o intentada (aunque el SIE la rechazara), el registro en el SIE, la facturacion cerrada o mas de una
+ * activa. Con alguno, las cuotas ya no se cambian desde Solicitudes.
+ */
+function conMovimientoEnFacturacion(row: SolicitudConRelaciones): boolean {
+  const activas = row.facturaciones.filter((f) => f.flgActivo);
+  return (
+    activas.length > 1 ||
+    activas.some((f) => f.estado !== ESTADOS_FACTURACION.PENDIENTE || f._count.cuotas > 0) ||
+    row._count.facturacionesProgramadas > 0 ||
+    row._count.facturacionIntentos > 0 ||
+    Boolean(row.iimpContrato)
+  );
+}
+
+/** Cuota guardada (facturacion_cuota) en la forma del cronograma: monto numerico y fecha AAAA-MM-DD. */
+function aCuotaCronograma(c: { numero: number; monto: Prisma.Decimal | number; fechaVencimiento: Date | null }): CuotaCronograma {
+  return {
+    numero: c.numero,
+    monto: Number(c.monto),
+    fechaVencimiento: c.fechaVencimiento ? c.fechaVencimiento.toISOString().slice(0, 10) : null,
+  };
+}
+
+/** La facturacion activa ya tiene movimientos: sus cuotas no se cambian desde Solicitudes. */
+const FACTURACION_CON_MOVIMIENTO = Symbol("facturacion-con-movimiento");
+
+/** Facturacion activa sin movimientos, con sus cuotas ya bloqueadas (FOR UPDATE) dentro de la transaccion. */
+interface FacturacionSinMovimiento {
+  id: string;
+  cuotas: Array<{ id: string; numero: number; monto: Prisma.Decimal; fechaVencimiento: Date | null }>;
+}
+
+/**
+ * Dentro de la transaccion de "Editar cuotas" (Solicitudes): `null` si la solicitud no esta en Facturacion; la
+ * facturacion con sus cuotas bloqueadas si no tiene ningun movimiento; `FACTURACION_CON_MOVIMIENTO` si ya lo tiene.
+ * Se lee con el lock puesto: entre la vista previa y el guardado el cliente pudo pagar o pedir su factura.
+ */
+async function facturacionSinMovimientoBloqueada(
+  tx: Prisma.TransactionClient,
+  solicitudId: string,
+  actual: { estadoPago: string | null; iimpContrato: string | null; facturaciones: Array<{ id: string }> },
+): Promise<FacturacionSinMovimiento | null | typeof FACTURACION_CON_MOVIMIENTO> {
+  const id = actual.facturaciones[0]?.id;
+  if (!id) return actual.estadoPago ? FACTURACION_CON_MOVIMIENTO : null;
+  if (actual.facturaciones.length > 1 || actual.iimpContrato || actual.estadoPago === ESTADOS_PAGO_SOLICITUD.PAGADO) {
+    return FACTURACION_CON_MOVIMIENTO;
+  }
+  /* Igual que "Editar cuotas" de Facturacion: el lock de las cuotas detiene, hasta el commit, el pago, el voucher y
+     la solicitud de factura de esas cuotas. */
+  await tx.$queryRaw`SELECT id FROM facturacion WHERE id = ${id} FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM facturacion_cuota WHERE facturacion_id = ${id} FOR UPDATE`;
+  const facturacion = await tx.facturacion.findUnique({
+    where: { id },
+    select: {
+      estado: true,
+      cuotas: { orderBy: { numero: "asc" }, select: { id: true, numero: true, monto: true, fechaVencimiento: true } },
+      _count: { select: { cuotas: { where: CUOTA_CON_MOVIMIENTO } } },
+    },
+  });
+  if (!facturacion || facturacion.estado !== ESTADOS_FACTURACION.PENDIENTE || facturacion._count.cuotas > 0) {
+    return FACTURACION_CON_MOVIMIENTO;
+  }
+  const programadas = await tx.facturacionProgramada.count({
+    where: { solicitudId, estado: { in: [...ESTADOS_FACTURACION_PROGRAMADA_ACTIVOS] } },
+  });
+  const intentos = await tx.facturacionSolicitudIntento.count({ where: { solicitudId } });
+  if (programadas > 0 || intentos > 0) return FACTURACION_CON_MOVIMIENTO;
+  return { id, cuotas: facturacion.cuotas };
+}
+
+/**
+ * Deja las cuotas de la facturacion iguales al cronograma nuevo: cambia monto y fecha por numero, agrega las nuevas y
+ * quita las que sobran. Solo se usa sin movimientos (ninguna cuota pagada, con voucher, factura pedida o programada).
+ */
+async function reemplazarCuotasFacturacion(
+  tx: Prisma.TransactionClient,
+  facturacion: FacturacionSinMovimiento,
+  nuevas: CuotaCronograma[],
+): Promise<void> {
+  const fecha = (c: CuotaCronograma) => (c.fechaVencimiento ? dateUtils.toDate(c.fechaVencimiento) : null);
+  const porNumero = new Map(nuevas.map((c) => [c.numero, c]));
+  for (const vigente of facturacion.cuotas) {
+    const nueva = porNumero.get(vigente.numero);
+    if (!nueva) {
+      await tx.facturacionCuota.delete({ where: { id: vigente.id } });
+      continue;
+    }
+    if (mismaCuota(aCuotaCronograma(vigente), nueva)) continue;
+    await tx.facturacionCuota.update({ where: { id: vigente.id }, data: { monto: nueva.monto, fechaVencimiento: fecha(nueva) } });
+  }
+  const existentes = new Set(facturacion.cuotas.map((c) => c.numero));
+  for (const nueva of nuevas.filter((c) => !existentes.has(c.numero))) {
+    await tx.facturacionCuota.create({
+      data: { facturacionId: facturacion.id, numero: nueva.numero, monto: nueva.monto, fechaVencimiento: fecha(nueva) },
+    });
+  }
+}
 
 interface RevisionRow {
   id: string;
@@ -553,6 +661,7 @@ async function mapRow(row: SolicitudConRelaciones): Promise<SolicitudRow> {
     revisionAsociado: revisiones.find((r) => r.area === REVISION_AREAS.ASOCIADO) ?? null,
     revisionLegal: revisiones.find((r) => r.area === REVISION_AREAS.LEGAL) ?? null,
     tieneFacturacion: row.facturaciones.length > 0,
+    facturacionConMovimiento: conMovimientoEnFacturacion(row),
     tipoFacturacion: row.facturaciones[0]?.tipo ?? null,
     facturacionId: row.facturaciones[0]?.id ?? null,
     facturacionAnticipadaAt: row.facturacionAnticipadaAt ?? null,
@@ -838,9 +947,9 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
       revisiones: true,
       reevaluaciones: { orderBy: { createdAt: "desc" as const } },
       docsAdjuntos: { where: { flgActivo: true } },
-      facturaciones: { where: { flgActivo: true } },
+      facturaciones: { where: { flgActivo: true }, include: FACTURACION_CON_CONTEO_MOVIMIENTO },
       sgcExpediente: { include: { _count: { select: { documentos: true } } } },
-      _count: { select: { docsAdjuntos: { where: { flgActivo: true } } } },
+      _count: { select: { docsAdjuntos: { where: { flgActivo: true } }, facturacionesProgramadas: PROGRAMADAS_ACTIVAS, facturacionIntentos: true } },
     } satisfies Prisma.SolicitudInclude;
 
     /*
@@ -957,9 +1066,9 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
         revisiones: true,
         reevaluaciones: { orderBy: { createdAt: "desc" } },
         docsAdjuntos: { where: { flgActivo: true } },
-        facturaciones: { where: { flgActivo: true } },
+        facturaciones: { where: { flgActivo: true }, include: FACTURACION_CON_CONTEO_MOVIMIENTO },
         sgcExpediente: { include: { _count: { select: { documentos: true } } } },
-        _count: { select: { docsAdjuntos: { where: { flgActivo: true } } } },
+        _count: { select: { docsAdjuntos: { where: { flgActivo: true } }, facturacionesProgramadas: PROGRAMADAS_ACTIVAS, facturacionIntentos: true } },
       },
     });
     const porId = new Map(rows.map((r) => [r.id, r]));
@@ -976,9 +1085,10 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
         revisiones: true,
         reevaluaciones: { orderBy: { createdAt: "desc" } },
         docsAdjuntos: { where: { flgActivo: true } },
-        facturaciones: true,
+        /* Igual que la bandeja: una facturacion dada de baja no cuenta (ni para "en Facturacion" ni para su enlace). */
+        facturaciones: { where: { flgActivo: true }, include: FACTURACION_CON_CONTEO_MOVIMIENTO },
         sgcExpediente: { include: { _count: { select: { documentos: true } } } },
-        _count: { select: { docsAdjuntos: { where: { flgActivo: true } } } },
+        _count: { select: { docsAdjuntos: { where: { flgActivo: true } }, facturacionesProgramadas: PROGRAMADAS_ACTIVAS, facturacionIntentos: true } },
       },
     });
     if (!row) return null;
@@ -1716,10 +1826,26 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
     }));
   }
 
-  async aplicarEdicionCuotas(
-    solicitudId: string,
-    data: EdicionCuotasSolicitudData,
-  ): Promise<{ versionVigente: number; firmasReemplazadas: number; firmaHabilitada: boolean }> {
+  async cronogramaFacturacion(solicitudId: string): Promise<CronogramaFacturacionSolicitud | null> {
+    const facturaciones = await prisma.facturacion.findMany({
+      where: { solicitudId, flgActivo: true },
+      take: 2,
+      select: {
+        id: true,
+        montoTotal: true,
+        cuotas: { orderBy: { numero: "asc" }, select: { numero: true, monto: true, fechaVencimiento: true } },
+      },
+    });
+    const [facturacion] = facturaciones;
+    if (!facturacion || facturaciones.length > 1) return null;
+    return {
+      facturacionId: facturacion.id,
+      total: Number(facturacion.montoTotal),
+      cuotas: facturacion.cuotas.map(aCuotaCronograma),
+    };
+  }
+
+  async aplicarEdicionCuotas(solicitudId: string, data: EdicionCuotasSolicitudData): Promise<EdicionCuotasSolicitudResultado> {
     return prisma.$transaction(async (tx) => {
       /* Dos cambios a la vez sobre la misma solicitud se ordenan: el segundo ve el cronograma del primero. */
       await tx.$queryRaw`SELECT id FROM solicitud WHERE id = ${solicitudId} FOR UPDATE`;
@@ -1729,6 +1855,7 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
           planCuotas: true,
           flgActivo: true,
           estadoPago: true,
+          iimpContrato: true,
           contratoHabilitado: true,
           revisiones: { where: { area: REVISION_AREAS.ASOCIADO }, select: { estado: true } },
           sgcExpediente: { select: { id: true } },
@@ -1742,13 +1869,20 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
         throw new DomainError(MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES[motivo], API_ERROR_CODES.CONFLICT, 409);
       };
       if (!actual.flgActivo) rechazar(MOTIVOS_EDICION_CUOTAS_SOLICITUD.DADA_DE_BAJA);
-      if (actual.facturaciones.length > 0 || actual.estadoPago) rechazar(MOTIVOS_EDICION_CUOTAS_SOLICITUD.EN_FACTURACION);
+      const facturacion = await facturacionSinMovimientoBloqueada(tx, solicitudId, actual);
+      if (facturacion === FACTURACION_CON_MOVIMIENTO) rechazar(MOTIVOS_EDICION_CUOTAS_SOLICITUD.EN_FACTURACION);
       if (actual.revisiones.some((r) => r.estado === RESULTADOS_APROBACION.APROBADO)) {
         rechazar(MOTIVOS_EDICION_CUOTAS_SOLICITUD.APROBADA_ASOCIADO);
       }
       if (actual.sgcExpediente) rechazar(MOTIVOS_EDICION_CUOTAS_SOLICITUD.EN_SGC);
+      const facturacionEditable = facturacion === FACTURACION_CON_MOVIMIENTO ? null : facturacion;
+      /* En Facturacion manda su cronograma (lo que ve el cliente); si no, el plan de la solicitud. */
       const planActual = (actual.planCuotas ?? null) as PlanCuotasSolicitud | null;
-      if (!mismoCronograma(planActual?.cuotas ?? [], data.anteriores)) {
+      const cronogramaActual =
+        facturacionEditable && facturacionEditable.cuotas.length > 0
+          ? facturacionEditable.cuotas.map(aCuotaCronograma)
+          : (planActual?.cuotas ?? []);
+      if (!mismoCronograma(cronogramaActual, data.anteriores)) {
         throw new DomainError("Las cuotas cambiaron mientras editabas. Vuelve a abrir el editor.", API_ERROR_CODES.CONFLICT, 409);
       }
 
@@ -1809,7 +1943,27 @@ export class SolicitudesPrismaRepository implements ISolicitudesRepository {
           createdBy: data.actor,
         },
       });
-      return { versionVigente: version + 1, firmasReemplazadas: firmas.count, firmaHabilitada };
+
+      /* En Facturacion sin movimientos: sus cuotas (Mis pagos y el envio al SIE) quedan iguales al plan nuevo. */
+      if (facturacionEditable) {
+        await reemplazarCuotasFacturacion(tx, facturacionEditable, data.nuevas);
+        const cambios = cambiosCronograma(cronogramaActual, data.nuevas).join("; ") || "sin cambios de montos ni fechas";
+        await tx.facturacionHistorial.create({
+          data: {
+            facturacionId: facturacionEditable.id,
+            accion: ACCIONES_FACTURACION.EDITAR_CUOTAS,
+            detalle: `Cuotas cambiadas desde Solicitudes (sin facturas ni pagos): ${cambios}. Motivo: ${data.motivo}`.slice(0, 500),
+            metadata: { origen: ORIGEN_EDICION_CUOTAS_SOLICITUDES, versionSolicitud: version, motivo: data.motivo } as never,
+            createdBy: data.actor,
+          },
+        });
+      }
+      return {
+        versionVigente: version + 1,
+        firmasReemplazadas: firmas.count,
+        firmaHabilitada,
+        facturacionActualizada: facturacionEditable !== null,
+      };
     });
   }
 

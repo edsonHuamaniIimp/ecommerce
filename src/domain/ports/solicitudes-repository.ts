@@ -30,6 +30,22 @@ export interface EdicionCuotasSolicitudData {
   actor: string;
 }
 
+/** Cronograma de la facturacion activa de una solicitud (lo que el cliente ve en Mis pagos). */
+export interface CronogramaFacturacionSolicitud {
+  facturacionId: string;
+  total: number;
+  cuotas: CuotaCronograma[];
+}
+
+/** Resultado de cambiar las cuotas desde Solicitudes. */
+export interface EdicionCuotasSolicitudResultado {
+  versionVigente: number;
+  firmasReemplazadas: number;
+  firmaHabilitada: boolean;
+  /** Tambien se reemplazaron las cuotas de la facturacion (estaba en Facturacion sin movimientos). */
+  facturacionActualizada: boolean;
+}
+
 export interface PaisConteo {
   /** Pais ISO alpha-2; null cuando la empresa no tiene pais. */
   pais: string | null;
@@ -172,16 +188,16 @@ export interface ISolicitudesRepository {
   guardarPlanCuotas(solicitudId: string, plan: PlanCuotasSolicitud): Promise<void>;
   /** Cambios del cronograma hechos desde Solicitudes, del mas antiguo al mas reciente. */
   versionesCuotas(solicitudId: string): Promise<SolicitudCuotaVersionRow[]>;
+  /** Cuotas vigentes de la unica facturacion activa de la solicitud; null si no hay (o hay mas de una). */
+  cronogramaFacturacion(solicitudId: string): Promise<CronogramaFacturacionSolicitud | null>;
   /**
    * Cambio de cuotas desde Solicitudes, en una sola transaccion: guarda el plan nuevo, reemplaza el contrato del
    * administrador, pasa al historial las firmas vigentes (quedan `reemplazado`), deja habilitada la firma si habia
-   * una y guarda la version anterior. No cambia el estado ni las revisiones. Falla con 409 si la solicitud avanzo o
-   * el cronograma cambio desde que se leyo.
+   * una y guarda la version anterior. Si la solicitud ya esta en Facturacion sin movimientos, tambien reemplaza las
+   * cuotas de la facturacion (con el `anteriores` leido de ella). No cambia el estado ni las revisiones. Falla con 409
+   * si la solicitud avanzo, la facturacion tuvo movimientos o el cronograma cambio desde que se leyo.
    */
-  aplicarEdicionCuotas(
-    solicitudId: string,
-    data: EdicionCuotasSolicitudData,
-  ): Promise<{ versionVigente: number; firmasReemplazadas: number; firmaHabilitada: boolean }>;
+  aplicarEdicionCuotas(solicitudId: string, data: EdicionCuotasSolicitudData): Promise<EdicionCuotasSolicitudResultado>;
   /**
    * Cambia la moneda de una solicitud sin cobranza, actualizando el snapshot del plan,
    * reemplazando contratos/firmas locales y devolviendo las revisiones a pendiente.

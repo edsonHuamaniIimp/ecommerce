@@ -1,16 +1,18 @@
 import { esSolicitudAdministrativa } from "@/lib/shared/utils/tipo-solicitud";
 import 'server-only';
+import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/server/db";
 import { usuariosDeEmpresa } from "@/infrastructure/persistence/empresa-usuarios";
 import { CUOTA_CON_MOVIMIENTO } from "@/infrastructure/persistence/facturacion-movimientos";
-import { ACCIONES_FACTURACION, API_ERROR_CODES, AUTORES_SISTEMA, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA, ESTADOS_CUOTA, ESTADOS_PAGO_EXTERNO, ESTADOS_PAGO_SOLICITUD, ESTADOS_REVISION, REQUERIMIENTOS_FACTURACION, VISTA_FACTURACION_TIPO } from "@/lib/shared/constants";
+import { ACCIONES_FACTURACION, API_ERROR_CODES, AUTORES_SISTEMA, BAJA_FACTURACION_TEXTOS, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA_ACTIVOS, ESTADOS_CUOTA, ESTADOS_PAGO_EXTERNO, ESTADOS_PAGO_SOLICITUD, ESTADOS_REVISION, REQUERIMIENTOS_FACTURACION, VISTA_FACTURACION_TIPO } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { pendienteAprobacionLegal } from "@/lib/shared/utils/facturacion-anticipada";
 import { DomainError } from "@/domain/errors/domain-error";
 import { bloqueoCuota, mensajeCuotaFija, mismaCuota, mismoCronograma, type CuotaCronograma, type DocumentoEdicionCuotas } from "@/lib/shared/utils/edicion-cuotas";
 import type { DivisionFacturaCuota } from "@/lib/shared/utils/division-factura-cuota";
 import type {
+  BajaFacturacionResultado,
   IFacturacionRepository,
   FacturacionRow,
   FacturacionListParams,
@@ -75,13 +77,6 @@ interface FacturacionRaw {
     stands: Array<{ gessStand: { standCode: string; empresa: string | null } | null }>;
   };
 }
-
-/** Facturas programadas que aun pueden ejecutarse (el cron reintenta las que fallaron). */
-const ESTADOS_PROGRAMADA_ACTIVOS = [
-  ESTADOS_FACTURACION_PROGRAMADA.PENDIENTE,
-  ESTADOS_FACTURACION_PROGRAMADA.PROCESANDO,
-  ESTADOS_FACTURACION_PROGRAMADA.ERROR,
-];
 
 const SOLICITUD_SELECT = {
   tipo: true,
@@ -182,6 +177,46 @@ function toRow(r: FacturacionRaw, empresasPorUsuario: ReadonlyMap<string, string
       montoSolicitado: Math.round((c.divisiones ?? []).reduce((total, d) => total + Number(d.monto), 0) * 100) / 100,
     })),
   };
+}
+
+/**
+ * Al dar de baja la facturacion de un alquiler regular sin movimientos, la solicitud deja de figurar en Facturacion:
+ * se limpia su estado de pago y la marca de facturacion anticipada, y vuelve a su etapa de revision. Si tiene pagos,
+ * vouchers, facturas (pedidas, programadas, intentadas o emitidas), registro en el SIE u otra facturacion activa, se
+ * queda como esta. La orden de pago automatica sigue sin recrear una facturacion dada de baja: vuelve a Facturacion con
+ * "Facturacion anticipada" o "Generar orden de pago".
+ */
+async function liberarSolicitudSinFacturacion(
+  tx: Prisma.TransactionClient,
+  facturacion: { id: string; solicitudId: string; estado: string; cuotasConMovimiento: number },
+): Promise<boolean> {
+  if (facturacion.estado === ESTADOS_FACTURACION.PAGADO || facturacion.cuotasConMovimiento > 0) return false;
+  const solicitud = await tx.solicitud.findUnique({
+    where: { id: facturacion.solicitudId },
+    select: { tipo: true, flgActivo: true, estadoPago: true, iimpContrato: true },
+  });
+  if (
+    !solicitud ||
+    !solicitud.flgActivo ||
+    esSolicitudAdministrativa(solicitud.tipo) ||
+    solicitud.iimpContrato ||
+    solicitud.estadoPago !== ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO
+  ) {
+    return false;
+  }
+  const otrasActivas = await tx.facturacion.count({
+    where: { solicitudId: facturacion.solicitudId, flgActivo: true, id: { not: facturacion.id } },
+  });
+  const programadas = await tx.facturacionProgramada.count({
+    where: { solicitudId: facturacion.solicitudId, estado: { in: [...ESTADOS_FACTURACION_PROGRAMADA_ACTIVOS] } },
+  });
+  const intentos = await tx.facturacionSolicitudIntento.count({ where: { solicitudId: facturacion.solicitudId } });
+  if (otrasActivas > 0 || programadas > 0 || intentos > 0) return false;
+  const liberada = await tx.solicitud.updateMany({
+    where: { id: facturacion.solicitudId, estadoPago: ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO, iimpContrato: null },
+    data: { estadoPago: null, facturacionAnticipadaAt: null, facturacionAnticipadaPor: null },
+  });
+  return liberada.count > 0;
 }
 
 /** OR de propiedad (userId / email) para filtrar facturaciones del cliente. */
@@ -543,10 +578,31 @@ export class FacturacionPrismaRepository implements IFacturacionRepository {
     }
   }
 
-  async eliminar(id: string, createdBy: string) {
-    await prisma.facturacion.update({ where: { id }, data: { flgActivo: false } });
-    await prisma.facturacionHistorial.create({
-      data: { facturacionId: id, accion: ACCIONES_FACTURACION.ELIMINAR, detalle: "Registro dado de baja", createdBy },
+  async eliminar(id: string, createdBy: string): Promise<BajaFacturacionResultado> {
+    return prisma.$transaction(async (tx) => {
+      /* Igual que "Editar cuotas": el lock detiene, hasta el commit, el pago, el voucher y la solicitud de factura. */
+      await tx.$queryRaw`SELECT id FROM facturacion WHERE id = ${id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM facturacion_cuota WHERE facturacion_id = ${id} FOR UPDATE`;
+      const facturacion = await tx.facturacion.update({
+        where: { id },
+        data: { flgActivo: false },
+        select: { id: true, solicitudId: true, estado: true, _count: { select: { cuotas: { where: CUOTA_CON_MOVIMIENTO } } } },
+      });
+      const solicitudLiberada = await liberarSolicitudSinFacturacion(tx, {
+        id: facturacion.id,
+        solicitudId: facturacion.solicitudId,
+        estado: facturacion.estado,
+        cuotasConMovimiento: facturacion._count.cuotas,
+      });
+      await tx.facturacionHistorial.create({
+        data: {
+          facturacionId: id,
+          accion: ACCIONES_FACTURACION.ELIMINAR,
+          detalle: solicitudLiberada ? BAJA_FACTURACION_TEXTOS.SOLICITUD_LIBERADA : BAJA_FACTURACION_TEXTOS.DADA_DE_BAJA,
+          createdBy,
+        },
+      });
+      return { solicitudLiberada };
     });
   }
 
@@ -750,7 +806,7 @@ export class FacturacionPrismaRepository implements IFacturacionRepository {
           }
           /* La factura programada apunta a la cuota por id (sin FK): quitarla dejaria al cron sin cuota que facturar. */
           const programadas = await tx.facturacionProgramada.count({
-            where: { cuotaId: vigente.id, estado: { in: ESTADOS_PROGRAMADA_ACTIVOS } },
+            where: { cuotaId: vigente.id, estado: { in: [...ESTADOS_FACTURACION_PROGRAMADA_ACTIVOS] } },
           });
           if (programadas > 0) {
             throw new DomainError(

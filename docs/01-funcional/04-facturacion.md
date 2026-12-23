@@ -69,7 +69,7 @@ Cuando omite la orden deja el aviso `[facturacion] Orden de pago automatica omit
 | Acción | Efecto en la `Facturacion` |
 |---|---|
 | Dar de baja la **solicitud** (`POST /api/solicitudes/baja`) | Libera los stands y da de baja su `Facturacion` **si no tiene movimientos**, en la misma transacción; historial "Registro dado de baja junto con su solicitud". Con movimientos la `Facturacion` sigue activa. |
-| Dar de baja la **Facturación** (bandeja de Facturación) | Baja lógica con historial "Registro dado de baja". La orden automática ya no la recrea; solo "Generar orden de pago". |
+| Dar de baja la **Facturación** (bandeja de Facturación) | Baja lógica con historial "Registro dado de baja". Si es de un stand regular (también la anticipada) **sin movimientos** (sin pagos, vouchers ni facturas pedidas, programadas, intentadas o emitidas, sin registro en el SIE y sin otra facturación activa), en la misma transacción la solicitud **deja de figurar en Facturación**: se limpian su estado de pago y la marca de anticipada, vuelve a su etapa de revisión y, antes de la aprobación del Asociado, se le pueden cambiar las cuotas desde Solicitudes. Historial: "Registro dado de baja. La solicitud ya no figura en Facturación y vuelve a Solicitudes". Con movimientos, PI o auspicios, la solicitud queda como estaba. La orden automática ya no la recrea; vuelve con "Facturación anticipada" o "Generar orden de pago". |
 
 - **Movimientos** de una cuota: estado `pagado`, voucher (`comprobante`), comprobante fiscal, factura
   emitida por el IIMP (`iimpEmitidaAt`) o factura solicitada al SIE (divisiones). Regla única en

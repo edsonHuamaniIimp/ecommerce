@@ -130,6 +130,8 @@ export interface SolicitudDTO {
   revisionAsociado: RevisionDTO | null;
   revisionLegal: RevisionDTO | null;
   tieneFacturacion: boolean;
+  /** La facturacion ya tiene factura solicitada o emitida, pago, voucher o registro en el SIE (cuotas fijas en Solicitudes). */
+  facturacionConMovimiento?: boolean;
   tipoFacturacion: string | null;
   facturacionId: string | null;
   /** Paso a Facturacion antes de la aprobacion del SGC (solo alquiler regular); null = flujo normal. */

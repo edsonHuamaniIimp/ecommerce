@@ -196,10 +196,15 @@ mostrando sus fechas.
 ### 6.1 Cambiar las cuotas desde Solicitudes
 
 En la bandeja de Solicitudes (stands regulares) el botón **Editar cuotas** cambia fechas y montos **antes de que
-apruebe el Asociado**, sin adenda. El total no cambia, la solicitud conserva su estado y no pasa a Facturación.
+apruebe el Asociado**, sin adenda. El total no cambia y la solicitud conserva su estado.
 
-- **Cuándo:** solicitud activa, no rechazada, sin aprobación del Asociado, fuera del SGC y sin Facturación. Con
-  Facturación creada (también la anticipada), las cuotas se cambian en Facturación, con adenda.
+- **Cuándo:** solicitud activa, no rechazada, sin aprobación del Asociado y fuera del SGC.
+- **Ya en Facturación (también la anticipada):** se puede mientras no tenga movimientos: ninguna cuota pagada, con
+  voucher o con factura solicitada, programada, intentada (aunque el SIE la rechazara) o emitida, sin registro en el
+  SIE y con la facturación pendiente. El editor parte de las cuotas de Facturación y, al guardar, también las
+  reemplaza (lo que el cliente ve en Mis pagos); el cambio queda en el historial de Facturación. Si al guardar alguien
+  ya pagó o pidió la factura, no se cambia nada. Con movimientos, las cuotas se cambian en Facturación, con adenda.
+  Si el total de Facturación no coincide con el de la solicitud, tampoco se edita desde aquí.
 - **Reglas:** de 1 a 9 cuotas, porcentajes enteros (la última recibe el saldo), fechas ascendentes, una fecha nueva vence
   entre hoy y el 15/07/2027, motivo obligatorio.
 - **Contrato:** se genera uno nuevo con esas cuotas. Si ya estaba firmado, esa firma pasa al historial y hace falta

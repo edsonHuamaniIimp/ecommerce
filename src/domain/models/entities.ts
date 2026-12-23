@@ -327,6 +327,11 @@ export interface SolicitudRow {
   revisionAsociado: RevisionEntity | null;
   revisionLegal: RevisionEntity | null;
   tieneFacturacion: boolean;
+  /**
+   * La facturacion activa ya tiene movimientos (factura solicitada, programada, intentada o emitida, pago, voucher,
+   * registro en el SIE o facturacion cerrada): sus cuotas ya no se cambian desde Solicitudes.
+   */
+  facturacionConMovimiento?: boolean;
   tipoFacturacion: string | null;
   facturacionId: string | null;
   /** Paso a Facturacion antes de la aprobacion del SGC (solo alquiler regular); null = flujo normal. */

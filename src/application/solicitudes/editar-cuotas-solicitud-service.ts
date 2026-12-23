@@ -1,5 +1,5 @@
 import type { SolicitudRow } from "@/domain/models/entities";
-import type { ISolicitudesRepository, SolicitudCuotaVersionRow } from "@/domain/ports/solicitudes-repository";
+import type { CronogramaFacturacionSolicitud, ISolicitudesRepository, SolicitudCuotaVersionRow } from "@/domain/ports/solicitudes-repository";
 import type { ContratoApplicationService } from "@/application/contratos/contrato-service";
 import { DomainError } from "@/lib/server/router";
 import { ALERTA_CLAVES } from "@/lib/shared/alert-templates";
@@ -9,11 +9,13 @@ import {
   MAX_MOTIVO_EDICION_CUOTAS,
   MIN_MOTIVO_EDICION_CUOTAS,
   MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES,
+  TOLERANCIA_TOTAL_CUOTAS,
 } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { cambiosCronograma, fechaCuota, mismoCronograma, validarCronogramaNuevo, type CuotaCronograma } from "@/lib/shared/utils/edicion-cuotas";
 import {
   efectoContratoEdicionCuotas,
+  mensajeTotalFacturacionDistinto,
   motivoNoEditarCuotasSolicitud,
   porcentajesCronogramaSolicitud,
   puedeEditarCuotasSolicitud,
@@ -27,7 +29,7 @@ import type {
   EditarCuotasSolicitudResponseDTO,
 } from "@/types/dto/solicitudes/editar-cuotas-solicitud-response.dto";
 
-type Repo = Pick<ISolicitudesRepository, "detalle" | "versionesCuotas" | "aplicarEdicionCuotas" | "crearAlertaReserva">;
+type Repo = Pick<ISolicitudesRepository, "detalle" | "versionesCuotas" | "cronogramaFacturacion" | "aplicarEdicionCuotas" | "crearAlertaReserva">;
 type Contratos = Pick<ContratoApplicationService, "prepararCambioCuotas">;
 
 /** Quien pide la operacion. */
@@ -57,8 +59,9 @@ function aVersionDTO(v: SolicitudCuotaVersionRow): VersionCuotasDTO {
  * "Editar cuotas" de la bandeja de Solicitudes (stands regulares): cambia fechas y montos del plan de la solicitud
  * antes de que apruebe el Asociado, sin adenda. El total no cambia, la solicitud conserva su estado y no pasa a
  * Facturacion. El contrato se regenera con las cuotas nuevas; si ya estaba firmado, esa firma pasa al historial y se
- * necesita una nueva, para que contrato y Facturacion digan lo mismo. Con la solicitud ya en Facturacion, las cuotas
- * se cambian alli (`EditarCuotasFacturacionApplicationService`, con adenda).
+ * necesita una nueva, para que contrato y Facturacion digan lo mismo. Si la solicitud ya esta en Facturacion pero sin
+ * movimientos (ninguna factura solicitada o emitida, pago ni voucher), parte de las cuotas de Facturacion y tambien las
+ * reemplaza; con movimientos se cambian alli (`EditarCuotasFacturacionApplicationService`, con adenda).
  */
 export class EditarCuotasSolicitudApplicationService {
   constructor(
@@ -68,20 +71,21 @@ export class EditarCuotasSolicitudApplicationService {
 
   async obtener(solicitudId: string, actor: ActorEdicionCuotas): Promise<EdicionCuotasSolicitudResponseDTO> {
     const detalle = await this.cargar(solicitudId, actor);
-    const versiones = await this.repo.versionesCuotas(solicitudId);
-    const motivo = motivoNoEditarCuotasSolicitud(detalle);
-    const vigentes = this.cuotasVigentes(detalle);
+    const [versiones, facturacion] = await Promise.all([this.repo.versionesCuotas(solicitudId), this.facturacionDe(detalle)]);
+    const motivo = this.motivoBloqueo(detalle, facturacion);
+    const vigentes = this.cuotasVigentes(detalle, facturacion);
     return {
       solicitudId,
       moneda: detalle.planCuotas?.moneda ?? detalle.moneda ?? "",
       total: this.total(detalle),
       versionVigente: (versiones.at(-1)?.version ?? 0) + 1,
       editable: motivo === null,
-      motivoNoEditable: motivo ? MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES[motivo] : null,
+      motivoNoEditable: motivo,
       porcentajeEntero: cuotasConPorcentajeEntero(detalle.tipo),
       cuotas: vigentes.map((c) => ({ ...c, estado: ESTADOS_CUOTA.PENDIENTE, bloqueo: null })),
       versiones: versiones.map(aVersionDTO),
       contrato: efectoContratoEdicionCuotas(detalle.docsAdjuntos),
+      actualizaFacturacion: facturacion !== null,
     };
   }
 
@@ -92,10 +96,9 @@ export class EditarCuotasSolicitudApplicationService {
 
   async aplicar(body: EditarCuotasSolicitudRequestDTO, actor: ActorEdicionCuotas): Promise<EditarCuotasSolicitudResponseDTO> {
     const detalle = await this.cargar(body.solicitudId, actor);
-    const motivoBloqueo = motivoNoEditarCuotasSolicitud(detalle);
-    if (motivoBloqueo) {
-      throw new DomainError(MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES[motivoBloqueo], API_ERROR_CODES.CONFLICT, 409);
-    }
+    const facturacion = await this.facturacionDe(detalle);
+    const motivoBloqueo = this.motivoBloqueo(detalle, facturacion);
+    if (motivoBloqueo) throw new DomainError(motivoBloqueo, API_ERROR_CODES.CONFLICT, 409);
 
     const motivo = body.motivo.trim();
     if (motivo.length < MIN_MOTIVO_EDICION_CUOTAS || motivo.length > MAX_MOTIVO_EDICION_CUOTAS) {
@@ -107,7 +110,7 @@ export class EditarCuotasSolicitudApplicationService {
     }
 
     const total = this.total(detalle);
-    const anteriores = this.cuotasVigentes(detalle);
+    const anteriores = this.cuotasVigentes(detalle, facturacion);
     const nuevas: CuotaCronograma[] = [...body.cuotas]
       .sort((a, b) => a.numero - b.numero)
       .map((c) => ({ numero: c.numero, monto: c.monto, fechaVencimiento: fechaCuota(c.fechaVencimiento) }));
@@ -169,6 +172,7 @@ export class EditarCuotasSolicitudApplicationService {
       cambios: cambiosCronograma(anteriores, definitivas),
       contratoRegenerado: contrato !== null,
       requiereNuevaFirma: resultado.firmasReemplazadas > 0,
+      facturacionActualizada: resultado.facturacionActualizada,
     };
   }
 
@@ -181,7 +185,28 @@ export class EditarCuotasSolicitudApplicationService {
     return detalle;
   }
 
-  private cuotasVigentes(detalle: SolicitudRow): CuotaCronograma[] {
+  /** Cronograma de Facturacion cuando la solicitud ya paso alli; null si no paso. */
+  private async facturacionDe(detalle: SolicitudRow): Promise<CronogramaFacturacionSolicitud | null> {
+    if (!detalle.tieneFacturacion) return null;
+    return this.repo.cronogramaFacturacion(detalle.id);
+  }
+
+  /** Por que no se puede editar, en lenguaje de usuario; null si se puede. */
+  private motivoBloqueo(detalle: SolicitudRow, facturacion: CronogramaFacturacionSolicitud | null): string | null {
+    const motivo = motivoNoEditarCuotasSolicitud(detalle);
+    if (motivo) return MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES[motivo];
+    const total = this.total(detalle);
+    if (facturacion && Math.abs(facturacion.total - total) > TOLERANCIA_TOTAL_CUOTAS) {
+      return mensajeTotalFacturacionDistinto(facturacion.total, total);
+    }
+    return null;
+  }
+
+  /** Cuotas vigentes: las de Facturacion si ya paso alli (lo que ve el cliente); si no (o no tiene cuotas), las del plan. */
+  private cuotasVigentes(detalle: SolicitudRow, facturacion: CronogramaFacturacionSolicitud | null): CuotaCronograma[] {
+    if (facturacion && facturacion.cuotas.length > 0) {
+      return [...facturacion.cuotas].sort((a, b) => a.numero - b.numero);
+    }
     return [...(detalle.planCuotas?.cuotas ?? [])]
       .sort((a, b) => a.numero - b.numero)
       .map((c) => ({ numero: c.numero, monto: c.monto, fechaVencimiento: fechaCuota(c.fechaVencimiento) }));

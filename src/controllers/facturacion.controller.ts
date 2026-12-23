@@ -16,7 +16,7 @@ import { construirExcelErroresSie } from "@/lib/server/errores-sie-excel";
 import { aErroresSieResponseDTO } from "@/lib/shared/mappers/errores-sie";
 import type { RequisitosFacturacionInput } from "@/application/facturacion-iimp/solicitar-factura-service";
 import type { ReservaIimpArchivoInput } from "@/domain/ports/reserva-iimp-client";
-import type { ActualizarDatosFacturacionRequestDTO, AdjuntarComprobanteFiscalRequestDTO, EditarCuotasRequestDTO, EnviarRecordatoriosRequestDTO } from "@/types/dto/facturacion";
+import type { ActualizarDatosFacturacionRequestDTO, AdjuntarComprobanteFiscalRequestDTO, EditarCuotasRequestDTO, EliminarFacturacionResponseDTO, EnviarRecordatoriosRequestDTO } from "@/types/dto/facturacion";
 
 const service = services.facturacion;
 const estadisticasService = new FacturacionEstadisticasApplicationService(facturacionRepo, services.facturacionProgramada);
@@ -366,8 +366,9 @@ export const facturacionController = {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     if (!id) return error(API_ERROR_CODES.VALIDATION, "id requerido", 400);
-    await service.eliminar(id, session.email);
-    return success({ ok: true });
+    const { solicitudLiberada } = await service.eliminar(id, session.email);
+    const respuesta: EliminarFacturacionResponseDTO = { ok: true, solicitudLiberada };
+    return success(respuesta);
   },
 
   async eliminarCuota(request: Request): Promise<NextResponse> {

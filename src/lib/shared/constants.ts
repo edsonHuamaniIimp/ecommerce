@@ -1814,6 +1814,19 @@ export const FACTURACION_ANTICIPADA_TEXTOS = {
   ERROR: "No se pudo pasar la solicitud a Facturación.",
 } as const;
 
+/** Textos de la baja de una facturacion (bandeja de Facturacion, historial y respuesta de la API). */
+export const BAJA_FACTURACION_TEXTOS = {
+  TITULO: "Dar de baja",
+  DESCRIPCION:
+    "El registro será dado de baja. Si es un stand regular sin pagos, vouchers ni facturas, la solicitud deja de figurar en Facturación y vuelve a su etapa de revisión en Solicitudes (podrá pasar otra vez con Facturación anticipada o Generar orden de pago). Esta acción no se puede deshacer.",
+  CONFIRMAR: "Dar de baja",
+  /** Historial y aviso cuando solo se da de baja el registro. */
+  DADA_DE_BAJA: "Registro dado de baja",
+  /** Historial y aviso cuando la solicitud tambien deja de figurar en Facturacion. */
+  SOLICITUD_LIBERADA: "Registro dado de baja. La solicitud ya no figura en Facturación y vuelve a Solicitudes",
+  ERROR: "No se pudo dar de baja el registro.",
+} as const;
+
 /** Estado del contrato firmado vigente de una solicitud (contrato del sistema vs firma del cliente). */
 export const ESTADOS_FIRMA_CONTRATO = {
   SIN_CONTRATO: "sin_contrato",
@@ -2234,7 +2247,7 @@ export const MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES: Record<MotivoEdicionCuot
   [MOTIVOS_EDICION_CUOTAS_SOLICITUD.DADA_DE_BAJA]: "La solicitud está dada de baja.",
   [MOTIVOS_EDICION_CUOTAS_SOLICITUD.RECHAZADA]: "La solicitud está rechazada.",
   [MOTIVOS_EDICION_CUOTAS_SOLICITUD.EN_FACTURACION]:
-    "La solicitud ya está en Facturación: sus cuotas se cambian desde Facturación, con adenda.",
+    "La solicitud ya tiene movimientos en Facturación (factura solicitada o emitida, pago, voucher o registro en el SIE): sus cuotas ya no se cambian desde Solicitudes.",
   [MOTIVOS_EDICION_CUOTAS_SOLICITUD.APROBADA_ASOCIADO]:
     "La solicitud ya fue aprobada por el Asociado: sus cuotas ya no se cambian desde Solicitudes.",
   [MOTIVOS_EDICION_CUOTAS_SOLICITUD.EN_SGC]:
@@ -2242,11 +2255,17 @@ export const MOTIVOS_EDICION_CUOTAS_SOLICITUD_MENSAJES: Record<MotivoEdicionCuot
   [MOTIVOS_EDICION_CUOTAS_SOLICITUD.SIN_CRONOGRAMA]: "La solicitud no tiene un cronograma de cuotas guardado.",
 };
 
+/** Origen (metadata del historial de Facturacion) de un cambio de cuotas hecho desde la bandeja de Solicitudes. */
+export const ORIGEN_EDICION_CUOTAS_SOLICITUDES = "solicitudes";
+
 /** Textos del editor de cuotas de la bandeja de Solicitudes. */
 export const EDICION_CUOTAS_SOLICITUD_TEXTOS = {
   ACCION: "Editar cuotas",
   DESCRIPCION:
-    "Cambia fechas y montos de las cuotas. El total no cambia, la solicitud sigue en su mismo estado y no pasa a Facturación.",
+    "Cambia fechas y montos de las cuotas. El total no cambia y la solicitud sigue en su mismo estado.",
+  FACTURACION:
+    "La solicitud ya está en Facturación, sin facturas ni pagos: el cronograma nuevo también reemplaza las cuotas de Facturación y las que el cliente ve en Mis pagos.",
+  FACTURACION_ACTUALIZADA: "También se actualizaron las cuotas de Facturación.",
   SIN_CONTRATO: "La solicitud aún no tiene contrato: solo se guardará el cronograma nuevo.",
   REGENERA: "Al guardar se genera un contrato nuevo con estas cuotas; el anterior queda en el historial de documentos.",
   FIRMA_ANTERIOR:
@@ -2267,6 +2286,13 @@ export const ESTADOS_FACTURACION_PROGRAMADA = {
 
 export type EstadoFacturacionProgramada =
   (typeof ESTADOS_FACTURACION_PROGRAMADA)[keyof typeof ESTADOS_FACTURACION_PROGRAMADA];
+
+/** Facturas programadas que aun pueden ejecutarse (el cron reintenta las que fallaron). */
+export const ESTADOS_FACTURACION_PROGRAMADA_ACTIVOS: readonly EstadoFacturacionProgramada[] = [
+  ESTADOS_FACTURACION_PROGRAMADA.PENDIENTE,
+  ESTADOS_FACTURACION_PROGRAMADA.PROCESANDO,
+  ESTADOS_FACTURACION_PROGRAMADA.ERROR,
+];
 
 /** Minutos en `procesando` tras los que una tarea programada se considera atascada y vuelve a `pendiente`. */
 export const MINUTOS_FACTURACION_PROGRAMADA_ATASCADA = 15;

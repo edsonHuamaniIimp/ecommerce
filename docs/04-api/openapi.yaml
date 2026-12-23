@@ -1728,6 +1728,45 @@ paths:
           description: Cuota no encontrada
         "409":
           description: La cuota no esta pagada
+  /facturacion/eliminar:
+    delete:
+      tags: [Facturacion]
+      summary: Da de baja una facturación (baja lógica)
+      description: >-
+        Pone `flg_activo = false` y deja el historial. En la misma transacción, con la facturación y sus cuotas
+        bloqueadas: si es de un stand regular (también la facturación anticipada) y no tiene movimientos (ninguna cuota
+        pagada, con voucher, factura pedida o emitida; sin factura programada ni intentada, sin registro en el SIE y sin
+        otra facturación activa), la solicitud deja de figurar en Facturación: se limpian `estado_pago` y la marca de
+        facturación anticipada y vuelve a su etapa de revisión en Solicitudes. Con movimientos, PI o auspicios, la
+        solicitud queda como estaba. La orden de pago automática no recrea una facturación dada de baja: vuelve con
+        "Facturación anticipada" o "Generar orden de pago". Permiso: `facturacion:view` o `admin:full`.
+      parameters:
+        - in: query
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Dada de baja
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      ok: { type: boolean }
+                      solicitudLiberada:
+                        type: boolean
+                        description: La solicitud dejó de figurar en Facturación y vuelve a Solicitudes
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          description: No autorizado
+        "403":
+          description: Sin permiso
   /facturacion/editar-cuotas:
     get:
       tags: [Facturacion]
@@ -2614,13 +2653,16 @@ paths:
   /solicitudes/editar-cuotas:
     get:
       tags: [Solicitudes]
-      summary: Editor de cuotas de una solicitud regular (antes de Facturación)
+      summary: Editor de cuotas de una solicitud regular (antes de la aprobación del Asociado)
       description: >-
-        Devuelve el cronograma vigente del plan de la solicitud (`solicitud.plan_cuotas`), si se puede editar, el
-        historial de cambios y qué pasa con el contrato al guardar. Editable solo en solicitudes regulares activas,
-        antes de que apruebe el Asociado, fuera del SGC y sin Facturación (con Facturación creada, también la
-        anticipada, se usa `/facturacion/editar-cuotas` con adenda). Permisos: `admin:full`, `solicitudes:upload` o
-        revisor Asociado.
+        Devuelve el cronograma vigente, si se puede editar, el historial de cambios y qué pasa con el contrato al
+        guardar. El cronograma es el plan de la solicitud (`solicitud.plan_cuotas`) o, si ya pasó a Facturación, el de
+        `facturacion_cuota` (lo que el cliente ve en Mis pagos). Editable solo en solicitudes regulares activas, antes de
+        que apruebe el Asociado y fuera del SGC. En Facturación (también la anticipada) solo mientras no tenga
+        movimientos: ninguna cuota pagada, con voucher o con factura solicitada, programada, intentada o emitida, sin
+        registro en el SIE y con la facturación pendiente; con movimientos se usa `/facturacion/editar-cuotas` con
+        adenda. Si el total de Facturación no coincide con el del plan, no es editable. Permisos: `admin:full`,
+        `solicitudes:upload` o revisor Asociado.
       parameters:
         - in: query
           name: id
@@ -2678,6 +2720,9 @@ paths:
                           regenera: { type: boolean, description: Se generará un contrato nuevo con las cuotas }
                           firmado: { type: boolean, description: Hay una firma vigente que pasará al historial }
                           subidoComoArchivo: { type: boolean, description: El contrato vigente no salió de la plantilla }
+                      actualizaFacturacion:
+                        type: boolean
+                        description: Ya está en Facturación sin movimientos; al guardar también se reemplazan sus cuotas
         "400":
           $ref: "#/components/responses/ValidationError"
         "401":
@@ -2691,7 +2736,10 @@ paths:
       summary: Cambia las cuotas de una solicitud regular y regenera el contrato
       description: >-
         Reemplaza el cronograma del plan de la solicitud (fechas, montos, agregar o quitar cuotas), sin adenda. No
-        cambia el estado ni las revisiones y no pasa a Facturación. Reglas: mismo total, de 1 a 9 cuotas, porcentajes
+        cambia el estado ni las revisiones. Si la solicitud ya está en Facturación sin movimientos, en la misma
+        transacción también reemplaza las cuotas de `facturacion_cuota` (con las cuotas bloqueadas, vuelve a revisar que
+        nadie haya pagado ni pedido la factura; si pasó, responde 409) y deja el cambio en el historial de Facturación
+        (`facturacion_historial`, origen `solicitudes`). Reglas: mismo total, de 1 a 9 cuotas, porcentajes
         enteros (la última recibe el saldo), fechas ascendentes, una fecha nueva vence entre hoy y la fecha máxima del
         cronograma (15/07/2027) y motivo obligatorio. Los montos definitivos los calcula el servidor. Primero genera el contrato con las cuotas nuevas
         y luego, en una sola transacción, guarda el plan, reemplaza el contrato del administrador, pasa al historial la
@@ -2736,6 +2784,7 @@ paths:
                       cambios: { type: array, items: { type: string } }
                       contratoRegenerado: { type: boolean }
                       requiereNuevaFirma: { type: boolean }
+                      facturacionActualizada: { type: boolean, description: También se reemplazaron las cuotas de Facturación }
         "400":
           $ref: "#/components/responses/ValidationError"
         "401":

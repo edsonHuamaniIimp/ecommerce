@@ -163,7 +163,7 @@ function solicitudRepoMock(row: SolicitudRow | null): ISolicitudesRepository {
     guardarRecortePlano: vi.fn(),
     guardarPlanCuotas: vi.fn(),
     cambiarMonedaSolicitud: vi.fn(),
-    habilitarContrato: vi.fn(), guardarContratoTitular: vi.fn(), guardarEmpresasContrato: vi.fn(), versionesCuotas: vi.fn(), aplicarEdicionCuotas: vi.fn(),
+    habilitarContrato: vi.fn(), guardarContratoTitular: vi.fn(), guardarEmpresasContrato: vi.fn(), versionesCuotas: vi.fn(), cronogramaFacturacion: vi.fn(), aplicarEdicionCuotas: vi.fn(),
     upsertContratoSistema: vi.fn(),
     guardarReservaIImp: vi.fn(),
     datosReservaIImp: vi.fn(),

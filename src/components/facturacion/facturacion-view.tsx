@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, Badge, Button, Table, TableHe
 import { CreditCard, CheckCircle2, Clock, Download, ExternalLink, Eye, Info, Loader2, Check, Plus, Search, Pencil, Trash2, X, Upload, FileText, Archive, Receipt, XCircle, Bell, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { internalApi } from "@/lib/client/api/services/internal-api";
+import type { EliminarFacturacionResponseDTO } from "@/types/dto/facturacion";
 import { facturacionService } from "@/lib/client/api/services/facturacion-service";
 import { uploadService } from "@/lib/client/api/services/upload-service";
 import { authService } from "@/lib/client/api/services/auth-service";
@@ -23,7 +24,7 @@ import { EmpresasContratoCard } from "@/components/solicitudes/empresas-contrato
 import { EnviarReservaIimp } from "@/components/pagos/enviar-reserva-iimp";
 import { requisitosVacios } from "@/lib/shared/utils/requisitos-facturacion";
 import { diasParaHabilitarSolicitudFactura, solicitudFacturaHabilitada } from "@/lib/shared/utils/facturacion";
-import { BADGE_STYLES, COMPROBANTE_FISCAL_ACCEPT, EMPRESAS_CONTRATO_TEXTOS, ESTADO_CUOTA_LABELS, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA, ESTADOS_CUOTA, ANEXOS_REQUERIDOS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD_LABELS, PERMISSIONS, REQUERIMIENTOS_FACTURACION, TIPOS_DOCUMENTO_EMPRESA_LABELS, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_DOCUMENTO_SOLICITUD_LABELS, TIPO_COMPROBANTE_LABELS, TIPOS_FACTURACION, TIPOS_COMPROBANTE, NIUBIZ_HABILITADO, FACTURACION_ANTICIPADA_TEXTOS, type EstadoSolicitud, type VistaFacturacion } from "@/lib/shared/constants";
+import { BADGE_STYLES, COMPROBANTE_FISCAL_ACCEPT, EMPRESAS_CONTRATO_TEXTOS, ESTADO_CUOTA_LABELS, ESTADOS_FACTURACION, ESTADOS_FACTURACION_PROGRAMADA, ESTADOS_CUOTA, ANEXOS_REQUERIDOS, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_SOLICITUD_LABELS, PERMISSIONS, REQUERIMIENTOS_FACTURACION, TIPOS_DOCUMENTO_EMPRESA_LABELS, TIPOS_DOCUMENTO_PERSONA_LABELS, TIPOS_DOCUMENTO_SOLICITUD_LABELS, TIPO_COMPROBANTE_LABELS, TIPOS_FACTURACION, TIPOS_COMPROBANTE, NIUBIZ_HABILITADO, FACTURACION_ANTICIPADA_TEXTOS, BAJA_FACTURACION_TEXTOS, type EstadoSolicitud, type VistaFacturacion } from "@/lib/shared/constants";
 import { TIPOS_ARCHIVO_LABELS } from "@/components/pagos/form-archivo-iimp";
 import { numberUtils } from "@/lib/shared/utils/number";
 import { ConfiguracionPabellonPanel } from "@/components/facturacion/configuracion-pabellon-panel";
@@ -1619,17 +1620,20 @@ export function FacturacionView({ vista, requerimientoExterno = null }: Facturac
       <Dialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle><span>Confirmar eliminacion</span></DialogTitle>
+            <DialogTitle><span>{BAJA_FACTURACION_TEXTOS.TITULO}</span></DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-slate-600">El registro sera dado de baja. Esta accion no se puede deshacer.</p>
+          <p className="text-sm text-slate-600">{BAJA_FACTURACION_TEXTOS.DESCRIPCION}</p>
           <div className="flex gap-2 pt-2">
             <Button variant="outline" size="sm" className="flex-1 rounded-full" onClick={() => setDeleteId(null)}>Cancelar</Button>
             <Button variant="destructive" size="sm" className="flex-1 rounded-full" onClick={async () => {
               if (!deleteId) return;
-              try { await internalApi.delete(`/api/facturacion/eliminar?id=${deleteId}`); toast.success("Eliminado"); load(page); }
-              catch { toast.error("Error"); }
+              try {
+                const { solicitudLiberada } = await internalApi.delete<EliminarFacturacionResponseDTO>(`/api/facturacion/eliminar?id=${deleteId}`);
+                toast.success(solicitudLiberada ? BAJA_FACTURACION_TEXTOS.SOLICITUD_LIBERADA : BAJA_FACTURACION_TEXTOS.DADA_DE_BAJA);
+                load(page);
+              } catch { toast.error(BAJA_FACTURACION_TEXTOS.ERROR); }
               setDeleteId(null);
-            }}>Eliminar</Button>
+            }}><span>{BAJA_FACTURACION_TEXTOS.CONFIRMAR}</span></Button>
           </div>
         </DialogContent>
       </Dialog>

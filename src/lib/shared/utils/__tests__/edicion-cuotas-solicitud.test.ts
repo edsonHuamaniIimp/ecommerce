@@ -14,6 +14,8 @@ import {
 } from "@/lib/shared/constants";
 import {
   efectoContratoEdicionCuotas,
+  facturacionSinMovimiento,
+  mensajeTotalFacturacionDistinto,
   motivoNoEditarCuotasSolicitud,
   porcentajesCronogramaSolicitud,
   puedeEditarCuotasSolicitud,
@@ -52,7 +54,14 @@ describe("motivoNoEditarCuotasSolicitud", () => {
     ["aprobada por el Asociado", { revisiones: asociado(RESULTADOS_APROBACION.APROBADO) }, MOTIVOS.APROBADA_ASOCIADO],
     ["con expediente en el SGC", { sgcEstadoEnvio: "creado" }, MOTIVOS.EN_SGC],
     ["vinculada a mano al SGC", { sgcVinculo: { contractId: "c" } }, MOTIVOS.EN_SGC],
-    ["con facturacion", { tieneFacturacion: true }, MOTIVOS.EN_FACTURACION],
+    ["con facturacion sin saber si tiene movimientos", { tieneFacturacion: true }, MOTIVOS.EN_FACTURACION],
+    ["con facturacion con movimientos", { tieneFacturacion: true, facturacionConMovimiento: true }, MOTIVOS.EN_FACTURACION],
+    [
+      "con facturacion sin movimientos pero pagada",
+      { tieneFacturacion: true, facturacionConMovimiento: false, estadoPago: ESTADOS_PAGO_SOLICITUD.PAGADO },
+      MOTIVOS.EN_FACTURACION,
+    ],
+    ["en pagado", { tieneFacturacion: true, facturacionConMovimiento: false, estadoSolicitud: ESTADOS_SOLICITUD.PAGADO }, MOTIVOS.EN_FACTURACION],
     ["con estado de pago", { estadoPago: ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO }, MOTIVOS.EN_FACTURACION],
     ["en pendiente de pago", { estadoSolicitud: ESTADOS_SOLICITUD.PENDIENTE_PAGO }, MOTIVOS.EN_FACTURACION],
     ["sin cronograma", { planCuotas: null }, MOTIVOS.SIN_CRONOGRAMA],
@@ -64,6 +73,39 @@ describe("motivoNoEditarCuotasSolicitud", () => {
   it("facturacion anticipada (aprobada, en el SGC y ya en Facturacion): manda a Facturacion", () => {
     const anticipada = solicitud({ revisiones: asociado(RESULTADOS_APROBACION.APROBADO), sgcEstadoEnvio: "enviado", tieneFacturacion: true });
     expect(motivoNoEditarCuotasSolicitud(anticipada)).toBe(MOTIVOS.EN_FACTURACION);
+  });
+
+  it("en Facturacion sin facturas ni pagos (anticipada, pendiente del Asociado): se puede", () => {
+    const enFacturacion = {
+      tieneFacturacion: true,
+      facturacionConMovimiento: false,
+      estadoPago: ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO,
+    } satisfies Partial<SolicitudEdicionCuotasLike>;
+    expect(motivoNoEditarCuotasSolicitud(solicitud(enFacturacion))).toBeNull();
+    expect(motivoNoEditarCuotasSolicitud(solicitud({ ...enFacturacion, estadoSolicitud: ESTADOS_SOLICITUD.PENDIENTE_PAGO }))).toBeNull();
+    expect(facturacionSinMovimiento(solicitud(enFacturacion))).toBe(true);
+  });
+
+  it("en Facturacion sin movimientos pero aprobada por el Asociado o en el SGC: sigue bloqueada por eso", () => {
+    const enFacturacion = { tieneFacturacion: true, facturacionConMovimiento: false };
+    expect(motivoNoEditarCuotasSolicitud(solicitud({ ...enFacturacion, revisiones: asociado(RESULTADOS_APROBACION.APROBADO) }))).toBe(
+      MOTIVOS.APROBADA_ASOCIADO,
+    );
+    expect(motivoNoEditarCuotasSolicitud(solicitud({ ...enFacturacion, sgcEstadoEnvio: "enviado" }))).toBe(MOTIVOS.EN_SGC);
+  });
+
+  it("estado de pago sin cobranza creada: no se sabe que hay en Facturacion", () => {
+    const s = solicitud({ estadoPago: ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO, facturacionConMovimiento: false });
+    expect(facturacionSinMovimiento(s)).toBe(false);
+    expect(motivoNoEditarCuotasSolicitud(s)).toBe(MOTIVOS.EN_FACTURACION);
+  });
+});
+
+describe("mensajeTotalFacturacionDistinto", () => {
+  it("muestra ambos totales con 2 decimales", () => {
+    expect(mensajeTotalFacturacionDistinto(1200, 1000)).toBe(
+      "El total de Facturación (1200.00) no coincide con el de la solicitud (1000.00): cambia las cuotas desde Facturación.",
+    );
   });
 });
 

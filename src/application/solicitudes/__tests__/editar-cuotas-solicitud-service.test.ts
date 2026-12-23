@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SolicitudRow } from "@/domain/models/entities";
 import {
   ESTADOS_DOCUMENTO_SOLICITUD,
+  ESTADOS_PAGO_SOLICITUD,
   ESTADOS_SOLICITUD,
   ORIGENES_DOCUMENTO,
   PERMISSIONS,
@@ -62,7 +63,14 @@ function build(cambios: Record<string, unknown> = {}, resultado: Record<string, 
   const repo = {
     detalle: vi.fn(async (): Promise<SolicitudRow | null> => detalle),
     versionesCuotas: vi.fn(async () => []),
-    aplicarEdicionCuotas: vi.fn(async () => ({ versionVigente: 2, firmasReemplazadas: 1, firmaHabilitada: true, ...resultado })),
+    cronogramaFacturacion: vi.fn(async (): Promise<unknown> => null),
+    aplicarEdicionCuotas: vi.fn(async () => ({
+      versionVigente: 2,
+      firmasReemplazadas: 1,
+      firmaHabilitada: true,
+      facturacionActualizada: false,
+      ...resultado,
+    })),
     crearAlertaReserva: vi.fn(async () => undefined),
   };
   const contratos = {
@@ -161,7 +169,13 @@ describe("EditarCuotasSolicitudApplicationService.aplicar", () => {
   it.each([
     ["aprobada por el Asociado", { revisiones: [{ area: REVISION_AREAS.ASOCIADO, estado: RESULTADOS_APROBACION.APROBADO }] }, "aprobada por el Asociado"],
     ["en el SGC", { sgcEstadoEnvio: "creado" }, "ya está en el SGC"],
-    ["en Facturacion", { tieneFacturacion: true }, "desde Facturación"],
+    ["en Facturacion sin saber sus movimientos", { tieneFacturacion: true }, "movimientos en Facturación"],
+    ["en Facturacion con movimientos", { tieneFacturacion: true, facturacionConMovimiento: true }, "movimientos en Facturación"],
+    [
+      "en Facturacion y pagada",
+      { tieneFacturacion: true, facturacionConMovimiento: false, estadoPago: ESTADOS_PAGO_SOLICITUD.PAGADO },
+      "movimientos en Facturación",
+    ],
     ["administrativa", { tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA }, "Editar reserva"],
   ])("%s: 409 y no toca nada", async (_caso, cambios, mensaje) => {
     const { svc, repo, contratos } = build(cambios);
@@ -217,6 +231,7 @@ describe("EditarCuotasSolicitudApplicationService.obtener", () => {
       motivoNoEditable: null,
       porcentajeEntero: true,
       contrato: { regenera: true, firmado: true, subidoComoArchivo: false },
+      actualizaFacturacion: false,
     });
     expect(r.cuotas).toHaveLength(2);
     expect(r.cuotas.every((c) => c.bloqueo === null)).toBe(true);
@@ -227,7 +242,7 @@ describe("EditarCuotasSolicitudApplicationService.obtener", () => {
     const { svc } = build({ tieneFacturacion: true, planCuotas: { ...PLAN, total: undefined } });
     const r = await svc.obtener(ID, ADMIN);
     expect(r.editable).toBe(false);
-    expect(r.motivoNoEditable).toContain("desde Facturación");
+    expect(r.motivoNoEditable).toContain("movimientos en Facturación");
     expect(r.total).toBe(1000);
   });
 
@@ -235,5 +250,81 @@ describe("EditarCuotasSolicitudApplicationService.obtener", () => {
     const { svc, repo } = build();
     repo.detalle.mockResolvedValueOnce(null);
     await expect(svc.obtener(ID, ADMIN)).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe("EditarCuotasSolicitudApplicationService en Facturacion sin movimientos", () => {
+  /** Facturacion anticipada sin facturas ni pagos: una cuota (vencida) de 1000. */
+  const EN_FACTURACION = {
+    tieneFacturacion: true,
+    facturacionConMovimiento: false,
+    estadoPago: ESTADOS_PAGO_SOLICITUD.PENDIENTE_PAGO,
+    planCuotas: { ...PLAN, cuotas: [{ numero: 1, porcentaje: 100, monto: 1000, fechaVencimiento: "2026-11-15" }] },
+  };
+  const CRONOGRAMA = { facturacionId: "fact-1", total: 1000, cuotas: [{ numero: 1, monto: 1000, fechaVencimiento: "2026-11-15" }] };
+  const DOS = [
+    { numero: 1, monto: 500, fechaVencimiento: "2027-01-15" },
+    { numero: 2, monto: 500, fechaVencimiento: "2027-03-15" },
+  ];
+
+  it("obtener: editable, parte de las cuotas de Facturacion y avisa que tambien las reemplaza", async () => {
+    const { svc, repo } = build(EN_FACTURACION);
+    repo.cronogramaFacturacion.mockResolvedValueOnce(CRONOGRAMA);
+
+    const r = await svc.obtener(ID, ADMIN);
+
+    expect(repo.cronogramaFacturacion).toHaveBeenCalledWith(ID);
+    expect(r).toMatchObject({ editable: true, motivoNoEditable: null, actualizaFacturacion: true, total: 1000 });
+    expect(r.cuotas.map(({ numero, monto, fechaVencimiento }) => ({ numero, monto, fechaVencimiento }))).toEqual(CRONOGRAMA.cuotas);
+  });
+
+  it("aplicar: regenera el contrato y guarda con el cronograma de Facturacion como anterior", async () => {
+    const { svc, repo, contratos } = build(EN_FACTURACION, { facturacionActualizada: true });
+    repo.cronogramaFacturacion.mockResolvedValueOnce(CRONOGRAMA);
+
+    const resultado = await svc.aplicar(body(DOS, "La empresa pidió pagar en dos cuotas"), ADMIN);
+
+    expect(contratos.prepararCambioCuotas).toHaveBeenCalledWith(
+      expect.objectContaining({
+        totalVigente: 1000,
+        cuotas: [
+          { porcentaje: 50, fechaVencimiento: "2027-01-15" },
+          { porcentaje: 50, fechaVencimiento: "2027-03-15" },
+        ],
+      }),
+    );
+    expect(repo.aplicarEdicionCuotas).toHaveBeenCalledWith(ID, expect.objectContaining({ anteriores: CRONOGRAMA.cuotas, nuevas: DOS }));
+    expect(resultado).toMatchObject({ contratoRegenerado: true, facturacionActualizada: true });
+  });
+
+  it("si el total de Facturacion no coincide con el de la solicitud: 409 y no toca nada", async () => {
+    const { svc, repo, contratos } = build(EN_FACTURACION);
+    repo.cronogramaFacturacion.mockResolvedValue({ ...CRONOGRAMA, total: 1200 });
+
+    await expect(svc.aplicar(body(DOS), ADMIN)).rejects.toMatchObject({ status: 409, message: expect.stringContaining("no coincide") });
+    expect((await svc.obtener(ID, ADMIN)).editable).toBe(false);
+    expect(contratos.prepararCambioCuotas).not.toHaveBeenCalled();
+    expect(repo.aplicarEdicionCuotas).not.toHaveBeenCalled();
+  });
+
+  it("sin cronograma de Facturacion (p. ej. dos activas) parte del plan de la solicitud", async () => {
+    const { svc, repo } = build({ ...EN_FACTURACION, planCuotas: PLAN });
+
+    await svc.aplicar(body(), ADMIN);
+
+    expect(repo.aplicarEdicionCuotas).toHaveBeenCalledWith(
+      ID,
+      expect.objectContaining({ anteriores: PLAN.cuotas.map(({ numero, monto, fechaVencimiento }) => ({ numero, monto, fechaVencimiento })) }),
+    );
+  });
+
+  it.each([
+    ["aprobada por el Asociado", { revisiones: [{ area: REVISION_AREAS.ASOCIADO, estado: RESULTADOS_APROBACION.APROBADO }] }, "aprobada por el Asociado"],
+    ["en el SGC", { sgcEstadoEnvio: "creado" }, "ya está en el SGC"],
+  ])("en Facturacion pero %s: 409", async (_caso, cambios, mensaje) => {
+    const { svc, repo } = build({ ...EN_FACTURACION, ...cambios });
+    repo.cronogramaFacturacion.mockResolvedValueOnce(CRONOGRAMA);
+    await expect(svc.aplicar(body(DOS), ADMIN)).rejects.toMatchObject({ status: 409, message: expect.stringContaining(mensaje) });
+    expect(repo.aplicarEdicionCuotas).not.toHaveBeenCalled();
   });
 });

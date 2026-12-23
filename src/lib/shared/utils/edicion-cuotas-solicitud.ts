@@ -1,6 +1,7 @@
 import {
   CUOTAS_PORCENTAJE_TOTAL,
   ESTADOS_DOCUMENTO_SOLICITUD,
+  ESTADOS_PAGO_SOLICITUD,
   ESTADOS_SOLICITUD,
   MOTIVOS_EDICION_CUOTAS_SOLICITUD,
   ORIGENES_DOCUMENTO,
@@ -19,12 +20,42 @@ export type SolicitudEdicionCuotasLike = SolicitudVentanaAsociadoLike & {
   tieneFacturacion: boolean;
   estadoPago?: string | null;
   planCuotas?: { cuotas?: unknown[] | null } | null;
+  /**
+   * La facturacion activa ya tiene movimientos: factura solicitada (tambien programada o intentada), emitida o anulada,
+   * pago o voucher, registro en el SIE, facturacion cerrada o mas de una activa. `undefined` = no se sabe (se trata
+   * como con movimiento).
+   */
+  facturacionConMovimiento?: boolean;
 };
+
+/** Ya paso a Facturacion (con cobranza creada o con estado de pago). */
+export function solicitudEnFacturacion(s: SolicitudEdicionCuotasLike): boolean {
+  return (
+    s.tieneFacturacion ||
+    Boolean(s.estadoPago) ||
+    s.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE_PAGO ||
+    s.estadoSolicitud === ESTADOS_SOLICITUD.PAGADO
+  );
+}
+
+/**
+ * En Facturacion pero sin ningun movimiento (ni factura solicitada o emitida, ni pago): sus cuotas aun se cambian
+ * desde Solicitudes, y el cambio tambien reemplaza las cuotas de Facturacion.
+ */
+export function facturacionSinMovimiento(s: SolicitudEdicionCuotasLike): boolean {
+  return (
+    s.tieneFacturacion &&
+    s.facturacionConMovimiento === false &&
+    s.estadoPago !== ESTADOS_PAGO_SOLICITUD.PAGADO &&
+    s.estadoSolicitud !== ESTADOS_SOLICITUD.PAGADO
+  );
+}
 
 /**
  * Regla unica (cliente y servidor): por que las cuotas de la solicitud NO se cambian desde Solicitudes; `null` = se
- * pueden cambiar. Solo solicitudes regulares, antes de que apruebe el Asociado y fuera del SGC. Si ya pasaron a
- * Facturacion (tambien la anticipada), se cambian alli con adenda.
+ * pueden cambiar. Solo solicitudes regulares, antes de que apruebe el Asociado y fuera del SGC. Si ya estan en
+ * Facturacion (tambien la anticipada), solo mientras ninguna cuota tenga factura solicitada o emitida, pago o voucher;
+ * despues se cambian alli, con adenda.
  */
 export function motivoNoEditarCuotasSolicitud(s: SolicitudEdicionCuotasLike): MotivoEdicionCuotasSolicitud | null {
   if (esSolicitudAdministrativa(s.tipo)) return MOTIVOS_EDICION_CUOTAS_SOLICITUD.NO_REGULAR;
@@ -35,15 +66,15 @@ export function motivoNoEditarCuotasSolicitud(s: SolicitudEdicionCuotasLike): Mo
   ) {
     return fueraDeVentana;
   }
-  const enFacturacion =
-    s.tieneFacturacion ||
-    Boolean(s.estadoPago) ||
-    s.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE_PAGO ||
-    s.estadoSolicitud === ESTADOS_SOLICITUD.PAGADO;
-  if (enFacturacion) return MOTIVOS_EDICION_CUOTAS_SOLICITUD.EN_FACTURACION;
+  if (solicitudEnFacturacion(s) && !facturacionSinMovimiento(s)) return MOTIVOS_EDICION_CUOTAS_SOLICITUD.EN_FACTURACION;
   if (fueraDeVentana) return fueraDeVentana;
   if (!s.planCuotas?.cuotas?.length) return MOTIVOS_EDICION_CUOTAS_SOLICITUD.SIN_CRONOGRAMA;
   return null;
+}
+
+/** El total de Facturacion y el del plan de la solicitud no coinciden: el cronograma no se toca desde Solicitudes. */
+export function mensajeTotalFacturacionDistinto(totalFacturacion: number, totalSolicitud: number): string {
+  return `El total de Facturación (${totalFacturacion.toFixed(2)}) no coincide con el de la solicitud (${totalSolicitud.toFixed(2)}): cambia las cuotas desde Facturación.`;
 }
 
 /** Quien cambia las cuotas desde Solicitudes: el administrador y el revisor Asociado (igual que la carga del contrato firmado). */
