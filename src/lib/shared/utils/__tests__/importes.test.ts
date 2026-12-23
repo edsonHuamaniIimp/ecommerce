@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aplicarDescuentoMonto, aplicarDescuentoNeto, calcularImportes, descuentoMontoValido, descuentoPorcentajeValido, redondear2, sumarMontos } from "../importes";
+import { aplicarDescuentoMonto, aplicarDescuentoNeto, calcularImportes, desglosarTotalConIgv, descuentoMontoValido, descuentoPorcentajeValido, redondear2, sumarMontos } from "../importes";
 
 describe("calcularImportes", () => {
   it("agrega IGV 18% al total (precios netos)", () => {
@@ -118,5 +118,28 @@ describe("descuento fijo", () => {
     expect(descuentoMontoValido(1000, 1000.01)).toBe(false);
     expect(descuentoMontoValido(1000, -1)).toBe(false);
     expect(descuentoMontoValido(1000, 10.001)).toBe(false);
+  });
+});
+
+describe("desglosarTotalConIgv (monto con IGV incluido)", () => {
+  it("separa valor de venta e IGV de una cuota (caso OC LAYHER)", () => {
+    expect(desglosarTotalConIgv(13735.2)).toEqual({ valorVenta: 11640, igv: 2095.2, total: 13735.2 });
+  });
+
+  it("valor de venta + IGV suman exactamente el total aunque haya redondeo", () => {
+    const r = desglosarTotalConIgv(100);
+    expect(r.valorVenta).toBe(84.75);
+    expect(r.igv).toBe(15.25);
+    expect(redondear2(r.valorVenta + r.igv)).toBe(100);
+  });
+
+  it("es el inverso de calcularImportes", () => {
+    const { total } = calcularImportes(14550);
+    expect(desglosarTotalConIgv(total).valorVenta).toBe(14550);
+  });
+
+  it("rechaza montos negativos o no finitos", () => {
+    expect(() => desglosarTotalConIgv(-1)).toThrow(TypeError);
+    expect(() => desglosarTotalConIgv(Number.NaN)).toThrow(TypeError);
   });
 });

@@ -9,6 +9,8 @@ import { toast } from "sonner";
 import { pagosService, type ArchivoCuentaDTO, type ArchivoIImpInputDTO } from "@/lib/client/api/services/pagos-service";
 import { useConfirm } from "@/hooks/use-confirm";
 import { dateUtils } from "@/lib/shared/utils/date";
+import { desglosarTotalConIgv } from "@/lib/shared/utils/importes";
+import { numberUtils } from "@/lib/shared/utils/number";
 import { FormArchivoIImp, TIPOS_ARCHIVO_LABELS } from "./form-archivo-iimp";
 import { TIPOS_ARCHIVO_IIMP, type TipoArchivoIImp } from "@/lib/shared/constants";
 
@@ -26,6 +28,9 @@ interface Props {
   tiposPermitidos?: readonly TipoArchivoIImp[];
   /** Notifica cambios para refrescar el aviso de documentos pendientes. */
   onDocumentosChanged?: () => void;
+  /** Monto de la cuota (IGV incluido): se muestra el desglose que debe llevar la OC. */
+  montoCuota?: number;
+  moneda?: string;
 }
 
 /** Agrupa los documentos por cuota (null = de toda la cuenta), en orden ascendente. */
@@ -43,7 +48,7 @@ function agruparPorCuota(archivos: ArchivoCuentaDTO[]): Array<[number | null, Ar
 }
 
 /** Documentos (links) de la cuenta corriente del IIMP: OC, HES, detracción y diferencia. */
-export function ArchivosCuentaCorriente({ open, onOpenChange, cuotaId, cuotas, standCode, cuotaNumero, tiposPermitidos, onDocumentosChanged }: Props) {
+export function ArchivosCuentaCorriente({ open, onOpenChange, cuotaId, cuotas, standCode, cuotaNumero, tiposPermitidos, onDocumentosChanged, montoCuota, moneda }: Props) {
   const { confirm, confirmDialog } = useConfirm();
   const [archivos, setArchivos] = useState<ArchivoCuentaDTO[]>([]);
   const [cargando, setCargando] = useState(false);
@@ -132,6 +137,10 @@ export function ArchivosCuentaCorriente({ open, onOpenChange, cuotaId, cuotas, s
                 </span>
               </p>
 
+              {montoCuota !== undefined && montoCuota > 0 && moneda && (
+                <ImporteOrdenCompra numero={cuotaNumero} monto={montoCuota} moneda={moneda} />
+              )}
+
               <FormArchivoIImp
                 cuotas={cuotas}
                 cuotaInicial={cuotaNumero}
@@ -205,5 +214,27 @@ export function ArchivosCuentaCorriente({ open, onOpenChange, cuotaId, cuotas, s
         {confirmDialog}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Monto exacto que debe llevar la OC de la cuota: el monto de la cuota ya incluye IGV. */
+function ImporteOrdenCompra({ numero, monto, moneda }: { numero?: number; monto: number; moneda: string }) {
+  const { valorVenta, igv, total } = desglosarTotalConIgv(monto);
+  const fmt = (valor: number) => numberUtils.monto(valor, moneda, { decimales: 2 });
+  return (
+    <div className="rounded-lg border border-info/40 bg-info/10 px-3 py-2 text-xs text-foreground">
+      <p>
+        <span>
+          <strong>Tu orden de compra{numero ? ` de la cuota ${numero}` : ""} debe ser por {fmt(total)}</strong> (IGV
+          incluido): valor de venta {fmt(valorVenta)} + IGV {fmt(igv)}. No le sumes otra vez el IGV.
+        </span>
+      </p>
+      <p className="mt-1 text-[11px] text-muted-foreground">
+        <span>
+          Si subiste un documento con un monto distinto, agrega el correcto y quita el anterior antes de que se emita
+          tu factura.
+        </span>
+      </p>
+    </div>
   );
 }

@@ -85,6 +85,24 @@ export function calcularImportes(neto: number): ImportesContrato {
 }
 
 /**
+ * Desglose inverso de un monto que **ya incluye IGV** (p. ej. una cuota): valor de venta
+ * redondeado a centavos e IGV = total - valor de venta, para que ambos sumen exactamente el total.
+ * Es lo que debe decir la orden de compra del cliente para esa cuota.
+ */
+export function desglosarTotalConIgv(total: number): ImportesContrato {
+  if (!Number.isFinite(total) || total < 0) {
+    throw new TypeError("El total debe ser un monto finito y no negativo");
+  }
+  const totalCents = aCentavos(total);
+  const valorVentaCents = Math.round((totalCents * 100) / (100 + IGV_PORCENTAJE_ENTERO));
+  return {
+    valorVenta: desdeCentavos(valorVentaCents),
+    igv: desdeCentavos(totalCents - valorVentaCents),
+    total: desdeCentavos(totalCents),
+  };
+}
+
+/**
  * Suma de montos de cuotas en centavos. Es el total que debe reflejar la
  * facturacion cuando existe un plan del contrato: sus montos ya incluyen IGV.
  */

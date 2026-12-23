@@ -125,7 +125,7 @@ export function MisPagosManager({ empresaVerComoId }: { empresaVerComoId?: strin
   /** Solicitudes ya enviadas sin requisitos: el cliente completa el checklist sin reenviar la reserva. */
   const [completarCuota, setCompletarCuota] = useState<{ cuotaId: string; numero: number; standCode?: string } | null>(null);
   /* Documentos de la cuenta corriente del IIMP (OC/HES/detraccion/diferencia) de la reserva. */
-  const [archivosCuota, setArchivosCuota] = useState<{ cuotaId: string; cuotas: number; standCode: string; numero: number; tiposPermitidos: TipoArchivoIImp[] } | null>(null);
+  const [archivosCuota, setArchivosCuota] = useState<{ cuotaId: string; cuotas: number; standCode: string; numero: number; tiposPermitidos: TipoArchivoIImp[]; montoCuota?: number; moneda?: string } | null>(null);
   const [documentosVersion, setDocumentosVersion] = useState(0);
 
   const puedeGestionar = !soloLectura && Boolean(
@@ -241,6 +241,8 @@ export function MisPagosManager({ empresaVerComoId }: { empresaVerComoId?: strin
             standCode: row.standCode,
             numero,
             tiposPermitidos: tipos,
+            montoCuota: row.cuotas.find((c) => c.numero === numero)?.monto,
+            moneda: row.moneda,
           })
         }
       />
@@ -332,9 +334,12 @@ export function MisPagosManager({ empresaVerComoId }: { empresaVerComoId?: strin
                     </TooltipContent>
                   </Tooltip>
                 )}
-                {/* "Documentos para tu factura" solo cuando la cuota ya tiene factura emitida. */}
-                {!cuota.documentoSieAnulado &&
-                  (cuota.comprobanteFiscal || cuota.documentoSie || cuota.iimpDocumento) &&
+                {/*
+                  "Documentos para tu factura": desde que la solicitud de factura se registro en el IIMP
+                  (cuenta corriente creada) o la cuota ya tiene factura. Antes de la emision permite
+                  reemplazar una OC equivocada (agregar la correcta y quitar la anterior).
+                */}
+                {(row.iimpContrato || (!cuota.documentoSieAnulado && (cuota.comprobanteFiscal || cuota.documentoSie || cuota.iimpDocumento))) &&
                   cuota.estado !== ESTADOS_CUOTA.PAGADO &&
                   (puedeGestionar || soloLectura) && (
                     <Tooltip>
@@ -344,7 +349,7 @@ export function MisPagosManager({ empresaVerComoId }: { empresaVerComoId?: strin
                           size="sm"
                           className="h-7 w-7 p-0"
                           disabled={soloLectura}
-                          onClick={() => setArchivosCuota({ cuotaId: cuota.id, cuotas: row.cuotas.length, standCode: row.standCode, numero: cuota.numero, tiposPermitidos: tiposDocumentosPorRequisitos(row.requisitos) })}
+                          onClick={() => setArchivosCuota({ cuotaId: cuota.id, cuotas: row.cuotas.length, standCode: row.standCode, numero: cuota.numero, tiposPermitidos: tiposDocumentosPorRequisitos(row.requisitos), montoCuota: cuota.monto, moneda: row.moneda })}
                         >
                           <Files className="h-3.5 w-3.5" />
                         </Button>
@@ -627,6 +632,8 @@ export function MisPagosManager({ empresaVerComoId }: { empresaVerComoId?: strin
             standCode={archivosCuota?.standCode}
             cuotaNumero={archivosCuota?.numero}
             tiposPermitidos={archivosCuota?.tiposPermitidos}
+            montoCuota={archivosCuota?.montoCuota}
+            moneda={archivosCuota?.moneda}
             onDocumentosChanged={() => setDocumentosVersion((v) => v + 1)}
           />
         </>
