@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { BookOpen, Download, ExternalLink, Eye, FileDown } from "lucide-react";
-import { Button, Card, CardContent } from "@nrivera-iimp/ui-kit-iimp";
+import { Button, Card, CardContent, Tabs, TabsContent, TabsList, TabsTrigger } from "@nrivera-iimp/ui-kit-iimp";
 import { DocumentoPreviewDialog } from "@/components/shared/documento-preview-dialog";
-import { DOCUMENTACION_TIPOS } from "@/lib/shared/constants";
+import { DOCUMENTACION_GRUPO_LABELS, DOCUMENTACION_TIPOS } from "@/lib/shared/constants";
 import { documentacionInternaUtils, type DocumentoInterno } from "@/lib/shared/documentacion-interna";
 
 interface Props {
@@ -101,30 +101,60 @@ function TarjetaDiagrama({ documento, onVer }: TarjetaProps) {
   );
 }
 
-/** Biblioteca interna: manuales por area y diagramas de cada proceso, con vista previa y descarga. */
+interface SeccionProps {
+  id: string;
+  titulo: string;
+  documentos: DocumentoInterno[];
+  tarjeta: (props: TarjetaProps) => ReactNode;
+  onVer: (documento: DocumentoInterno) => void;
+}
+
+function Seccion({ id, titulo, documentos, tarjeta: Tarjeta, onVer }: SeccionProps) {
+  if (documentos.length === 0) return null;
+  return (
+    <section aria-labelledby={id} className="space-y-3">
+      <h2 id={id} className="text-base font-semibold">{titulo}</h2>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {documentos.map((d) => <Tarjeta key={d.id} documento={d} onVer={onVer} />)}
+      </div>
+    </section>
+  );
+}
+
+/** Biblioteca interna: una pestaña por modulo, con su manual y sus diagramas, vista previa y descarga. */
 export function DocumentacionInterna({ documentos }: Props) {
   const [abierto, setAbierto] = useState<DocumentoInterno | null>(null);
-  const manuales = documentos.filter((d) => d.tipo === DOCUMENTACION_TIPOS.MANUAL);
-  const diagramas = documentos.filter((d) => d.tipo === DOCUMENTACION_TIPOS.DIAGRAMA);
+  const modulos = documentacionInternaUtils.porGrupo(documentos);
 
   return (
     <>
-      {manuales.length > 0 && (
-        <section aria-labelledby="doc-manuales" className="space-y-3">
-          <h2 id="doc-manuales" className="text-base font-semibold">Manuales</h2>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {manuales.map((d) => <TarjetaManual key={d.id} documento={d} onVer={setAbierto} />)}
-          </div>
-        </section>
-      )}
-      {diagramas.length > 0 && (
-        <section aria-labelledby="doc-diagramas" className="space-y-3">
-          <h2 id="doc-diagramas" className="text-base font-semibold">Diagramas de proceso</h2>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {diagramas.map((d) => <TarjetaDiagrama key={d.id} documento={d} onVer={setAbierto} />)}
-          </div>
-        </section>
-      )}
+      <Tabs defaultValue={modulos[0]?.grupo} className="w-full">
+        <TabsList className="h-auto flex-wrap justify-start">
+          {modulos.map(({ grupo }) => (
+            <TabsTrigger key={grupo} value={grupo} className="text-xs">
+              <span>{DOCUMENTACION_GRUPO_LABELS[grupo]}</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {modulos.map(({ grupo, documentos: delModulo }) => (
+          <TabsContent key={grupo} value={grupo} className="space-y-6 pt-4">
+            <Seccion
+              id={`doc-manuales-${grupo}`}
+              titulo="Manuales"
+              documentos={delModulo.filter((d) => d.tipo === DOCUMENTACION_TIPOS.MANUAL)}
+              tarjeta={TarjetaManual}
+              onVer={setAbierto}
+            />
+            <Seccion
+              id={`doc-diagramas-${grupo}`}
+              titulo="Diagramas"
+              documentos={delModulo.filter((d) => d.tipo === DOCUMENTACION_TIPOS.DIAGRAMA)}
+              tarjeta={TarjetaDiagrama}
+              onVer={setAbierto}
+            />
+          </TabsContent>
+        ))}
+      </Tabs>
       <DocumentoPreviewDialog
         amplio
         documento={abierto?.archivo ? { url: documentacionInternaUtils.url(abierto.archivo), nombre: abierto.titulo } : null}

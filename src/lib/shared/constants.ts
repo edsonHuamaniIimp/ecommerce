@@ -688,6 +688,24 @@ export const DOCUMENTACION_TIPOS = {
 } as const;
 
 export type DocumentacionTipo = (typeof DOCUMENTACION_TIPOS)[keyof typeof DOCUMENTACION_TIPOS];
+/** Bloques en que se muestran los diagramas, en ese orden. */
+export const DOCUMENTACION_GRUPOS = {
+  GENERAL: "general",
+  SOLICITUDES: "solicitudes",
+  PI_AUSPICIOS: "pi_auspicios",
+  FACTURACION: "facturacion",
+  DEBIDA_DILIGENCIA: "debida_diligencia",
+  ADMINISTRACION: "administracion",
+} as const;
+export type DocumentacionGrupo = (typeof DOCUMENTACION_GRUPOS)[keyof typeof DOCUMENTACION_GRUPOS];
+export const DOCUMENTACION_GRUPO_LABELS: Record<DocumentacionGrupo, string> = {
+  [DOCUMENTACION_GRUPOS.GENERAL]: "Visión general",
+  [DOCUMENTACION_GRUPOS.SOLICITUDES]: "Solicitudes regulares",
+  [DOCUMENTACION_GRUPOS.PI_AUSPICIOS]: "PI y auspicios",
+  [DOCUMENTACION_GRUPOS.FACTURACION]: "Facturación",
+  [DOCUMENTACION_GRUPOS.DEBIDA_DILIGENCIA]: "Debida diligencia",
+  [DOCUMENTACION_GRUPOS.ADMINISTRACION]: "Administración",
+};
 
 /** Los .bpmn son XML; se descargan para abrirlos en Bizagi. */
 export const DOCUMENTACION_BPMN_CONTENT_TYPE = "application/xml";
