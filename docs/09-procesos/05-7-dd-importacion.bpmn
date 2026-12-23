@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definiciones_DdImportacion" targetNamespace="https://iimp.org.pe/procesos/contratos-stands">
+  <bpmn:collaboration id="Colaboracion_1">
+    <bpmn:participant id="Participante_1" name="P2.7 · Importar expedientes desde Excel" processRef="Proceso_DdImportacion" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proceso_DdImportacion" name="P2.7 · Importar expedientes desde Excel" isExecutable="false">
+    <bpmn:laneSet id="Carriles_1">
+      <bpmn:lane id="Lane_SIG" name="SIG / Logística">
+        <bpmn:flowNodeRef>Inicio</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Subir</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Corregir</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Decidir</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Confirmar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Resultado</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Portal" name="Portal (automático)">
+        <bpmn:flowNodeRef>S_Validar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Errores</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>S_Crear</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Inicio" name="Excel del formulario de Google">
+      <bpmn:outgoing>F01</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="T_Subir" name="Subir el archivo Excel">
+      <bpmn:documentation>Matriz DD &gt; Importar. Formato .xlsx.</bpmn:documentation>
+      <bpmn:incoming>F01</bpmn:incoming>
+      <bpmn:incoming>F05</bpmn:incoming>
+      <bpmn:outgoing>F02</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="S_Validar" name="Validar las filas y buscar empresas repetidas">
+      <bpmn:incoming>F02</bpmn:incoming>
+      <bpmn:outgoing>F03</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G_Errores" name="¿Corrige las filas con error?">
+      <bpmn:incoming>F03</bpmn:incoming>
+      <bpmn:outgoing>F04</bpmn:outgoing>
+      <bpmn:outgoing>F06</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="T_Corregir" name="Corregir el archivo">
+      <bpmn:incoming>F04</bpmn:incoming>
+      <bpmn:outgoing>F05</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Decidir" name="Decidir qué hacer con las empresas repetidas">
+      <bpmn:documentation>RUC repetido, nombre parecido, DD en curso, cerrada o de otro evento.</bpmn:documentation>
+      <bpmn:incoming>F06</bpmn:incoming>
+      <bpmn:outgoing>F07</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Confirmar" name="Revisar el resumen y confirmar">
+      <bpmn:incoming>F07</bpmn:incoming>
+      <bpmn:outgoing>F08</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="S_Crear" name="Crear los expedientes y completar los vacíos">
+      <bpmn:documentation>En las DD existentes no reemplaza datos: solo llena lo que falta.</bpmn:documentation>
+      <bpmn:incoming>F08</bpmn:incoming>
+      <bpmn:outgoing>F09</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="T_Resultado" name="Revisar el resultado y las diferencias">
+      <bpmn:incoming>F09</bpmn:incoming>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="Fin" name="Sigue en P2.2">
+      <bpmn:incoming>F10</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F01" sourceRef="Inicio" targetRef="T_Subir" />
+    <bpmn:sequenceFlow id="F02" sourceRef="T_Subir" targetRef="S_Validar" />
+    <bpmn:sequenceFlow id="F03" sourceRef="S_Validar" targetRef="G_Errores" />
+    <bpmn:sequenceFlow id="F04" name="Sí" sourceRef="G_Errores" targetRef="T_Corregir" />
+    <bpmn:sequenceFlow id="F05" sourceRef="T_Corregir" targetRef="T_Subir" />
+    <bpmn:sequenceFlow id="F06" name="No" sourceRef="G_Errores" targetRef="T_Decidir" />
+    <bpmn:sequenceFlow id="F07" sourceRef="T_Decidir" targetRef="T_Confirmar" />
+    <bpmn:sequenceFlow id="F08" sourceRef="T_Confirmar" targetRef="S_Crear" />
+    <bpmn:sequenceFlow id="F09" sourceRef="S_Crear" targetRef="T_Resultado" />
+    <bpmn:sequenceFlow id="F10" sourceRef="T_Resultado" targetRef="Fin" />
+    <bpmn:textAnnotation id="Nota_Importa"><bpmn:text>Las filas con error no se importan. Tampoco se importan conclusiones ni se envían correos.</bpmn:text></bpmn:textAnnotation>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagrama_1" name="P2.7 · Importar expedientes desde Excel">
+    <bpmndi:BPMNPlane id="Plano_1" bpmnElement="Colaboracion_1">
+      <bpmndi:BPMNShape id="Participante_1_di" bpmnElement="Participante_1" isHorizontal="true"><dc:Bounds x="160" y="60" width="1200" height="350" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_SIG_di" bpmnElement="Lane_SIG" isHorizontal="true"><dc:Bounds x="190" y="60" width="1170" height="180" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Portal_di" bpmnElement="Lane_Portal" isHorizontal="true"><dc:Bounds x="190" y="240" width="1170" height="170" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Inicio_di" bpmnElement="Inicio"><dc:Bounds x="244" y="127" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="217" y="168" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Subir_di" bpmnElement="T_Subir"><dc:Bounds x="325" y="98" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Validar_di" bpmnElement="S_Validar"><dc:Bounds x="325" y="273" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Errores_di" bpmnElement="G_Errores" isMarkerVisible="true"><dc:Bounds x="535" y="295" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="505" y="350" width="110" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Corregir_di" bpmnElement="T_Corregir"><dc:Bounds x="495" y="98" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Decidir_di" bpmnElement="T_Decidir"><dc:Bounds x="695" y="98" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Confirmar_di" bpmnElement="T_Confirmar"><dc:Bounds x="865" y="98" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Crear_di" bpmnElement="S_Crear"><dc:Bounds x="865" y="273" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Resultado_di" bpmnElement="T_Resultado"><dc:Bounds x="1055" y="98" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_di" bpmnElement="Fin"><dc:Bounds x="1242" y="127" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1215" y="168" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Nota_Importa_di" bpmnElement="Nota_Importa"><dc:Bounds x="1040" y="330" width="290" height="66" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F01_di" bpmnElement="F01"><di:waypoint x="280" y="145" /><di:waypoint x="325" y="145" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F02_di" bpmnElement="F02"><di:waypoint x="390" y="192" /><di:waypoint x="390" y="273" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F03_di" bpmnElement="F03"><di:waypoint x="455" y="320" /><di:waypoint x="535" y="320" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F04_di" bpmnElement="F04"><di:waypoint x="560" y="295" /><di:waypoint x="560" y="192" /><bpmndi:BPMNLabel><dc:Bounds x="567" y="275" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F05_di" bpmnElement="F05"><di:waypoint x="495" y="145" /><di:waypoint x="455" y="145" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F06_di" bpmnElement="F06"><di:waypoint x="585" y="320" /><di:waypoint x="760" y="320" /><di:waypoint x="760" y="192" /><bpmndi:BPMNLabel><dc:Bounds x="591" y="302" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F07_di" bpmnElement="F07"><di:waypoint x="825" y="145" /><di:waypoint x="865" y="145" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F08_di" bpmnElement="F08"><di:waypoint x="930" y="192" /><di:waypoint x="930" y="273" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F09_di" bpmnElement="F09"><di:waypoint x="995" y="320" /><di:waypoint x="1120" y="320" /><di:waypoint x="1120" y="192" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10"><di:waypoint x="1185" y="145" /><di:waypoint x="1242" y="145" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

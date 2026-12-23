@@ -56,7 +56,7 @@ function figura(archivo, alt, { maxAncho = 17, maxAlto = 15.5, porPixel = 0.011 
 
 const COLUMNAS = {
   Paso: [9, 22, 69], Etapa: [40, 20, 40], "Versión": [20, 17, 63], Necesitas: [58, 42], Tarjeta: [32, 68],
-  "Botón": [32, 68], "Firmado por": [28, 72], "Término": [24, 76],
+  "Botón": [32, 68], "Firmado por": [28, 72], "Término": [24, 76], Ficha: [24, 76],
 };
 const borde = { style: D.BorderStyle.SINGLE, size: 4, color: BORDE };
 const BORDES = { top: borde, bottom: borde, left: borde, right: borde };
@@ -116,25 +116,35 @@ const listas = [];
 const secciones = [{ horizontal: false, hijos: [] }];
 const agregar = (...x) => secciones[secciones.length - 1].hijos.push(...x);
 const esImagen = (t) => t?.type === "paragraph" && t.tokens.length === 1 && t.tokens[0].type === "image";
+const esDiagrama = (t) => esImagen(t) && t.tokens[0].href.includes("09-procesos");
+const esTexto = (t) => (t?.type === "paragraph" && !esImagen(t) && !esPie(t)) || t?.type === "blockquote";
+/** Pagina horizontal: el titulo y la frase que presentan al diagrama van con el, no solos en la pagina anterior. */
+const presentaDiagrama = (i) => tokens[i]?.type === "heading" && (esDiagrama(tokens[i + 1]) || (esTexto(tokens[i + 1]) && esDiagrama(tokens[i + 2])));
 const esPie = (t) => t?.type === "paragraph" && t.tokens.length === 1 && t.tokens[0].type === "em";
 
+/* Alto (cm) que ya ocupan el titulo y la frase en la pagina horizontal del diagrama. */
+let previos = 0;
 for (let i = 0; i < tokens.length; i += 1) {
   const t = tokens[i];
   if (t.type === "heading") {
+    if (presentaDiagrama(i)) { secciones.push({ horizontal: true, hijos: [] }); previos = esDiagrama(tokens[i + 1]) ? 1.6 : 2.6; }
     const nivel = t.depth === 2 ? D.HeadingLevel.HEADING_1 : D.HeadingLevel.HEADING_2;
     agregar(new D.Paragraph({ heading: nivel, children: runs(t.tokens) }));
   } else if (esImagen(t)) {
     const img = t.tokens[0];
     const archivo = path.resolve(base, img.href);
-    const horizontal = img.href.includes("09-procesos");
+    const horizontal = esDiagrama(t);
     const pie = esPie(tokens[i + 1]) ? tokens[++i] : null;
-    if (horizontal) secciones.push({ horizontal: true, hijos: [] });
+    if (horizontal && !previos) secciones.push({ horizontal: true, hijos: [] });
+    /* Una frase suelta entre dos diagramas se queda bajo el primero: sola ocuparia una pagina. */
+    const cierra = horizontal && esTexto(tokens[i + 1]) && presentaDiagrama(i + 2);
     agregar(new D.Paragraph({
       alignment: D.AlignmentType.CENTER, spacing: { before: horizontal ? 0 : 140, after: 60 }, keepNext: Boolean(pie),
-      children: [figura(archivo, img.text, horizontal ? { maxAncho: 25.4, maxAlto: 14.7, porPixel: 1 } : {})],
+      children: [figura(archivo, img.text, horizontal ? { maxAncho: 25.4, maxAlto: 14.7 - previos - (cierra ? 1.4 : 0), porPixel: 1 } : {})],
     }));
     if (pie) agregar(new D.Paragraph({ alignment: D.AlignmentType.CENTER, spacing: { before: 0, after: 220 }, children: runs(pie.tokens[0].tokens, { color: GRIS, size: 19, italics: true }) }));
-    if (horizontal) secciones.push({ horizontal: false, hijos: [] });
+    if (cierra) { const texto = tokens[++i]; agregar(...(texto.type === "blockquote" ? recuadro(texto) : [new D.Paragraph({ children: runs(texto.tokens) })])); }
+    if (horizontal) { secciones.push({ horizontal: false, hijos: [] }); previos = 0; }
   } else if (t.type === "paragraph") {
     const siguiente = tokens[i + 1];
     agregar(new D.Paragraph({ keepNext: ["list", "table"].includes(siguiente?.type), children: runs(t.tokens) }));
@@ -158,10 +168,10 @@ for (let i = 0; i < tokens.length; i += 1) {
 const logoPx = medidas(logo);
 const portada = [
   new D.Paragraph({ spacing: { before: 600, after: 2600 }, children: [new D.ImageRun({ type: "png", data: logoPx.datos, transformation: { width: 202, height: 65 }, altText: { title: "IIMP", description: "Instituto de Ingenieros de Minas del Perú", name: "IIMP" } })] }),
-  new D.Paragraph({ spacing: { before: 0, after: 60 }, children: [new D.TextRun({ text: "MANUAL DE USUARIO", bold: true, color: DORADO, size: 24, characterSpacing: 60 })] }),
+  new D.Paragraph({ spacing: { before: 0, after: 60 }, children: [new D.TextRun({ text: (dato("Tipo") || "Manual de usuario").toUpperCase(), bold: true, color: DORADO, size: 24, characterSpacing: 60 })] }),
   new D.Paragraph({ style: "Title", children: [new D.TextRun(titulo)] }),
   new D.Paragraph({ spacing: { before: 0, after: 900 }, border: { bottom: { style: D.BorderStyle.SINGLE, size: 18, color: DORADO, space: 14 } }, children: [new D.TextRun({ text: dato("Tema"), size: 32, color: AZUL_2 })] }),
-  ...ficha.filter(([c]) => c !== "Tema").map(([c, v]) => new D.Paragraph({
+  ...ficha.filter(([c]) => !["Tema", "Tipo"].includes(c)).map(([c, v]) => new D.Paragraph({
     spacing: { before: 0, after: 90 }, tabStops: [{ type: D.TabStopType.LEFT, position: 4 * CM }],
     children: [new D.TextRun({ text: c, bold: true, color: AZUL }), new D.TextRun({ text: `\t${v}` })],
   })),

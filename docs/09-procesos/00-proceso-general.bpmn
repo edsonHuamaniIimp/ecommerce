@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definiciones_ProcesoGeneral" targetNamespace="https://iimp.org.pe/procesos/contratos-stands">
+  <bpmn:collaboration id="Colaboracion_1">
+    <bpmn:participant id="Participante_1" name="Contratar stands en un evento del IIMP" processRef="Proceso_ProcesoGeneral" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proceso_ProcesoGeneral" name="Contratar stands en un evento del IIMP" isExecutable="false">
+    <bpmn:laneSet id="Carriles_1">
+      <bpmn:lane id="Lane_Cliente" name="Cliente">
+        <bpmn:flowNodeRef>Inicio</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Par</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P31</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_DD" name="Debida Diligencia">
+        <bpmn:flowNodeRef>P2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_DD</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin_NoApta</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Asociado" name="Asociado (IIMP)">
+        <bpmn:flowNodeRef>G_Une</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P31b</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_SGC" name="Legal y Gerencia (SGC)">
+        <bpmn:flowNodeRef>P4</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Facturacion" name="Facturación (IIMP)">
+        <bpmn:flowNodeRef>G_Orden</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P5</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Admin" name="Administrador">
+        <bpmn:flowNodeRef>Inicio2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Tipo</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P32</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P33</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Inicio" name="Quiere participar">
+      <bpmn:outgoing>F01</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:subProcess id="P1" name="P1 · Registrar la cuenta y la empresa">
+      <bpmn:documentation>El cliente pide su cuenta y un administrador la aprueba, o el administrador la crea.</bpmn:documentation>
+      <bpmn:incoming>F01</bpmn:incoming>
+      <bpmn:outgoing>F02</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:parallelGateway id="G_Par" name="">
+      <bpmn:incoming>F02</bpmn:incoming>
+      <bpmn:outgoing>F03</bpmn:outgoing>
+      <bpmn:outgoing>F04</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:subProcess id="P31" name="P3.1 · Reservar y entregar documentos">
+      <bpmn:documentation>Ver el proceso Solicitud regular.</bpmn:documentation>
+      <bpmn:incoming>F03</bpmn:incoming>
+      <bpmn:outgoing>F08</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:subProcess id="P2" name="P2 · Evaluar la debida diligencia">
+      <bpmn:documentation>Ver el proceso Debida diligencia y sus cinco subprocesos.</bpmn:documentation>
+      <bpmn:incoming>F04</bpmn:incoming>
+      <bpmn:outgoing>F05</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:exclusiveGateway id="G_DD" name="¿Empresa APTA?">
+      <bpmn:incoming>F05</bpmn:incoming>
+      <bpmn:outgoing>F06</bpmn:outgoing>
+      <bpmn:outgoing>F07</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="Fin_NoApta" name="No puede contratar">
+      <bpmn:incoming>F06</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:parallelGateway id="G_Une" name="">
+      <bpmn:incoming>F07</bpmn:incoming>
+      <bpmn:incoming>F08</bpmn:incoming>
+      <bpmn:outgoing>F09</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:subProcess id="P31b" name="P3.1 · Revisar y hacer firmar el contrato">
+      <bpmn:documentation>Ver el proceso Solicitud regular.</bpmn:documentation>
+      <bpmn:incoming>F09</bpmn:incoming>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:subProcess id="P4" name="P4 · Aprobar el contrato en el SGC">
+      <bpmn:documentation>Legal revisa y Gerencia aprueba. Si observan, el Asociado y el cliente corrigen.</bpmn:documentation>
+      <bpmn:incoming>F10</bpmn:incoming>
+      <bpmn:outgoing>F11</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:exclusiveGateway id="G_Orden" name="">
+      <bpmn:incoming>F11</bpmn:incoming>
+      <bpmn:incoming>F17</bpmn:incoming>
+      <bpmn:incoming>F18</bpmn:incoming>
+      <bpmn:outgoing>F12</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:subProcess id="P5" name="P5 · Facturar y cobrar las cuotas">
+      <bpmn:documentation>Ver el proceso Facturación.</bpmn:documentation>
+      <bpmn:incoming>F12</bpmn:incoming>
+      <bpmn:outgoing>F13</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:endEvent id="Fin" name="Stand pagado">
+      <bpmn:incoming>F13</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:startEvent id="Inicio2" name="Hay un acuerdo">
+      <bpmn:outgoing>F14</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:exclusiveGateway id="G_Tipo" name="¿Qué se acordó?">
+      <bpmn:incoming>F14</bpmn:incoming>
+      <bpmn:outgoing>F15</bpmn:outgoing>
+      <bpmn:outgoing>F16</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:subProcess id="P32" name="P3.2 · Contratar pabellón">
+      <bpmn:documentation>Ver el proceso Pabellón internacional. El contrato no se envía al SGC.</bpmn:documentation>
+      <bpmn:incoming>F15</bpmn:incoming>
+      <bpmn:outgoing>F17</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:subProcess id="P33" name="P3.3 · Entregar stands por auspicio">
+      <bpmn:documentation>Ver el proceso Stands y auspicios.</bpmn:documentation>
+      <bpmn:incoming>F16</bpmn:incoming>
+      <bpmn:outgoing>F18</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:sequenceFlow id="F01" sourceRef="Inicio" targetRef="P1" />
+    <bpmn:sequenceFlow id="F02" sourceRef="P1" targetRef="G_Par" />
+    <bpmn:sequenceFlow id="F03" sourceRef="G_Par" targetRef="P31" />
+    <bpmn:sequenceFlow id="F04" sourceRef="G_Par" targetRef="P2" />
+    <bpmn:sequenceFlow id="F05" sourceRef="P2" targetRef="G_DD" />
+    <bpmn:sequenceFlow id="F06" name="No" sourceRef="G_DD" targetRef="Fin_NoApta" />
+    <bpmn:sequenceFlow id="F07" name="Sí" sourceRef="G_DD" targetRef="G_Une" />
+    <bpmn:sequenceFlow id="F08" sourceRef="P31" targetRef="G_Une" />
+    <bpmn:sequenceFlow id="F09" sourceRef="G_Une" targetRef="P31b" />
+    <bpmn:sequenceFlow id="F10" sourceRef="P31b" targetRef="P4" />
+    <bpmn:sequenceFlow id="F11" sourceRef="P4" targetRef="G_Orden" />
+    <bpmn:sequenceFlow id="F12" sourceRef="G_Orden" targetRef="P5" />
+    <bpmn:sequenceFlow id="F13" sourceRef="P5" targetRef="Fin" />
+    <bpmn:sequenceFlow id="F14" sourceRef="Inicio2" targetRef="G_Tipo" />
+    <bpmn:sequenceFlow id="F15" name="Pabellón" sourceRef="G_Tipo" targetRef="P32" />
+    <bpmn:sequenceFlow id="F16" name="Auspicio" sourceRef="G_Tipo" targetRef="P33" />
+    <bpmn:sequenceFlow id="F17" sourceRef="P32" targetRef="G_Orden" />
+    <bpmn:sequenceFlow id="F18" sourceRef="P33" targetRef="G_Orden" />
+    <bpmn:textAnnotation id="Nota_DD"><bpmn:text>Se puede reservar durante la DD, pero no aprobar.</bpmn:text></bpmn:textAnnotation>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagrama_1" name="Contratar stands en un evento del IIMP">
+    <bpmndi:BPMNPlane id="Plano_1" bpmnElement="Colaboracion_1">
+      <bpmndi:BPMNShape id="Participante_1_di" bpmnElement="Participante_1" isHorizontal="true"><dc:Bounds x="160" y="60" width="1600" height="950" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Cliente_di" bpmnElement="Lane_Cliente" isHorizontal="true"><dc:Bounds x="190" y="60" width="1570" height="150" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_DD_di" bpmnElement="Lane_DD" isHorizontal="true"><dc:Bounds x="190" y="210" width="1570" height="150" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Asociado_di" bpmnElement="Lane_Asociado" isHorizontal="true"><dc:Bounds x="190" y="360" width="1570" height="150" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_SGC_di" bpmnElement="Lane_SGC" isHorizontal="true"><dc:Bounds x="190" y="510" width="1570" height="150" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Facturacion_di" bpmnElement="Lane_Facturacion" isHorizontal="true"><dc:Bounds x="190" y="660" width="1570" height="150" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Admin_di" bpmnElement="Lane_Admin" isHorizontal="true"><dc:Bounds x="190" y="810" width="1570" height="200" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Inicio_di" bpmnElement="Inicio"><dc:Bounds x="227" y="117" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="200" y="158" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P1_di" bpmnElement="P1" isExpanded="false"><dc:Bounds x="315" y="95" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Par_di" bpmnElement="G_Par"><dc:Bounds x="495" y="110" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P31_di" bpmnElement="P31" isExpanded="false"><dc:Bounds x="605" y="95" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_di" bpmnElement="P2" isExpanded="false"><dc:Bounds x="455" y="245" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_DD_di" bpmnElement="G_DD" isMarkerVisible="true"><dc:Bounds x="675" y="260" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="645" y="228" width="110" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_NoApta_di" bpmnElement="Fin_NoApta"><dc:Bounds x="832" y="267" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="805" y="308" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Une_di" bpmnElement="G_Une"><dc:Bounds x="965" y="410" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P31b_di" bpmnElement="P31b" isExpanded="false"><dc:Bounds x="1065" y="395" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_di" bpmnElement="P4" isExpanded="false"><dc:Bounds x="1225" y="545" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Orden_di" bpmnElement="G_Orden" isMarkerVisible="true"><dc:Bounds x="1405" y="710" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1318" y="688" width="100" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P5_di" bpmnElement="P5" isExpanded="false"><dc:Bounds x="1505" y="695" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_di" bpmnElement="Fin"><dc:Bounds x="1692" y="717" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1665" y="758" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Inicio2_di" bpmnElement="Inicio2"><dc:Bounds x="227" y="892" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="200" y="933" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Tipo_di" bpmnElement="G_Tipo" isMarkerVisible="true"><dc:Bounds x="355" y="885" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="300" y="868" width="60" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P32_di" bpmnElement="P32" isExpanded="false"><dc:Bounds x="555" y="820" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P33_di" bpmnElement="P33" isExpanded="false"><dc:Bounds x="555" y="920" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Nota_DD_di" bpmnElement="Nota_DD"><dc:Bounds x="760" y="378" width="200" height="48" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F01_di" bpmnElement="F01"><di:waypoint x="263" y="135" /><di:waypoint x="315" y="135" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F02_di" bpmnElement="F02"><di:waypoint x="445" y="135" /><di:waypoint x="495" y="135" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F03_di" bpmnElement="F03"><di:waypoint x="545" y="135" /><di:waypoint x="605" y="135" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F04_di" bpmnElement="F04"><di:waypoint x="520" y="160" /><di:waypoint x="520" y="245" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F05_di" bpmnElement="F05"><di:waypoint x="585" y="285" /><di:waypoint x="675" y="285" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F06_di" bpmnElement="F06"><di:waypoint x="725" y="285" /><di:waypoint x="832" y="285" /><bpmndi:BPMNLabel><dc:Bounds x="731" y="267" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F07_di" bpmnElement="F07"><di:waypoint x="700" y="310" /><di:waypoint x="700" y="435" /><di:waypoint x="965" y="435" /><bpmndi:BPMNLabel><dc:Bounds x="707" y="316" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F08_di" bpmnElement="F08"><di:waypoint x="735" y="135" /><di:waypoint x="990" y="135" /><di:waypoint x="990" y="410" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F09_di" bpmnElement="F09"><di:waypoint x="1015" y="435" /><di:waypoint x="1065" y="435" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10"><di:waypoint x="1195" y="435" /><di:waypoint x="1290" y="435" /><di:waypoint x="1290" y="545" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11"><di:waypoint x="1355" y="585" /><di:waypoint x="1430" y="585" /><di:waypoint x="1430" y="710" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F12_di" bpmnElement="F12"><di:waypoint x="1455" y="735" /><di:waypoint x="1505" y="735" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F13_di" bpmnElement="F13"><di:waypoint x="1635" y="735" /><di:waypoint x="1692" y="735" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F14_di" bpmnElement="F14"><di:waypoint x="263" y="910" /><di:waypoint x="355" y="910" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F15_di" bpmnElement="F15"><di:waypoint x="380" y="885" /><di:waypoint x="380" y="860" /><di:waypoint x="555" y="860" /><bpmndi:BPMNLabel><dc:Bounds x="387" y="865" width="49.6" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F16_di" bpmnElement="F16"><di:waypoint x="380" y="935" /><di:waypoint x="380" y="960" /><di:waypoint x="555" y="960" /><bpmndi:BPMNLabel><dc:Bounds x="387" y="941" width="49.6" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F17_di" bpmnElement="F17"><di:waypoint x="685" y="860" /><di:waypoint x="1430" y="860" /><di:waypoint x="1430" y="760" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F18_di" bpmnElement="F18"><di:waypoint x="685" y="960" /><di:waypoint x="1430" y="960" /><di:waypoint x="1430" y="760" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

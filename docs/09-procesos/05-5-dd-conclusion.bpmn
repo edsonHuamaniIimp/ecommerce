@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definiciones_DdConclusion" targetNamespace="https://iimp.org.pe/procesos/contratos-stands">
+  <bpmn:collaboration id="Colaboracion_1">
+    <bpmn:participant id="Participante_1" name="P2.5 · Registrar la conclusión final" processRef="Proceso_DdConclusion" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proceso_DdConclusion" name="P2.5 · Registrar la conclusión final" isExecutable="false">
+    <bpmn:laneSet id="Carriles_1">
+      <bpmn:lane id="Lane_SIG" name="SIG / Logística">
+        <bpmn:flowNodeRef>Inicio</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Verificar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Concluye</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin_Obs</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Com</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Apto</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Forzar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_NoApto</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Avisar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin_NoApto</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Portal" name="Portal (automático)">
+        <bpmn:flowNodeRef>S_Bloquear</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>S_Aprobar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>S_Habilitar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin_Apto</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Inicio" name="Evaluación terminada">
+      <bpmn:outgoing>F01</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="T_Verificar" name="Verificar que la evaluación esté completa">
+      <bpmn:documentation>Documentos conformes, vínculos evaluados, Comunicaciones y Legal cerrados.</bpmn:documentation>
+      <bpmn:incoming>F01</bpmn:incoming>
+      <bpmn:outgoing>F02</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="G_Concluye" name="¿Qué concluye?">
+      <bpmn:incoming>F02</bpmn:incoming>
+      <bpmn:outgoing>F03</bpmn:outgoing>
+      <bpmn:outgoing>F04</bpmn:outgoing>
+      <bpmn:outgoing>F11</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="Fin_Obs" name="Vuelve a P2.2">
+      <bpmn:incoming>F03</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:exclusiveGateway id="G_Com" name="¿Comunicaciones aceptó todos?">
+      <bpmn:incoming>F04</bpmn:incoming>
+      <bpmn:outgoing>F05</bpmn:outgoing>
+      <bpmn:outgoing>F06</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="T_Apto" name="Registrar APTO con comentario interno">
+      <bpmn:incoming>F05</bpmn:incoming>
+      <bpmn:outgoing>F07</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Forzar" name="Declarar APTO de todos modos y explicar el motivo">
+      <bpmn:documentation>Queda registrado en la auditoría con el nombre de quien lo hizo.</bpmn:documentation>
+      <bpmn:incoming>F06</bpmn:incoming>
+      <bpmn:outgoing>F08</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_NoApto" name="Registrar NO APTO con comentario interno">
+      <bpmn:incoming>F11</bpmn:incoming>
+      <bpmn:outgoing>F12</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="S_Bloquear" name="Bloquear a la empresa">
+      <bpmn:incoming>F12</bpmn:incoming>
+      <bpmn:outgoing>F13</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="T_Avisar" name="Avisar a la empresa">
+      <bpmn:documentation>El portal no envía este correo.</bpmn:documentation>
+      <bpmn:incoming>F13</bpmn:incoming>
+      <bpmn:outgoing>F14</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="Fin_NoApto" name="NO APTO">
+      <bpmn:incoming>F14</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="S_Aprobar" name="Aprobar por 6 meses y enviar el correo">
+      <bpmn:incoming>F07</bpmn:incoming>
+      <bpmn:incoming>F08</bpmn:incoming>
+      <bpmn:outgoing>F09</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="S_Habilitar" name="Habilitar la revisión de sus solicitudes">
+      <bpmn:incoming>F09</bpmn:incoming>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="Fin_Apto" name="APTO">
+      <bpmn:incoming>F10</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F01" sourceRef="Inicio" targetRef="T_Verificar" />
+    <bpmn:sequenceFlow id="F02" sourceRef="T_Verificar" targetRef="G_Concluye" />
+    <bpmn:sequenceFlow id="F03" name="Falta corregir" sourceRef="G_Concluye" targetRef="Fin_Obs" />
+    <bpmn:sequenceFlow id="F04" name="APTO" sourceRef="G_Concluye" targetRef="G_Com" />
+    <bpmn:sequenceFlow id="F05" name="Sí" sourceRef="G_Com" targetRef="T_Apto" />
+    <bpmn:sequenceFlow id="F06" name="No" sourceRef="G_Com" targetRef="T_Forzar" />
+    <bpmn:sequenceFlow id="F07" sourceRef="T_Apto" targetRef="S_Aprobar" />
+    <bpmn:sequenceFlow id="F08" sourceRef="T_Forzar" targetRef="S_Aprobar" />
+    <bpmn:sequenceFlow id="F09" sourceRef="S_Aprobar" targetRef="S_Habilitar" />
+    <bpmn:sequenceFlow id="F10" sourceRef="S_Habilitar" targetRef="Fin_Apto" />
+    <bpmn:sequenceFlow id="F11" name="NO APTO" sourceRef="G_Concluye" targetRef="T_NoApto" />
+    <bpmn:sequenceFlow id="F12" sourceRef="T_NoApto" targetRef="S_Bloquear" />
+    <bpmn:sequenceFlow id="F13" sourceRef="S_Bloquear" targetRef="T_Avisar" />
+    <bpmn:sequenceFlow id="F14" sourceRef="T_Avisar" targetRef="Fin_NoApto" />
+    <bpmn:textAnnotation id="Nota_Auto"><bpmn:text>Si todos los vínculos quedan APTO y Comunicaciones los aceptó, el portal registra el APTO de la empresa.</bpmn:text></bpmn:textAnnotation>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagrama_1" name="P2.5 · Registrar la conclusión final">
+    <bpmndi:BPMNPlane id="Plano_1" bpmnElement="Colaboracion_1">
+      <bpmndi:BPMNShape id="Participante_1_di" bpmnElement="Participante_1" isHorizontal="true"><dc:Bounds x="160" y="60" width="1280" height="530" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_SIG_di" bpmnElement="Lane_SIG" isHorizontal="true"><dc:Bounds x="190" y="60" width="1250" height="370" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Portal_di" bpmnElement="Lane_Portal" isHorizontal="true"><dc:Bounds x="190" y="430" width="1250" height="160" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Inicio_di" bpmnElement="Inicio"><dc:Bounds x="237" y="222" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="210" y="263" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Verificar_di" bpmnElement="T_Verificar"><dc:Bounds x="315" y="193" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Concluye_di" bpmnElement="G_Concluye" isMarkerVisible="true"><dc:Bounds x="525" y="215" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="452" y="262" width="76" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_Obs_di" bpmnElement="Fin_Obs"><dc:Bounds x="532" y="92" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="572" y="103" width="84" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Com_di" bpmnElement="G_Com" isMarkerVisible="true"><dc:Bounds x="705" y="215" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="680" y="270" width="100" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Apto_di" bpmnElement="T_Apto"><dc:Bounds x="845" y="193" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Forzar_di" bpmnElement="T_Forzar"><dc:Bounds x="845" y="78" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_NoApto_di" bpmnElement="T_NoApto"><dc:Bounds x="485" y="318" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Bloquear_di" bpmnElement="S_Bloquear"><dc:Bounds x="485" y="463" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Avisar_di" bpmnElement="T_Avisar"><dc:Bounds x="665" y="318" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_NoApto_di" bpmnElement="Fin_NoApto"><dc:Bounds x="842" y="347" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="815" y="388" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Aprobar_di" bpmnElement="S_Aprobar"><dc:Bounds x="1025" y="463" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Habilitar_di" bpmnElement="S_Habilitar"><dc:Bounds x="1185" y="463" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_Apto_di" bpmnElement="Fin_Apto"><dc:Bounds x="1362" y="492" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1335" y="533" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Nota_Auto_di" bpmnElement="Nota_Auto"><dc:Bounds x="1140" y="200" width="250" height="82" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F01_di" bpmnElement="F01"><di:waypoint x="273" y="240" /><di:waypoint x="315" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F02_di" bpmnElement="F02"><di:waypoint x="445" y="240" /><di:waypoint x="525" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F03_di" bpmnElement="F03"><di:waypoint x="550" y="215" /><di:waypoint x="550" y="128" /><bpmndi:BPMNLabel><dc:Bounds x="557" y="195" width="86.8" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F04_di" bpmnElement="F04"><di:waypoint x="575" y="240" /><di:waypoint x="705" y="240" /><bpmndi:BPMNLabel><dc:Bounds x="581" y="222" width="36" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F05_di" bpmnElement="F05"><di:waypoint x="755" y="240" /><di:waypoint x="845" y="240" /><bpmndi:BPMNLabel><dc:Bounds x="761" y="222" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F06_di" bpmnElement="F06"><di:waypoint x="730" y="215" /><di:waypoint x="730" y="125" /><di:waypoint x="845" y="125" /><bpmndi:BPMNLabel><dc:Bounds x="737" y="195" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F07_di" bpmnElement="F07"><di:waypoint x="975" y="240" /><di:waypoint x="1090" y="240" /><di:waypoint x="1090" y="463" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F08_di" bpmnElement="F08"><di:waypoint x="975" y="125" /><di:waypoint x="1090" y="125" /><di:waypoint x="1090" y="463" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F09_di" bpmnElement="F09"><di:waypoint x="1155" y="510" /><di:waypoint x="1185" y="510" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10"><di:waypoint x="1315" y="510" /><di:waypoint x="1362" y="510" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11"><di:waypoint x="550" y="265" /><di:waypoint x="550" y="318" /><bpmndi:BPMNLabel><dc:Bounds x="557" y="271" width="63" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F12_di" bpmnElement="F12"><di:waypoint x="550" y="412" /><di:waypoint x="550" y="463" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F13_di" bpmnElement="F13"><di:waypoint x="615" y="510" /><di:waypoint x="730" y="510" /><di:waypoint x="730" y="412" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F14_di" bpmnElement="F14"><di:waypoint x="795" y="365" /><di:waypoint x="842" y="365" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

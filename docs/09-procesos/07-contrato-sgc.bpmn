@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definiciones_ContratoSgc" targetNamespace="https://iimp.org.pe/procesos/contratos-stands">
+  <bpmn:collaboration id="Colaboracion_1">
+    <bpmn:participant id="Participante_1" name="Aprobar el contrato en el SGC" processRef="Proceso_ContratoSgc" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proceso_ContratoSgc" name="Aprobar el contrato en el SGC" isExecutable="false">
+    <bpmn:laneSet id="Carriles_1">
+      <bpmn:lane id="Lane_Cliente" name="Cliente">
+        <bpmn:flowNodeRef>T_Doc</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Firmar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Nueva</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Asociado" name="Asociado (IIMP)">
+        <bpmn:flowNodeRef>T_Regenerar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Inicio2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Cerrar</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Portal" name="Portal (automático)">
+        <bpmn:flowNodeRef>Inicio</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>S_Exp</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>S_Obs</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Que</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>S_Aprobar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_SGC" name="Legal y Gerencia (SGC)">
+        <bpmn:flowNodeRef>T_Legal</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Legal</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Gerencia</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Inicio" name="Solicitud aprobada por el Asociado">
+      <bpmn:outgoing>F01</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="S_Exp" name="Crear el expediente y enviarlo al SGC">
+      <bpmn:documentation>Envía el contrato firmado y los anexos.</bpmn:documentation>
+      <bpmn:incoming>F01</bpmn:incoming>
+      <bpmn:outgoing>F02</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="T_Legal" name="Legal revisa el contrato y los anexos">
+      <bpmn:incoming>F02</bpmn:incoming>
+      <bpmn:incoming>F11</bpmn:incoming>
+      <bpmn:outgoing>F03</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="G_Legal" name="¿Observa?">
+      <bpmn:incoming>F03</bpmn:incoming>
+      <bpmn:outgoing>F04</bpmn:outgoing>
+      <bpmn:outgoing>F12</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="S_Obs" name="Registrar la observación y avisar">
+      <bpmn:incoming>F04</bpmn:incoming>
+      <bpmn:outgoing>F05</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G_Que" name="¿Qué observó?">
+      <bpmn:incoming>F05</bpmn:incoming>
+      <bpmn:outgoing>F06</bpmn:outgoing>
+      <bpmn:outgoing>F07</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="T_Doc" name="Subir la versión corregida del documento">
+      <bpmn:documentation>Desde Mis reservas.</bpmn:documentation>
+      <bpmn:incoming>F06</bpmn:incoming>
+      <bpmn:outgoing>F09</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Regenerar" name="Regenerar y enviar el contrato">
+      <bpmn:documentation>La firma anterior deja de valer.</bpmn:documentation>
+      <bpmn:incoming>F07</bpmn:incoming>
+      <bpmn:outgoing>F08</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Firmar" name="Firmar otra vez">
+      <bpmn:incoming>F08</bpmn:incoming>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Nueva" name="Pedir una nueva revisión">
+      <bpmn:incoming>F09</bpmn:incoming>
+      <bpmn:incoming>F10</bpmn:incoming>
+      <bpmn:outgoing>F11</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Gerencia" name="Gerencia aprueba el contrato">
+      <bpmn:incoming>F12</bpmn:incoming>
+      <bpmn:outgoing>F13</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:startEvent id="Inicio2" name="Contrato con las dos firmas">
+      <bpmn:outgoing>F14</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="T_Cerrar" name="Cerrar con contrato firmado">
+      <bpmn:documentation>Cierra el expediente en el SGC. Exige empresa APTA y no se puede deshacer.</bpmn:documentation>
+      <bpmn:incoming>F14</bpmn:incoming>
+      <bpmn:outgoing>F15</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="S_Aprobar" name="Aprobar la solicitud y crear la orden de pago">
+      <bpmn:incoming>F13</bpmn:incoming>
+      <bpmn:incoming>F15</bpmn:incoming>
+      <bpmn:outgoing>F16</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="Fin" name="Pasa a Facturación">
+      <bpmn:incoming>F16</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F01" sourceRef="Inicio" targetRef="S_Exp" />
+    <bpmn:sequenceFlow id="F02" sourceRef="S_Exp" targetRef="T_Legal" />
+    <bpmn:sequenceFlow id="F03" sourceRef="T_Legal" targetRef="G_Legal" />
+    <bpmn:sequenceFlow id="F04" name="Sí" sourceRef="G_Legal" targetRef="S_Obs" />
+    <bpmn:sequenceFlow id="F05" sourceRef="S_Obs" targetRef="G_Que" />
+    <bpmn:sequenceFlow id="F06" name="Un documento" sourceRef="G_Que" targetRef="T_Doc" />
+    <bpmn:sequenceFlow id="F07" name="El contrato" sourceRef="G_Que" targetRef="T_Regenerar" />
+    <bpmn:sequenceFlow id="F08" sourceRef="T_Regenerar" targetRef="T_Firmar" />
+    <bpmn:sequenceFlow id="F09" sourceRef="T_Doc" targetRef="T_Nueva" />
+    <bpmn:sequenceFlow id="F10" sourceRef="T_Firmar" targetRef="T_Nueva" />
+    <bpmn:sequenceFlow id="F11" sourceRef="T_Nueva" targetRef="T_Legal" />
+    <bpmn:sequenceFlow id="F12" name="No" sourceRef="G_Legal" targetRef="T_Gerencia" />
+    <bpmn:sequenceFlow id="F13" sourceRef="T_Gerencia" targetRef="S_Aprobar" />
+    <bpmn:sequenceFlow id="F14" sourceRef="Inicio2" targetRef="T_Cerrar" />
+    <bpmn:sequenceFlow id="F15" sourceRef="T_Cerrar" targetRef="S_Aprobar" />
+    <bpmn:sequenceFlow id="F16" sourceRef="S_Aprobar" targetRef="Fin" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagrama_1" name="Aprobar el contrato en el SGC">
+    <bpmndi:BPMNPlane id="Plano_1" bpmnElement="Colaboracion_1">
+      <bpmndi:BPMNShape id="Participante_1_di" bpmnElement="Participante_1" isHorizontal="true"><dc:Bounds x="160" y="60" width="1310" height="620" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Cliente_di" bpmnElement="Lane_Cliente" isHorizontal="true"><dc:Bounds x="190" y="60" width="1280" height="160" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Asociado_di" bpmnElement="Lane_Asociado" isHorizontal="true"><dc:Bounds x="190" y="220" width="1280" height="150" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Portal_di" bpmnElement="Lane_Portal" isHorizontal="true"><dc:Bounds x="190" y="370" width="1280" height="150" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_SGC_di" bpmnElement="Lane_SGC" isHorizontal="true"><dc:Bounds x="190" y="520" width="1280" height="160" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Inicio_di" bpmnElement="Inicio"><dc:Bounds x="232" y="427" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="205" y="468" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Exp_di" bpmnElement="S_Exp"><dc:Bounds x="315" y="398" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Legal_di" bpmnElement="T_Legal"><dc:Bounds x="475" y="553" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Legal_di" bpmnElement="G_Legal" isMarkerVisible="true"><dc:Bounds x="675" y="575" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="660" y="632" width="80" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Obs_di" bpmnElement="S_Obs"><dc:Bounds x="635" y="398" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Que_di" bpmnElement="G_Que" isMarkerVisible="true"><dc:Bounds x="835" y="420" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="815" y="476" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Doc_di" bpmnElement="T_Doc"><dc:Bounds x="795" y="103" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Regenerar_di" bpmnElement="T_Regenerar"><dc:Bounds x="955" y="248" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Firmar_di" bpmnElement="T_Firmar"><dc:Bounds x="955" y="103" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Nueva_di" bpmnElement="T_Nueva"><dc:Bounds x="475" y="103" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Gerencia_di" bpmnElement="T_Gerencia"><dc:Bounds x="805" y="553" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Inicio2_di" bpmnElement="Inicio2"><dc:Bounds x="1122" y="277" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1095" y="318" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Cerrar_di" bpmnElement="T_Cerrar"><dc:Bounds x="1205" y="248" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Aprobar_di" bpmnElement="S_Aprobar"><dc:Bounds x="1205" y="398" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_di" bpmnElement="Fin"><dc:Bounds x="1392" y="427" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1365" y="468" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F01_di" bpmnElement="F01"><di:waypoint x="268" y="445" /><di:waypoint x="315" y="445" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F02_di" bpmnElement="F02"><di:waypoint x="380" y="492" /><di:waypoint x="380" y="600" /><di:waypoint x="475" y="600" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F03_di" bpmnElement="F03"><di:waypoint x="605" y="600" /><di:waypoint x="675" y="600" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F04_di" bpmnElement="F04"><di:waypoint x="700" y="575" /><di:waypoint x="700" y="492" /><bpmndi:BPMNLabel><dc:Bounds x="707" y="555" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F05_di" bpmnElement="F05"><di:waypoint x="765" y="445" /><di:waypoint x="835" y="445" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F06_di" bpmnElement="F06"><di:waypoint x="860" y="420" /><di:waypoint x="860" y="197" /><bpmndi:BPMNLabel><dc:Bounds x="867" y="400" width="74.4" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F07_di" bpmnElement="F07"><di:waypoint x="885" y="445" /><di:waypoint x="1020" y="445" /><di:waypoint x="1020" y="342" /><bpmndi:BPMNLabel><dc:Bounds x="891" y="427" width="68.2" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F08_di" bpmnElement="F08"><di:waypoint x="1020" y="248" /><di:waypoint x="1020" y="197" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F09_di" bpmnElement="F09"><di:waypoint x="795" y="150" /><di:waypoint x="605" y="150" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10"><di:waypoint x="1020" y="103" /><di:waypoint x="1020" y="80" /><di:waypoint x="540" y="80" /><di:waypoint x="540" y="103" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11"><di:waypoint x="540" y="197" /><di:waypoint x="540" y="553" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F12_di" bpmnElement="F12"><di:waypoint x="725" y="600" /><di:waypoint x="805" y="600" /><bpmndi:BPMNLabel><dc:Bounds x="731" y="582" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F13_di" bpmnElement="F13"><di:waypoint x="935" y="600" /><di:waypoint x="1270" y="600" /><di:waypoint x="1270" y="492" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F14_di" bpmnElement="F14"><di:waypoint x="1158" y="295" /><di:waypoint x="1205" y="295" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F15_di" bpmnElement="F15"><di:waypoint x="1270" y="342" /><di:waypoint x="1270" y="398" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F16_di" bpmnElement="F16"><di:waypoint x="1335" y="445" /><di:waypoint x="1392" y="445" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

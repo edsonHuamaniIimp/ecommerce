@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definiciones_DdVinculos" targetNamespace="https://iimp.org.pe/procesos/contratos-stands">
+  <bpmn:collaboration id="Colaboracion_1">
+    <bpmn:participant id="Participante_1" name="P2.3 · Evaluar los vínculos" processRef="Proceso_DdVinculos" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proceso_DdVinculos" name="P2.3 · Evaluar los vínculos" isExecutable="false">
+    <bpmn:laneSet id="Carriles_1">
+      <bpmn:lane id="Lane_Comunicaciones" name="Comunicaciones">
+        <bpmn:flowNodeRef>T_Buscar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Rep</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_RepAcepta</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_RepObserva</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_SIG" name="SIG / Logística">
+        <bpmn:flowNodeRef>Inicio</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Par</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Derivar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Concluir</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_M2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Ambito</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Criterios</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Hallazgo</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Acepta</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Observa</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_M1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Une</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Grave</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin_Legal</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Inicio" name="Vínculos completos">
+      <bpmn:outgoing>F01</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:parallelGateway id="G_Par" name="">
+      <bpmn:incoming>F01</bpmn:incoming>
+      <bpmn:outgoing>F02</bpmn:outgoing>
+      <bpmn:outgoing>F11</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:userTask id="T_Derivar" name="Derivar los vínculos a Comunicaciones">
+      <bpmn:documentation>Sale un solo correo por envío, con todos los vínculos.</bpmn:documentation>
+      <bpmn:incoming>F02</bpmn:incoming>
+      <bpmn:outgoing>F03</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Buscar" name="Buscar en prensa y fuentes abiertas">
+      <bpmn:incoming>F03</bpmn:incoming>
+      <bpmn:outgoing>F04</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="G_Rep" name="¿Hay hallazgo?">
+      <bpmn:incoming>F04</bpmn:incoming>
+      <bpmn:outgoing>F05</bpmn:outgoing>
+      <bpmn:outgoing>F06</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="T_RepAcepta" name="Registrar ACEPTADO">
+      <bpmn:incoming>F05</bpmn:incoming>
+      <bpmn:outgoing>F08</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_RepObserva" name="Registrar OBSERVADO con el enlace de la fuente">
+      <bpmn:incoming>F06</bpmn:incoming>
+      <bpmn:outgoing>F07</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Concluir" name="Concluir si el hallazgo es válido">
+      <bpmn:documentation>SIG puede descartarlo: noticia antigua, sin sustento o de otra persona.</bpmn:documentation>
+      <bpmn:incoming>F07</bpmn:incoming>
+      <bpmn:outgoing>F09</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="G_M2" name="">
+      <bpmn:incoming>F08</bpmn:incoming>
+      <bpmn:incoming>F09</bpmn:incoming>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="T_Ambito" name="Confirmar el ámbito: nacional o extranjero">
+      <bpmn:documentation>Define qué criterios se evalúan.</bpmn:documentation>
+      <bpmn:incoming>F11</bpmn:incoming>
+      <bpmn:outgoing>F12</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Criterios" name="Responder cada criterio y adjuntar evidencia">
+      <bpmn:documentation>SI, NO o N.A.</bpmn:documentation>
+      <bpmn:incoming>F12</bpmn:incoming>
+      <bpmn:outgoing>F13</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="G_Hallazgo" name="¿Hay hallazgo?">
+      <bpmn:incoming>F13</bpmn:incoming>
+      <bpmn:outgoing>F14</bpmn:outgoing>
+      <bpmn:outgoing>F15</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="T_Acepta" name="Registrar ACEPTADO">
+      <bpmn:incoming>F14</bpmn:incoming>
+      <bpmn:outgoing>F16</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Observa" name="Registrar OBSERVADO con su conclusión">
+      <bpmn:documentation>Sin observaciones, Informe interno SIG o Requiere DD reforzada.</bpmn:documentation>
+      <bpmn:incoming>F15</bpmn:incoming>
+      <bpmn:outgoing>F17</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="G_M1" name="">
+      <bpmn:incoming>F16</bpmn:incoming>
+      <bpmn:incoming>F17</bpmn:incoming>
+      <bpmn:outgoing>F18</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:parallelGateway id="G_Une" name="">
+      <bpmn:incoming>F10</bpmn:incoming>
+      <bpmn:incoming>F18</bpmn:incoming>
+      <bpmn:outgoing>F19</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:exclusiveGateway id="G_Grave" name="¿Algún vínculo requiere DD reforzada?">
+      <bpmn:incoming>F19</bpmn:incoming>
+      <bpmn:outgoing>F20</bpmn:outgoing>
+      <bpmn:outgoing>F21</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="Fin_Legal" name="Sigue en P2.4">
+      <bpmn:incoming>F20</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="Fin" name="Sigue en P2.5">
+      <bpmn:incoming>F21</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F01" sourceRef="Inicio" targetRef="G_Par" />
+    <bpmn:sequenceFlow id="F02" sourceRef="G_Par" targetRef="T_Derivar" />
+    <bpmn:sequenceFlow id="F03" sourceRef="T_Derivar" targetRef="T_Buscar" />
+    <bpmn:sequenceFlow id="F04" sourceRef="T_Buscar" targetRef="G_Rep" />
+    <bpmn:sequenceFlow id="F05" name="No" sourceRef="G_Rep" targetRef="T_RepAcepta" />
+    <bpmn:sequenceFlow id="F06" name="Sí" sourceRef="G_Rep" targetRef="T_RepObserva" />
+    <bpmn:sequenceFlow id="F07" sourceRef="T_RepObserva" targetRef="T_Concluir" />
+    <bpmn:sequenceFlow id="F08" sourceRef="T_RepAcepta" targetRef="G_M2" />
+    <bpmn:sequenceFlow id="F09" sourceRef="T_Concluir" targetRef="G_M2" />
+    <bpmn:sequenceFlow id="F10" sourceRef="G_M2" targetRef="G_Une" />
+    <bpmn:sequenceFlow id="F11" sourceRef="G_Par" targetRef="T_Ambito" />
+    <bpmn:sequenceFlow id="F12" sourceRef="T_Ambito" targetRef="T_Criterios" />
+    <bpmn:sequenceFlow id="F13" sourceRef="T_Criterios" targetRef="G_Hallazgo" />
+    <bpmn:sequenceFlow id="F14" name="No" sourceRef="G_Hallazgo" targetRef="T_Acepta" />
+    <bpmn:sequenceFlow id="F15" name="Sí" sourceRef="G_Hallazgo" targetRef="T_Observa" />
+    <bpmn:sequenceFlow id="F16" sourceRef="T_Acepta" targetRef="G_M1" />
+    <bpmn:sequenceFlow id="F17" sourceRef="T_Observa" targetRef="G_M1" />
+    <bpmn:sequenceFlow id="F18" sourceRef="G_M1" targetRef="G_Une" />
+    <bpmn:sequenceFlow id="F19" sourceRef="G_Une" targetRef="G_Grave" />
+    <bpmn:sequenceFlow id="F20" name="Sí" sourceRef="G_Grave" targetRef="Fin_Legal" />
+    <bpmn:sequenceFlow id="F21" name="No" sourceRef="G_Grave" targetRef="Fin" />
+    <bpmn:textAnnotation id="Nota_Repite"><bpmn:text>Se repite por la empresa y por cada uno de sus vínculos.</bpmn:text></bpmn:textAnnotation>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagrama_1" name="P2.3 · Evaluar los vínculos">
+    <bpmndi:BPMNPlane id="Plano_1" bpmnElement="Colaboracion_1">
+      <bpmndi:BPMNShape id="Participante_1_di" bpmnElement="Participante_1" isHorizontal="true"><dc:Bounds x="160" y="60" width="1390" height="600" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Comunicaciones_di" bpmnElement="Lane_Comunicaciones" isHorizontal="true"><dc:Bounds x="190" y="60" width="1360" height="240" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_SIG_di" bpmnElement="Lane_SIG" isHorizontal="true"><dc:Bounds x="190" y="300" width="1360" height="360" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Inicio_di" bpmnElement="Inicio"><dc:Bounds x="232" y="352" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="205" y="393" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Par_di" bpmnElement="G_Par"><dc:Bounds x="315" y="345" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Derivar_di" bpmnElement="T_Derivar"><dc:Bounds x="405" y="323" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Buscar_di" bpmnElement="T_Buscar"><dc:Bounds x="405" y="133" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Rep_di" bpmnElement="G_Rep" isMarkerVisible="true"><dc:Bounds x="605" y="155" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="660" y="173" width="84" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_RepAcepta_di" bpmnElement="T_RepAcepta"><dc:Bounds x="725" y="75" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_RepObserva_di" bpmnElement="T_RepObserva"><dc:Bounds x="725" y="191" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Concluir_di" bpmnElement="T_Concluir"><dc:Bounds x="875" y="323" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_M2_di" bpmnElement="G_M2" isMarkerVisible="true"><dc:Bounds x="1085" y="345" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1055" y="400" width="110" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Ambito_di" bpmnElement="T_Ambito"><dc:Bounds x="405" y="493" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Criterios_di" bpmnElement="T_Criterios"><dc:Bounds x="565" y="493" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Hallazgo_di" bpmnElement="G_Hallazgo" isMarkerVisible="true"><dc:Bounds x="755" y="515" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="812" y="533" width="60" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Acepta_di" bpmnElement="T_Acepta"><dc:Bounds x="875" y="435" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Observa_di" bpmnElement="T_Observa"><dc:Bounds x="875" y="551" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_M1_di" bpmnElement="G_M1" isMarkerVisible="true"><dc:Bounds x="1085" y="515" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="998" y="493" width="100" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Une_di" bpmnElement="G_Une"><dc:Bounds x="1215" y="345" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Grave_di" bpmnElement="G_Grave" isMarkerVisible="true"><dc:Bounds x="1345" y="345" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1290" y="455" width="74" height="56" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_Legal_di" bpmnElement="Fin_Legal"><dc:Bounds x="1472" y="307" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1445" y="348" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_di" bpmnElement="Fin"><dc:Bounds x="1472" y="417" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1445" y="458" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Nota_Repite_di" bpmnElement="Nota_Repite"><dc:Bounds x="380" y="606" width="260" height="48" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F01_di" bpmnElement="F01"><di:waypoint x="268" y="370" /><di:waypoint x="315" y="370" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F02_di" bpmnElement="F02"><di:waypoint x="365" y="370" /><di:waypoint x="405" y="370" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F03_di" bpmnElement="F03"><di:waypoint x="470" y="323" /><di:waypoint x="470" y="227" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F04_di" bpmnElement="F04"><di:waypoint x="535" y="180" /><di:waypoint x="605" y="180" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F05_di" bpmnElement="F05"><di:waypoint x="630" y="155" /><di:waypoint x="630" y="122" /><di:waypoint x="725" y="122" /><bpmndi:BPMNLabel><dc:Bounds x="660" y="104" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F06_di" bpmnElement="F06"><di:waypoint x="630" y="205" /><di:waypoint x="630" y="238" /><di:waypoint x="725" y="238" /><bpmndi:BPMNLabel><dc:Bounds x="660" y="242" width="14" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F07_di" bpmnElement="F07"><di:waypoint x="855" y="238" /><di:waypoint x="940" y="238" /><di:waypoint x="940" y="323" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F08_di" bpmnElement="F08"><di:waypoint x="855" y="122" /><di:waypoint x="1110" y="122" /><di:waypoint x="1110" y="345" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F09_di" bpmnElement="F09"><di:waypoint x="1005" y="370" /><di:waypoint x="1085" y="370" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10"><di:waypoint x="1135" y="370" /><di:waypoint x="1215" y="370" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11"><di:waypoint x="340" y="395" /><di:waypoint x="340" y="540" /><di:waypoint x="405" y="540" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F12_di" bpmnElement="F12"><di:waypoint x="535" y="540" /><di:waypoint x="565" y="540" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F13_di" bpmnElement="F13"><di:waypoint x="695" y="540" /><di:waypoint x="755" y="540" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F14_di" bpmnElement="F14"><di:waypoint x="780" y="515" /><di:waypoint x="780" y="482" /><di:waypoint x="875" y="482" /><bpmndi:BPMNLabel><dc:Bounds x="810" y="464" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F15_di" bpmnElement="F15"><di:waypoint x="780" y="565" /><di:waypoint x="780" y="598" /><di:waypoint x="875" y="598" /><bpmndi:BPMNLabel><dc:Bounds x="810" y="602" width="14" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F16_di" bpmnElement="F16"><di:waypoint x="1005" y="482" /><di:waypoint x="1110" y="482" /><di:waypoint x="1110" y="515" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F17_di" bpmnElement="F17"><di:waypoint x="1005" y="598" /><di:waypoint x="1110" y="598" /><di:waypoint x="1110" y="565" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F18_di" bpmnElement="F18"><di:waypoint x="1135" y="540" /><di:waypoint x="1240" y="540" /><di:waypoint x="1240" y="395" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F19_di" bpmnElement="F19"><di:waypoint x="1265" y="370" /><di:waypoint x="1345" y="370" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F20_di" bpmnElement="F20"><di:waypoint x="1370" y="345" /><di:waypoint x="1370" y="325" /><di:waypoint x="1472" y="325" /><bpmndi:BPMNLabel><dc:Bounds x="1410" y="307" width="14" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F21_di" bpmnElement="F21"><di:waypoint x="1370" y="395" /><di:waypoint x="1370" y="435" /><di:waypoint x="1472" y="435" /><bpmndi:BPMNLabel><dc:Bounds x="1410" y="439" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definiciones_RegistroCliente" targetNamespace="https://iimp.org.pe/procesos/contratos-stands">
+  <bpmn:collaboration id="Colaboracion_1">
+    <bpmn:participant id="Participante_1" name="Registrar al cliente" processRef="Proceso_RegistroCliente" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proceso_RegistroCliente" name="Registrar al cliente" isExecutable="false">
+    <bpmn:laneSet id="Carriles_1">
+      <bpmn:lane id="Lane_Cliente" name="Cliente">
+        <bpmn:flowNodeRef>Inicio</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Pedir</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin_Rechazo</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Entrar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Perfil</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Admin" name="Administrador">
+        <bpmn:flowNodeRef>T_Rev</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Aprueba</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Inicio2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Registrar</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Portal" name="Portal (automático)">
+        <bpmn:flowNodeRef>S_Crear</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Inicio" name="Necesita una cuenta">
+      <bpmn:outgoing>F01</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="T_Pedir" name="Pedir la cuenta con los datos de la empresa">
+      <bpmn:incoming>F01</bpmn:incoming>
+      <bpmn:outgoing>F02</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Rev" name="Revisar la empresa y el correo">
+      <bpmn:documentation>Administración &gt; Roles y Permisos &gt; Solicitudes de cuenta.</bpmn:documentation>
+      <bpmn:incoming>F02</bpmn:incoming>
+      <bpmn:outgoing>F03</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="G_Aprueba" name="¿Aprueba?">
+      <bpmn:incoming>F03</bpmn:incoming>
+      <bpmn:outgoing>F04</bpmn:outgoing>
+      <bpmn:outgoing>F05</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="Fin_Rechazo" name="Rechazada, con el motivo por correo">
+      <bpmn:incoming>F04</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:startEvent id="Inicio2" name="La empresa no tiene cuenta">
+      <bpmn:outgoing>F06</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="T_Registrar" name="Registrar la empresa y su representante">
+      <bpmn:documentation>Empresas &gt; Nueva empresa, o Carga masiva para muchas empresas.</bpmn:documentation>
+      <bpmn:incoming>F06</bpmn:incoming>
+      <bpmn:outgoing>F07</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="S_Crear" name="Crear la cuenta y entregar el acceso">
+      <bpmn:documentation>Si el cliente la pidió, recibe un enlace que vence en 60 minutos. Si la crea el administrador, entrega la contraseña o la envía por correo.</bpmn:documentation>
+      <bpmn:incoming>F05</bpmn:incoming>
+      <bpmn:incoming>F07</bpmn:incoming>
+      <bpmn:outgoing>F08</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="T_Entrar" name="Entrar y crear su contraseña">
+      <bpmn:incoming>F08</bpmn:incoming>
+      <bpmn:outgoing>F09</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_Perfil" name="Completar los datos de la empresa y del representante">
+      <bpmn:documentation>Estos datos salen en el contrato y en la factura.</bpmn:documentation>
+      <bpmn:incoming>F09</bpmn:incoming>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="Fin" name="Cuenta lista">
+      <bpmn:incoming>F10</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F01" sourceRef="Inicio" targetRef="T_Pedir" />
+    <bpmn:sequenceFlow id="F02" sourceRef="T_Pedir" targetRef="T_Rev" />
+    <bpmn:sequenceFlow id="F03" sourceRef="T_Rev" targetRef="G_Aprueba" />
+    <bpmn:sequenceFlow id="F04" name="No" sourceRef="G_Aprueba" targetRef="Fin_Rechazo" />
+    <bpmn:sequenceFlow id="F05" name="Sí" sourceRef="G_Aprueba" targetRef="S_Crear" />
+    <bpmn:sequenceFlow id="F06" sourceRef="Inicio2" targetRef="T_Registrar" />
+    <bpmn:sequenceFlow id="F07" sourceRef="T_Registrar" targetRef="S_Crear" />
+    <bpmn:sequenceFlow id="F08" sourceRef="S_Crear" targetRef="T_Entrar" />
+    <bpmn:sequenceFlow id="F09" sourceRef="T_Entrar" targetRef="T_Perfil" />
+    <bpmn:sequenceFlow id="F10" sourceRef="T_Perfil" targetRef="Fin" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagrama_1" name="Registrar al cliente">
+    <bpmndi:BPMNPlane id="Plano_1" bpmnElement="Colaboracion_1">
+      <bpmndi:BPMNShape id="Participante_1_di" bpmnElement="Participante_1" isHorizontal="true"><dc:Bounds x="160" y="60" width="1110" height="550" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Cliente_di" bpmnElement="Lane_Cliente" isHorizontal="true"><dc:Bounds x="190" y="60" width="1080" height="160" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Admin_di" bpmnElement="Lane_Admin" isHorizontal="true"><dc:Bounds x="190" y="220" width="1080" height="240" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Portal_di" bpmnElement="Lane_Portal" isHorizontal="true"><dc:Bounds x="190" y="460" width="1080" height="150" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Inicio_di" bpmnElement="Inicio"><dc:Bounds x="227" y="122" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="200" y="163" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Pedir_di" bpmnElement="T_Pedir"><dc:Bounds x="315" y="93" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Rev_di" bpmnElement="T_Rev"><dc:Bounds x="315" y="238" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Aprueba_di" bpmnElement="G_Aprueba" isMarkerVisible="true"><dc:Bounds x="525" y="260" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="515" y="316" width="70" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_Rechazo_di" bpmnElement="Fin_Rechazo"><dc:Bounds x="532" y="112" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="575" y="116" width="110" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Inicio2_di" bpmnElement="Inicio2"><dc:Bounds x="227" y="377" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="200" y="418" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Registrar_di" bpmnElement="T_Registrar"><dc:Bounds x="315" y="348" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Crear_di" bpmnElement="S_Crear"><dc:Bounds x="665" y="488" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Entrar_di" bpmnElement="T_Entrar"><dc:Bounds x="825" y="93" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Perfil_di" bpmnElement="T_Perfil"><dc:Bounds x="995" y="93" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_di" bpmnElement="Fin"><dc:Bounds x="1182" y="122" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1155" y="163" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F01_di" bpmnElement="F01"><di:waypoint x="263" y="140" /><di:waypoint x="315" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F02_di" bpmnElement="F02"><di:waypoint x="380" y="187" /><di:waypoint x="380" y="238" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F03_di" bpmnElement="F03"><di:waypoint x="445" y="285" /><di:waypoint x="525" y="285" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F04_di" bpmnElement="F04"><di:waypoint x="550" y="260" /><di:waypoint x="550" y="148" /><bpmndi:BPMNLabel><dc:Bounds x="558" y="232" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F05_di" bpmnElement="F05"><di:waypoint x="575" y="285" /><di:waypoint x="730" y="285" /><di:waypoint x="730" y="488" /><bpmndi:BPMNLabel><dc:Bounds x="581" y="267" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F06_di" bpmnElement="F06"><di:waypoint x="263" y="395" /><di:waypoint x="315" y="395" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F07_di" bpmnElement="F07"><di:waypoint x="380" y="442" /><di:waypoint x="380" y="535" /><di:waypoint x="665" y="535" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F08_di" bpmnElement="F08"><di:waypoint x="795" y="535" /><di:waypoint x="890" y="535" /><di:waypoint x="890" y="187" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F09_di" bpmnElement="F09"><di:waypoint x="955" y="140" /><di:waypoint x="995" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10"><di:waypoint x="1125" y="140" /><di:waypoint x="1182" y="140" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

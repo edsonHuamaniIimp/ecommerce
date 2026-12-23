@@ -23,6 +23,8 @@ export const LISTA = caso(6, "EQUIPOS DEL SUR DEMO S.A.C.", "20999999993", "en_r
 export const EN_LEGAL = caso(5, "PABELLÓN PAÍS DEMO GMBH", "DE999999999", "en_legal", { pais: "Alemania", ambito: "extranjero", sig: ["observado", "requiere_dd_reforzada"], rep: ["observado", "observado"], legal: "pendiente" });
 export const OBSERVADA = caso(4, "CONSTRUCTORA DEMO S.A.C.", "20999999994", "observada", { final: "documentacion_observada" });
 export const APTA = caso(3, "SERVICIOS DEMO E.I.R.L.", "20999999995", "aprobada", { sig: ["aceptado", "sin_observaciones"], rep: ["aceptado", "sin_observaciones"], final: "apto" });
+/** Observada por Legal: espera la decision de Gerencia (solo para la captura de esa ventana). */
+export const EN_GERENCIA = { ...EN_LEGAL, id: "exp-55", codigo: "DD-2026-9055", decisionLegal: "rechazar" };
 export const CASOS = [RECIBIDA, EN_REVISION, LISTA, EN_LEGAL, OBSERVADA, APTA];
 
 const SUJETOS = [
@@ -34,7 +36,7 @@ export const VINCULOS = CASOS.flatMap((e) => SUJETOS.map((s) => ({
   id: `${e.id}-${s.tipo}`, e, tipo: s.tipo, nombre: s.nombre ?? e.razonSocial, tipoDocumento: s.nombre ? "DNI" : e.ambito === "nacional" ? "RUC" : "RUT", documento: s.doc ?? e.ruc, cargo: s.cargo ?? null,
 })));
 export const vinculo = (id) => VINCULOS.find((v) => v.id === id) ?? VINCULOS[0];
-export const expediente = (id) => CASOS.find((e) => e.id === id) ?? EN_REVISION;
+export const expediente = (id) => [...CASOS, EN_GERENCIA].find((e) => e.id === id) ?? EN_REVISION;
 
 export const fila = (v) => ({
   id: v.id, expedienteId: v.e.id, eventoId: EVENTO.id, eventoLabel: EVENTO.nombre, codigo: v.e.codigo, expedienteEstado: v.e.estado, empresaRazonSocial: v.e.razonSocial, empresaRuc: v.e.ruc,
@@ -59,7 +61,7 @@ const contar = (f) => Object.entries(VINCULOS.map(fila).reduce((a, v) => ({ ...a
 export const RESUMEN = {
   empresas: CASOS.length, total: VINCULOS.length, resultadoFinal: contar((v) => v.resultadoFinal),
   resultadoFinalEmpresas: [["documentacion_recibida", 1], ["en_revision", 3], ["documentacion_observada", 1], ["apto", 1]].map(([valor, total]) => ({ valor, total })),
-  ambito: contar((v) => v.ambito), tipo: contar((v) => v.tipo), paises: [{ pais: "Perú", total: 15 }, { pais: "Alemania", total: 3 }], sig: contar((v) => v.sigConclusion), reputacional: contar((v) => v.repConclusion), compliance: [],
+  ambito: contar((v) => v.ambito), tipo: contar((v) => v.tipo), paises: [{ pais: "Perú", total: 15 }, { pais: "Alemania", total: 3 }], sig: contar((v) => v.sigResultado), reputacional: contar((v) => v.repResultado), compliance: [],
   requierenReforzada: 3, pendientesCompliance: 3, enRevision: 9,
 };
 
@@ -97,7 +99,7 @@ export const detalleExpediente = (e) => ({
   actividadEconomica: "Productos y equipos manufacturados", actividadEconomicaOtro: null, paisConstitucion: e.pais, sitioWeb: "www.empresademo.pe", emailRepresentante: "ana@empresademo.pe", aceptaDatos: true, aceptaVerificacion: true, declaraVerdad: true,
   vinculosCompletos: e.completos, vinculosCompletosPor: e.completos ? "sig@iimp.org.pe" : null, vinculosCompletosEn: e.completos ? DIA(e.dia + 1) : null, representanteNombre: "ANA DEMO ROJAS", representanteTipoDocumento: "DNI", representanteDocumento: "00000001", representanteNacionalidad: e.pais,
   fechaEnvio: DIA(e.dia), fechaRevision: DIA(e.dia + 1), fechaAprobacion: e.estado === "aprobada" ? DIA(14) : null, fechaVencimiento: e.estado === "aprobada" ? "2027-06-14T15:00:00.000Z" : null, fechaRechazo: null, revisadoPor: "sig@iimp.org.pe",
-  motivoRechazo: e.estado === "observada" ? "Actualiza la vigencia de poderes." : e.legal ? "Coincidencia de nombre en una lista internacional. Se pide opinión legal." : null, fechaDerivacionLegal: e.legal ? DIA(16) : null, derivadoLegalPor: e.legal ? "sig@iimp.org.pe" : null, informeLogisticaUrl: null, fechaLegal: null, legalRevisor: null, decisionLegal: null,
+  motivoRechazo: e.estado === "observada" ? "Actualiza la vigencia de poderes." : e.legal ? "Coincidencia de nombre en una lista internacional. Se pide opinión legal." : null, fechaDerivacionLegal: e.legal ? DIA(16) : null, derivadoLegalPor: e.legal ? "sig@iimp.org.pe" : null, informeLogisticaUrl: null, fechaLegal: e.decisionLegal ? DIA(18) : null, legalRevisor: e.decisionLegal ? "legal@iimp.org.pe" : null, decisionLegal: e.decisionLegal ?? null,
   motivoLegal: e.legal ? "Coincidencia de nombre en una lista internacional. Se pide opinión legal." : null, informeLegalNombre: null, informeLegalUrl: null, comentarioInternoLegal: null, respuestaLegalCliente: null, fechaRespuestaLegal: null, creadoPor: "ana@empresademo.pe", actualizadoPor: null, createdAt: DIA(e.dia), updatedAt: DIA(e.dia + 1),
   empresa: EMPRESA(e), evento: EVENTO, beneficiarios: [{ ...BENEFICIARIO, nacionalidad: e.pais }], documentos: documentos(e), requiereRevalidacion: false, declaracionVigenciaEstado: null,
   observaciones: e.estado === "observada" ? [{ id: "obs-1", area: "logistica", documentoTipo: "poderes", vinculoTipo: null, beneficiarioId: null, vinculoNombre: null, texto: "La vigencia de poderes tiene más de 3 meses. Sube una actualizada.", estado: "abierta", creadoPor: "sig@iimp.org.pe", fechaResolucion: null, createdAt: DIA(15) }] : [],

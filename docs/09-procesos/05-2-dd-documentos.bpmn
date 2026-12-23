@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definiciones_DdDocumentos" targetNamespace="https://iimp.org.pe/procesos/contratos-stands">
+  <bpmn:collaboration id="Colaboracion_1">
+    <bpmn:participant id="Participante_1" name="P2.2 · Revisar los documentos y pedir correcciones" processRef="Proceso_DdDocumentos" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proceso_DdDocumentos" name="P2.2 · Revisar los documentos y pedir correcciones" isExecutable="false">
+    <bpmn:laneSet id="Carriles_1">
+      <bpmn:lane id="Lane_Empresa" name="Empresa">
+        <bpmn:flowNodeRef>T_Corregir</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E_Plazo</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_SIG" name="SIG / Logística">
+        <bpmn:flowNodeRef>Inicio</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Revisar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Conforme</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Completos</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Observar</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Portal" name="Portal (automático)">
+        <bpmn:flowNodeRef>S_Avisar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>S_Cerrar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fin_SR</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Inicio" name="Documentación recibida">
+      <bpmn:outgoing>F01</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="T_Revisar" name="Revisar datos, documentos y vínculos declarados">
+      <bpmn:documentation>Compara los socios de la Ficha RUC con los vínculos declarados.</bpmn:documentation>
+      <bpmn:incoming>F01</bpmn:incoming>
+      <bpmn:incoming>F08</bpmn:incoming>
+      <bpmn:outgoing>F02</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="G_Conforme" name="¿Todo conforme?">
+      <bpmn:incoming>F02</bpmn:incoming>
+      <bpmn:outgoing>F03</bpmn:outgoing>
+      <bpmn:outgoing>F05</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="T_Completos" name="Declarar que los vínculos están completos">
+      <bpmn:documentation>Habilita la derivación a Comunicaciones.</bpmn:documentation>
+      <bpmn:incoming>F03</bpmn:incoming>
+      <bpmn:outgoing>F04</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="Fin" name="Sigue en P2.3">
+      <bpmn:incoming>F04</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="T_Observar" name="Registrar DOCUMENTACIÓN OBSERVADA">
+      <bpmn:documentation>Se observan documentos, representante, vínculos o la falta de un vínculo.</bpmn:documentation>
+      <bpmn:incoming>F05</bpmn:incoming>
+      <bpmn:outgoing>F06</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="S_Avisar" name="Enviar el correo y empezar a contar el plazo">
+      <bpmn:incoming>F06</bpmn:incoming>
+      <bpmn:outgoing>F07</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="T_Corregir" name="Corregir lo observado y reenviar">
+      <bpmn:documentation>Solo reemplaza los documentos observados.</bpmn:documentation>
+      <bpmn:incoming>F07</bpmn:incoming>
+      <bpmn:outgoing>F08</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:boundaryEvent id="E_Plazo" name="Vence el plazo" attachedToRef="T_Corregir">
+      <bpmn:outgoing>F09</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="E_Plazo_reloj" />
+    </bpmn:boundaryEvent>
+    <bpmn:serviceTask id="S_Cerrar" name="Cerrar como SIN RESPUESTA">
+      <bpmn:incoming>F09</bpmn:incoming>
+      <bpmn:outgoing>F10</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="Fin_SR" name="Debe iniciar otra DD">
+      <bpmn:incoming>F10</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F01" sourceRef="Inicio" targetRef="T_Revisar" />
+    <bpmn:sequenceFlow id="F02" sourceRef="T_Revisar" targetRef="G_Conforme" />
+    <bpmn:sequenceFlow id="F03" name="Sí" sourceRef="G_Conforme" targetRef="T_Completos" />
+    <bpmn:sequenceFlow id="F04" sourceRef="T_Completos" targetRef="Fin" />
+    <bpmn:sequenceFlow id="F05" name="No" sourceRef="G_Conforme" targetRef="T_Observar" />
+    <bpmn:sequenceFlow id="F06" sourceRef="T_Observar" targetRef="S_Avisar" />
+    <bpmn:sequenceFlow id="F07" sourceRef="S_Avisar" targetRef="T_Corregir" />
+    <bpmn:sequenceFlow id="F08" name="El portal avisa a SIG" sourceRef="T_Corregir" targetRef="T_Revisar" />
+    <bpmn:sequenceFlow id="F09" sourceRef="E_Plazo" targetRef="S_Cerrar" />
+    <bpmn:sequenceFlow id="F10" sourceRef="S_Cerrar" targetRef="Fin_SR" />
+    <bpmn:textAnnotation id="Nota_Plazo"><bpmn:text>Plazo en días hábiles, de lunes a viernes. Los feriados también cuentan. Se define en Administración DD. El portal lo revisa cada día a las 6:00 a. m.</bpmn:text></bpmn:textAnnotation>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagrama_1" name="P2.2 · Revisar los documentos y pedir correcciones">
+    <bpmndi:BPMNPlane id="Plano_1" bpmnElement="Colaboracion_1">
+      <bpmndi:BPMNShape id="Participante_1_di" bpmnElement="Participante_1" isHorizontal="true"><dc:Bounds x="160" y="60" width="1220" height="580" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Empresa_di" bpmnElement="Lane_Empresa" isHorizontal="true"><dc:Bounds x="190" y="60" width="1190" height="160" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_SIG_di" bpmnElement="Lane_SIG" isHorizontal="true"><dc:Bounds x="190" y="220" width="1190" height="260" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Portal_di" bpmnElement="Lane_Portal" isHorizontal="true"><dc:Bounds x="190" y="480" width="1190" height="160" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Inicio_di" bpmnElement="Inicio"><dc:Bounds x="240" y="277" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="213" y="318" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Revisar_di" bpmnElement="T_Revisar"><dc:Bounds x="315" y="248" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Conforme_di" bpmnElement="G_Conforme" isMarkerVisible="true"><dc:Bounds x="525" y="270" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="495" y="238" width="110" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Completos_di" bpmnElement="T_Completos"><dc:Bounds x="655" y="248" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_di" bpmnElement="Fin"><dc:Bounds x="842" y="277" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="815" y="318" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Observar_di" bpmnElement="T_Observar"><dc:Bounds x="485" y="368" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Avisar_di" bpmnElement="S_Avisar"><dc:Bounds x="485" y="513" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Corregir_di" bpmnElement="T_Corregir"><dc:Bounds x="935" y="93" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="E_Plazo_di" bpmnElement="E_Plazo"><dc:Bounds x="1027" y="169" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1068" y="196" width="84" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_Cerrar_di" bpmnElement="S_Cerrar"><dc:Bounds x="1125" y="513" width="130" height="94" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fin_SR_di" bpmnElement="Fin_SR"><dc:Bounds x="1302" y="542" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1275" y="583" width="90" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Nota_Plazo_di" bpmnElement="Nota_Plazo"><dc:Bounds x="1090" y="330" width="250" height="82" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F01_di" bpmnElement="F01"><di:waypoint x="276" y="295" /><di:waypoint x="315" y="295" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F02_di" bpmnElement="F02"><di:waypoint x="445" y="295" /><di:waypoint x="525" y="295" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F03_di" bpmnElement="F03"><di:waypoint x="575" y="295" /><di:waypoint x="655" y="295" /><bpmndi:BPMNLabel><dc:Bounds x="581" y="277" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F04_di" bpmnElement="F04"><di:waypoint x="785" y="295" /><di:waypoint x="842" y="295" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F05_di" bpmnElement="F05"><di:waypoint x="550" y="320" /><di:waypoint x="550" y="368" /><bpmndi:BPMNLabel><dc:Bounds x="557" y="326" width="16" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F06_di" bpmnElement="F06"><di:waypoint x="550" y="462" /><di:waypoint x="550" y="513" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F07_di" bpmnElement="F07"><di:waypoint x="615" y="560" /><di:waypoint x="1000" y="560" /><di:waypoint x="1000" y="187" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F08_di" bpmnElement="F08"><di:waypoint x="935" y="140" /><di:waypoint x="380" y="140" /><di:waypoint x="380" y="248" /><bpmndi:BPMNLabel><dc:Bounds x="760" y="122" width="130" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F09_di" bpmnElement="F09"><di:waypoint x="1045" y="205" /><di:waypoint x="1045" y="560" /><di:waypoint x="1125" y="560" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10"><di:waypoint x="1255" y="560" /><di:waypoint x="1302" y="560" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

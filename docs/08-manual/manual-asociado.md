@@ -3,7 +3,7 @@
 > **Tema:** Solicitudes de alquiler regulares
 > **Sistema:** Portal de Reserva de Stands del IIMP
 > **Dirigido a:** Área de Asociados
-> **Versión:** 1.0
+> **Versión:** 1.1
 > **Fecha:** 22 de diciembre de 2026
 
 ## 1. Para qué sirve este manual
@@ -21,6 +21,7 @@ Explica cómo revisar una solicitud de alquiler de stand, desde que el cliente l
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 22/12/2026 | Primera versión: solicitudes de alquiler regulares. |
+| 1.1 | 22/12/2026 | Diagrama de estados y reevaluación de una solicitud rechazada. |
 
 ## 2. El proceso completo
 
@@ -152,6 +153,8 @@ Rechaza solo si la reserva no va a continuar. Para corregir documentos usa **Obs
 
 > **Importante:** Al rechazar, el stand vuelve a quedar disponible y otra empresa puede reservarlo.
 
+El cliente puede pedir que se revise de nuevo. Ver la sección 5.6.
+
 ## 5. Casos especiales
 
 ### 5.1 La empresa no está APTA
@@ -238,22 +241,35 @@ Cuando Legal observa el contrato o un documento, la solicitud aparece en **Obser
 
 El detalle está en la guía **Subsanación SGC** del portal: `/manual/subsanacion-asociado`.
 
+### 5.6 El cliente pide reevaluar una solicitud rechazada
+
+El cliente lo pide desde **Mis reservas** y explica el motivo. En la fila de la solicitud aparece el botón **Solicitud de re-evaluacion pendiente**.
+
+1. Revisa el motivo y comprueba que el stand siga libre.
+2. Pide al administrador del portal que la acepte o la rechace.
+3. Si la acepta, la solicitud vuelve a tu bandeja como **Pendiente** y la revisas otra vez.
+
+> **Importante:** El portal no comprueba si otra empresa ya reservó el stand. Confírmalo antes de aceptar.
+
 ## 6. Dar seguimiento
 
-La etapa aparece en el detalle de la solicitud.
+La bandeja muestra un estado corto. El detalle muestra la **etapa**, que es más precisa.
 
-| Etapa | Quién actúa | Qué hacer |
-|---|---|---|
-| En revisión por el área de asociado | **Asociado** | Revisar los documentos o aprobar. |
-| Observada: el cliente debe corregir documentos | Cliente | Esperar. Si demora, contactarlo. |
-| Contrato por firmar | Cliente | Avisarle que firme en **Mis reservas**. |
-| Lista para enviar a revisión legal (SGC) | **Asociado** | En **Área legal**, pulsar **Enviar al SGC para revisión**. |
-| En revisión legal (SGC) | Legal y Gerencia | Esperar. |
-| Observada por legal (SGC): por subsanar | Asociado y cliente | Ver la sección 5.5. |
-| Aprobada: falta generar la orden de pago | IIMP | Avisar al administrador. |
-| Aprobada: en Facturación (cobranza) | Facturación | Nada pendiente para el Asociado. |
-| Pagada | Nadie | Proceso terminado. |
-| Rechazada | Nadie | Proceso terminado. |
+| Etapa en el detalle | Estado en la bandeja | Quién actúa | Qué hacer |
+|---|---|---|---|
+| En revisión por el área de asociado | Pendiente | **Asociado** | Revisar los documentos o aprobar. |
+| Observada: el cliente debe corregir documentos | Observado por Asociado | Cliente | Esperar. Si demora, contactarlo. |
+| Contrato por firmar | Pendiente | Cliente | Avisarle que firme en **Mis reservas**. |
+| Lista para enviar a revisión legal (SGC) | Aprobado | **Asociado** | En **Área legal**, pulsar **Enviar al SGC para revisión**. |
+| En revisión legal (SGC) | Aprobado | Legal y Gerencia | Esperar. |
+| Observada por legal (SGC): por subsanar | Observado por Area legal | Asociado y cliente | Ver la sección 5.5. |
+| Aprobada: falta generar la orden de pago | Aprobado | Administrador | Avisar al administrador. |
+| Aprobada: en Facturación (cobranza) | Aprobado | Facturación | Nada pendiente para el Asociado. |
+| Pagada | Aprobado | Nadie | Proceso terminado. |
+| Rechazada | Rechazado | Nadie | Proceso terminado, salvo que el cliente pida reevaluarla. |
+
+> **Importante:** «Aprobado» en la bandeja no significa que Legal ya aprobó. Abre el detalle y mira la etapa.
+
 
 Para saber quién hizo cada cambio y cuándo, abre el detalle y entra a **Historial**.
 
@@ -261,12 +277,19 @@ Para saber quién hizo cada cambio y cuándo, abre el detalle y entra a **Histor
 
 *Figura 15. Historial de una solicitud.*
 
+### 6.1 Estados de la solicitud
+
+![Estados de la solicitud](../09-procesos/01-1-solicitud-estados.png)
+
+*Figura 16. Estados de una solicitud regular y qué los cambia.*
+
 ## 7. Qué pedir a otras áreas
 
 | Necesitas | Pídelo a |
 |---|---|
 | Que una empresa quede APTA | Debida Diligencia |
-| Dar de baja una solicitud | Administrador del portal |
+| Dar de baja una solicitud rechazada | Administrador del portal |
+| Aceptar o rechazar una reevaluación | Administrador del portal |
 | Cambiar cuotas de una solicitud que ya está en Facturación | Facturación (requiere adenda) |
 | Cambiar la empresa o el representante que sale en el contrato | Administrador del portal |
 
