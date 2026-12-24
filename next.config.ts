@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import path from "path";
 import { fileURLToPath } from "url";
+import { PROXY_CUERPO_MAX_BYTES } from "./src/lib/shared/constants";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
@@ -44,6 +45,13 @@ const nextConfig: NextConfig = {
    * del macro en el servidor (contrato) y pdfjs-dist lo interpreta.
    */
   serverExternalPackages: ["@napi-rs/canvas", "pdfjs-dist"],
+  /*
+   * Con `src/proxy.ts`, Next guarda en memoria el cuerpo de cada peticion y lo corta en 10 MB
+   * por defecto: los archivos mas pesados llegaban incompletos ("No se pudo leer el formulario").
+   */
+  experimental: {
+    proxyClientMaxBodySize: PROXY_CUERPO_MAX_BYTES,
+  },
   turbopack: {
     root: path.resolve(projectRoot),
   },

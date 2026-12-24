@@ -7,7 +7,7 @@ import { getStorage } from "@/lib/server/storage";
 import { services } from "@/lib/server/services";
 import { error, success } from "@/lib/server/api-response";
 import { DomainError } from "@/domain/errors/domain-error";
-import { API_ERROR_CODES } from "@/lib/shared/constants";
+import { API_ERROR_CODES, DD_MATRIZ_ADJUNTO_MAX_BYTES } from "@/lib/shared/constants";
 import { ddArchivoUtils } from "@/lib/shared/utils/debida-diligencia-archivo";
 import { mapDdMatrizAdjuntoToDTO } from "@/lib/shared/mappers/dd-matriz-evaluacion";
 import { ddMatrizEvaluacionAdjuntoCategoriaSchema } from "@/validators/dd-matriz-evaluacion.validator";
@@ -31,7 +31,12 @@ export async function POST(request: Request): Promise<NextResponse> {
   try {
     formData = await request.formData();
   } catch {
-    return error(API_ERROR_CODES.VALIDATION, "No se pudo leer el formulario", 400);
+    /* Next corta el cuerpo que supera PROXY_CUERPO_MAX_BYTES: el formulario llega incompleto. */
+    const errorPeso = ddArchivoUtils.validarPeso(
+      Number(request.headers.get("content-length") ?? 0),
+      DD_MATRIZ_ADJUNTO_MAX_BYTES,
+    );
+    return error(API_ERROR_CODES.VALIDATION, errorPeso ?? "No se pudo leer el formulario", 400);
   }
 
   const file = formData.get("file");
@@ -57,7 +62,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const errorArchivo = ddArchivoUtils.validar(
     { nombre: file.name, size: bytes.byteLength, bytes },
-    { permitirDocx: true },
+    { permitirDocx: true, maxBytes: DD_MATRIZ_ADJUNTO_MAX_BYTES },
   );
   if (errorArchivo) return error(API_ERROR_CODES.VALIDATION, errorArchivo, 400);
 

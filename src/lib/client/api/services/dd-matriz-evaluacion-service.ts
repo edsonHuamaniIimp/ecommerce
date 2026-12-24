@@ -1,7 +1,8 @@
 import "client-only";
 
 import { internalApi } from "./internal-api";
-import type { DdDocumentoTipo, DdMatrizResultadoFinal } from "@/lib/shared/constants";
+import { DD_MATRIZ_ADJUNTO_MAX_BYTES, type DdDocumentoTipo, type DdMatrizResultadoFinal } from "@/lib/shared/constants";
+import { ddArchivoUtils } from "@/lib/shared/utils/debida-diligencia-archivo";
 import type {
   DdMatrizAsistenteRequestDTO,
   DdMatrizAsistenteResponseDTO,
@@ -125,7 +126,10 @@ export const ddMatrizEvaluacionService = {
     return internalApi.post<DdMatrizAsistenteResponseDTO>(`${BASE}/asistente`, body);
   },
 
-  subirAdjunto(vinculoId: string, categoria: string, file: File) {
+  /** Sube una evidencia o sustento. Si pesa mas de lo permitido avisa sin enviarlo. */
+  async subirAdjunto(vinculoId: string, categoria: string, file: File) {
+    const errorPeso = ddArchivoUtils.validarPeso(file.size, DD_MATRIZ_ADJUNTO_MAX_BYTES);
+    if (errorPeso) throw new Error(errorPeso);
     const formData = new FormData();
     formData.append("file", file);
     formData.append("vinculoId", vinculoId);

@@ -59,11 +59,14 @@ import {
   DD_REPOSITORIO_IMPORT_FORMATOS,
   DD_REPOSITORIO_IMPORT_MAX_ARCHIVOS,
   DD_REPOSITORIO_IMPORT_NOMENCLATURA,
+  BYTES_POR_MB,
+  DD_MATRIZ_ADJUNTO_MAX_BYTES,
   type DdMatrizTipoVinculo,
 } from "@/lib/shared/constants";
 import { ddClasificarArchivosService } from "@/lib/client/api/services/dd-clasificar-archivos-service";
 import { ddMatrizEvaluacionService } from "@/lib/client/api/services/dd-matriz-evaluacion-service";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
+import { ddArchivoUtils } from "@/lib/shared/utils/debida-diligencia-archivo";
 import {
   clasificarNombreArchivo,
   validarNomenclaturaArchivo,
@@ -97,6 +100,8 @@ interface ArchivoImportar {
   file: File;
   validacion: ReturnType<typeof validarNomenclaturaArchivo>;
   formatoValido: boolean;
+  /** Mensaje si supera el peso maximo; null si entra. */
+  errorPeso: string | null;
   vinculoId: string;
   categoria: string;
   sugerencia: Sugerencia;
@@ -267,6 +272,7 @@ function crearArchivos(lista: File[], vinculos: ImportacionVinculo[]): ArchivoIm
       file,
       validacion: validarNomenclaturaArchivo(file.name),
       formatoValido: formatoArchivoValido(file.name),
+      errorPeso: ddArchivoUtils.validarPeso(file.size, DD_MATRIZ_ADJUNTO_MAX_BYTES),
       vinculoId: clasificacion.vinculoId ?? vinculos[0]?.id ?? "",
       categoria: clasificacion.categoria,
       sugerencia: {
@@ -422,7 +428,7 @@ function ContenidoImportacion({
   const [progreso, setProgreso] = useState({ actual: 0, total: 0 });
 
   const pendientes = useMemo(() => archivos.filter((archivo) => archivo.estado !== "ok"), [archivos]);
-  const hayFormatoInvalido = archivos.some((archivo) => !archivo.formatoValido);
+  const hayNoImportables = archivos.some((archivo) => !archivo.formatoValido || archivo.errorPeso !== null);
   const hayError = archivos.some((archivo) => archivo.estado === "error");
 
   const abrirSelector = () => {
@@ -512,8 +518,8 @@ function ContenidoImportacion({
       toast.info("No hay archivos pendientes por importar.");
       return;
     }
-    if (hayFormatoInvalido) {
-      toast.error("Corrige o quita los archivos con formato no permitido.");
+    if (hayNoImportables) {
+      toast.error("Quita los archivos con formato no permitido o que superan el peso máximo.");
       return;
     }
     if (!aceptoClasificacion) {
@@ -617,7 +623,7 @@ function ContenidoImportacion({
                   {DD_REPOSITORIO_IMPORT_NOMENCLATURA}
                 </code>
                 <p className="text-[10px] leading-relaxed text-muted-foreground">
-                  Formatos válidos: <span className="font-mono text-foreground">{DD_MATRIZ_ADJUNTO_EXTENSIONES.join(", ")}</span>.
+                  Formatos válidos: <span className="font-mono text-foreground">{DD_MATRIZ_ADJUNTO_EXTENSIONES.join(", ")}</span>. Máximo {DD_MATRIZ_ADJUNTO_MAX_BYTES / BYTES_POR_MB} MB por archivo.
                 </p>
               </div>
             </section>
@@ -662,7 +668,7 @@ function ContenidoImportacion({
           ) : (
             <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
               {archivos.map((archivo) => (
-                <div key={archivo.id} className={`overflow-hidden rounded-xl border bg-card ${archivo.formatoValido ? "border-border" : "border-destructive/30"}`}>
+                <div key={archivo.id} className={`overflow-hidden rounded-xl border bg-card ${archivo.formatoValido && !archivo.errorPeso ? "border-border" : "border-destructive/30"}`}>
                   <div className="flex items-start justify-between gap-2 p-3">
                     <div className="flex min-w-0 items-start gap-2">
                       <div className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-secondary">
@@ -689,6 +695,12 @@ function ContenidoImportacion({
                     <div className="mx-3 mb-2 flex items-start gap-1.5 rounded-lg border border-destructive/20 bg-destructive/5 px-2.5 py-2 text-[10px] text-destructive">
                       <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
                       <span>Usa un archivo PDF, JPG, PNG o DOCX. Este archivo no se puede importar.</span>
+                    </div>
+                  ) : null}
+                  {archivo.errorPeso ? (
+                    <div className="mx-3 mb-2 flex items-start gap-1.5 rounded-lg border border-destructive/20 bg-destructive/5 px-2.5 py-2 text-[10px] text-destructive">
+                      <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                      <span>{archivo.errorPeso} Quítalo para importar el resto.</span>
                     </div>
                   ) : null}
                   {!archivo.validacion.cumple ? (
@@ -742,7 +754,7 @@ function ContenidoImportacion({
           )}
 
           <label className={`flex items-start gap-2 rounded-xl border p-3 text-[11px] ${aceptoClasificacion ? "border-emerald-200 bg-emerald-50/40" : "border-border bg-secondary/30"}`}>
-            <Checkbox checked={aceptoClasificacion} onCheckedChange={(valor) => setAceptoClasificacion(valor === true)} disabled={importando || archivos.length === 0 || hayFormatoInvalido} className="mt-0.5" />
+            <Checkbox checked={aceptoClasificacion} onCheckedChange={(valor) => setAceptoClasificacion(valor === true)} disabled={importando || archivos.length === 0 || hayNoImportables} className="mt-0.5" />
             <span className="leading-relaxed text-foreground">He revisado los archivos y acepto la clasificación de vínculo y categoría para importarlos.</span>
           </label>
 
@@ -770,7 +782,7 @@ function ContenidoImportacion({
         <Button type="button" variant="outline" size="sm" className="text-xs" onClick={onClose} disabled={importando}>
           <span>Cancelar</span>
         </Button>
-        <Button type="button" size="sm" className="gap-1.5 text-xs" onClick={() => void importar()} disabled={importando || pendientes.length === 0 || vinculos.length === 0 || !aceptoClasificacion || hayFormatoInvalido}>
+        <Button type="button" size="sm" className="gap-1.5 text-xs" onClick={() => void importar()} disabled={importando || pendientes.length === 0 || vinculos.length === 0 || !aceptoClasificacion || hayNoImportables}>
           {importando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
           <span>{importando ? `Importando ${progreso.actual}/${progreso.total}...` : `Importar ${pendientes.length} evidencia${pendientes.length === 1 ? "" : "s"}`}</span>
         </Button>

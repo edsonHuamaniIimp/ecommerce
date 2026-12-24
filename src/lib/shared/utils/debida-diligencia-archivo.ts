@@ -1,4 +1,4 @@
-import { DD_DOCUMENTO_EXTENSIONES, DD_DOCUMENTO_MAX_BYTES } from "@/lib/shared/constants";
+import { BYTES_POR_MB, DD_DOCUMENTO_EXTENSIONES, DD_DOCUMENTO_MAX_BYTES } from "@/lib/shared/constants";
 import { archivoUtils } from "./archivo";
 
 export const DD_FORMATOS_ARCHIVO = {
@@ -55,16 +55,23 @@ export const ddArchivoUtils = {
     return match?.[1] ?? null;
   },
 
+  /** Mensaje si el archivo pesa mas de lo permitido; null si entra. Sirve para avisar antes de subirlo. */
+  validarPeso(bytes: number, maxBytes: number = DD_DOCUMENTO_MAX_BYTES): string | null {
+    if (bytes <= maxBytes) return null;
+    /* Redondeo hacia arriba: 25.01 MB no debe leerse "pesa 25 MB y supera el máximo de 25 MB". */
+    const peso = Math.ceil((bytes / BYTES_POR_MB) * 10) / 10;
+    return `El archivo pesa ${peso} MB y supera el máximo de ${maxBytes / BYTES_POR_MB} MB.`;
+  },
+
   /** Valida nombre, tamano y contenido real de un documento del expediente. */
   validar(
     datos: { nombre: string; size: number; bytes: Uint8Array },
-    opciones: { permitirDocx?: boolean; soloPdf?: boolean } = {},
+    opciones: { permitirDocx?: boolean; soloPdf?: boolean; maxBytes?: number } = {},
   ): string | null {
     if (!datos.nombre.trim()) return "El nombre del archivo es obligatorio.";
     if (datos.size <= 0) return "El archivo esta vacio.";
-    if (datos.size > DD_DOCUMENTO_MAX_BYTES) {
-      return `El archivo supera el maximo de ${DD_DOCUMENTO_MAX_BYTES / 1024 / 1024} MB.`;
-    }
+    const errorPeso = ddArchivoUtils.validarPeso(datos.size, opciones.maxBytes);
+    if (errorPeso) return errorPeso;
 
     const permitidos = opciones.soloPdf
       ? "pdf"

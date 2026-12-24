@@ -3930,6 +3930,8 @@ export const DD_ASISTENTE_MENSAJES = {
 
 /** Adjuntos por vinculo, sumando TODOS los criterios y sustentos (hay empresas con mas de 100 resoluciones de OEFA). */
 export const DD_MATRIZ_ADJUNTOS_MAX = 200;
+/** Peso maximo de cada adjunto de la matriz (las resoluciones de OEFA llegan a 20 MB). El cliente sigue en DD_DOCUMENTO_MAX_BYTES. */
+export const DD_MATRIZ_ADJUNTO_MAX_BYTES = 25 * BYTES_POR_MB;
 export const DD_MATRIZ_PER_PAGE_DEFAULT = 10;
 export const DD_MATRIZ_EVAL_PER_PAGE_MAX = 100;
 /** Maximo de vinculos por exportacion a Excel. */
@@ -4503,8 +4505,8 @@ export const DD_FORMULARIO_LECTURA = {
 } as const;
 
 /**
- * Limites del archivo. El proxy de Next corta los cuerpos de mas de 10 MB, asi que el
- * Excel (con la sobrecarga del multipart) se queda por debajo.
+ * Limites del archivo. El proxy de Next corta los cuerpos que superan PROXY_CUERPO_MAX_BYTES;
+ * el Excel (con la sobrecarga del multipart) queda muy por debajo.
  */
 export const DD_MATRIZ_IMPORTACION = {
   MAX_BYTES: 8 * BYTES_POR_MB,
@@ -6225,6 +6227,12 @@ export const SGC_UPLOAD_ALLOWED_EXTENSIONS = ["pdf", "docx", "xlsx", "png", "jpg
 /** Subida generica de archivos (/api/upload): extensiones admitidas y tamano maximo. */
 export const UPLOAD_ALLOWED_EXTENSIONS = ["pdf", "doc", "docx", "xls", "xlsx", "png", "jpg", "jpeg", "webp", "gif", "json", "txt", "csv"] as const;
 export const UPLOAD_MAX_BYTES = 26214400;
+/**
+ * Cuerpo maximo que Next deja pasar cuando existe `proxy.ts` (`proxyClientMaxBodySize`, por defecto 10 MB).
+ * Si el cuerpo lo supera, Next lo corta en silencio y `request.formData()` falla: debe ser mayor que
+ * cualquier limite de archivo, con margen para el resto del formulario.
+ */
+export const PROXY_CUERPO_MAX_BYTES = UPLOAD_MAX_BYTES + BYTES_POR_MB;
 
 /** Formatos del contrato firmado del cliente (wizard de reserva) y tope de peso de los anexos. */
 export const CONTRATO_FIRMADO_EXTENSIONES = ["pdf"] as const;

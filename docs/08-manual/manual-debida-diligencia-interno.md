@@ -287,7 +287,8 @@ Dependen del **ámbito** y de si el vínculo es una empresa o una persona. El á
 | Regla | Detalle |
 |---|---|
 | Cuándo es obligatoria la evidencia | En cada criterio con hallazgo, si la regla está activa en Administración DD. |
-| Cuántos archivos | Hasta 30 por vínculo. |
+| Cuántos archivos | Hasta 200 por vínculo, sumando todos los criterios. |
+| Cuánto puede pesar cada archivo | Hasta 25 MB. Si pesa más, divídelo o comprímelo. |
 | Qué debe mostrar | El nombre buscado, la fuente y la fecha. |
 | Cuándo es obligatoria la observación | Si el resultado del vínculo es **OBSERVADO**. |
 
@@ -512,7 +513,7 @@ Reúne los documentos de la empresa y las evidencias de cada vínculo. Lo subido
 
 Para subir muchas evidencias a la vez:
 
-1. Elige la empresa y haz clic en **Importar carpeta** (hasta 200 archivos por carga; cada vínculo admite 200 adjuntos en total).
+1. Elige la empresa y haz clic en **Importar carpeta** (hasta 200 archivos por carga y 25 MB por archivo; cada vínculo admite 200 adjuntos en total).
 2. Revisa a qué vínculo y categoría va cada archivo.
 3. Acepta la clasificación e importa.
 

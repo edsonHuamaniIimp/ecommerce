@@ -4438,7 +4438,7 @@ paths:
   /debida-diligencia/matriz-evaluacion/adjunto:
     post:
       tags: [DebidaDiligencia]
-      summary: Carga informe o sustento de un vinculo (PDF, JPG, PNG o DOCX; maximo 10 MB)
+      summary: Carga informe o sustento de un vinculo (PDF, JPG, PNG o DOCX; maximo 25 MB por archivo y 200 adjuntos por vinculo)
       requestBody:
         required: true
         content:

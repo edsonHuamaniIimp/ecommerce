@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DD_DOCUMENTO_MAX_BYTES } from "@/lib/shared/constants";
+import { BYTES_POR_MB, DD_DOCUMENTO_MAX_BYTES, DD_MATRIZ_ADJUNTO_MAX_BYTES } from "@/lib/shared/constants";
 import { ddArchivoUtils } from "@/lib/shared/utils/debida-diligencia-archivo";
 
 const PDF = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]);
@@ -73,7 +73,28 @@ describe("ddArchivoUtils.validar", () => {
         size: DD_DOCUMENTO_MAX_BYTES + 1,
         bytes: PDF,
       }),
-    ).toContain("supera el maximo");
+    ).toContain("supera el máximo de 10 MB");
+  });
+
+  it("la matriz admite archivos de 20 MB y rechaza los de mas de 25 MB", () => {
+    const opciones = { permitirDocx: true, maxBytes: DD_MATRIZ_ADJUNTO_MAX_BYTES };
+    const validar = (size: number) => ddArchivoUtils.validar({ nombre: "resolucion.pdf", size, bytes: PDF }, opciones);
+    expect(validar(20 * BYTES_POR_MB)).toBeNull();
+    expect(validar(DD_MATRIZ_ADJUNTO_MAX_BYTES)).toBeNull();
+    expect(validar(DD_MATRIZ_ADJUNTO_MAX_BYTES + 1)).toContain("supera el máximo de 25 MB");
+  });
+});
+
+describe("ddArchivoUtils.validarPeso", () => {
+  it("usa 10 MB por defecto y dice cuanto pesa el archivo", () => {
+    expect(ddArchivoUtils.validarPeso(DD_DOCUMENTO_MAX_BYTES)).toBeNull();
+    expect(ddArchivoUtils.validarPeso(12.34 * BYTES_POR_MB)).toBe("El archivo pesa 12.4 MB y supera el máximo de 10 MB.");
+  });
+
+  it("no muestra el mismo numero que el maximo cuando se pasa por poco", () => {
+    expect(ddArchivoUtils.validarPeso(DD_MATRIZ_ADJUNTO_MAX_BYTES + 1, DD_MATRIZ_ADJUNTO_MAX_BYTES)).toBe(
+      "El archivo pesa 25.1 MB y supera el máximo de 25 MB.",
+    );
   });
 });
 
