@@ -240,7 +240,9 @@ Con las dos firmas la solicitud queda aprobada. No hay más pasos.
 
 *Figura 13. Paso Auspicios.*
 
-5. **Condiciones:** agrega el descuento, si hay, y las cuotas.
+5. **Condiciones:** agrega el descuento, si hay, y las cuotas. En **Cuotas por**, elige cómo las defines:
+   - **Porcentaje:** escribe el porcentaje de cada cuota y el monto sale del total.
+   - **Monto exacto:** escribe el monto **sin IGV** de cada cuota, por ejemplo el que pide el cliente. El IGV y el porcentaje se calculan, y la última cuota recibe lo que falta. Los montos deben sumar el total sin IGV.
 6. Haz clic en **Crear solicitud** y confirma.
 
 ![Condiciones de la solicitud](img-pi-auspicios/11-auspicio-condiciones.png)
@@ -248,6 +250,8 @@ Con las dos firmas la solicitud queda aprobada. No hay más pasos.
 *Figura 14. Paso Condiciones.*
 
 > **Nota:** La solicitud necesita al menos un stand o un auspicio.
+
+> **Importante:** Si el cliente pide cuotas con montos exactos, usa **Monto exacto** al crear la solicitud. Con **Porcentaje** el monto se redondea al porcentaje y puede variar unos dólares.
 
 ### 6.3 El contrato
 

@@ -2,7 +2,15 @@
 
 import { Button, Checkbox, Input, Label } from "@nrivera-iimp/ui-kit-iimp";
 import { CuotasEditor, type CuotaFila } from "@/components/shared/cuotas-editor";
-import { DESCUENTO_PORCENTAJE_MAX, DESCUENTO_PORCENTAJE_MIN, DESCUENTO_PORCENTAJE_PASO, TIPOS_DESCUENTO, type TipoDescuentoGlobal } from "@/lib/shared/constants";
+import { SelectorModoCuotas } from "@/components/shared/selector-modo-cuotas";
+import {
+  DESCUENTO_PORCENTAJE_MAX,
+  DESCUENTO_PORCENTAJE_MIN,
+  DESCUENTO_PORCENTAJE_PASO,
+  TIPOS_DESCUENTO,
+  type ModoCuotas,
+  type TipoDescuentoGlobal,
+} from "@/lib/shared/constants";
 
 interface Props {
   aplicarDescuento: boolean;
@@ -14,7 +22,11 @@ interface Props {
   descuentoValido: boolean;
   filasCuotas: CuotaFila[];
   onFilasCuotas: (filas: CuotaFila[]) => void;
+  modoCuotas: ModoCuotas;
+  onModoCuotas: (modo: ModoCuotas) => void;
   total: number;
+  /** Neto (sin IGV) de la solicitud: solo con cuotas por monto exacto. */
+  montoNeto?: number;
   moneda: string;
   disabled: boolean;
   ayudaCronograma: string;
@@ -35,7 +47,10 @@ export function PasoCondiciones({
   descuentoValido,
   filasCuotas,
   onFilasCuotas,
+  modoCuotas,
+  onModoCuotas,
   total,
+  montoNeto,
   moneda,
   disabled,
   ayudaCronograma,
@@ -96,14 +111,18 @@ export function PasoCondiciones({
         ) : null}
       </section>
 
-      <CuotasEditor
-        filas={filasCuotas}
-        onChange={onFilasCuotas}
-        montoTotal={total}
-        moneda={moneda}
-        disabled={disabled}
-        ayuda={ayudaCronograma}
-      />
+      <section className="space-y-3">
+        <SelectorModoCuotas modo={modoCuotas} onChange={onModoCuotas} disabled={disabled} />
+        <CuotasEditor
+          filas={filasCuotas}
+          onChange={onFilasCuotas}
+          montoTotal={total}
+          montoNeto={montoNeto}
+          moneda={moneda}
+          disabled={disabled}
+          ayuda={ayudaCronograma}
+        />
+      </section>
     </div>
   );
 }

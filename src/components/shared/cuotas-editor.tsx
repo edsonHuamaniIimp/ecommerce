@@ -18,7 +18,14 @@ import { CuotasEditorMontos } from "@/components/shared/cuotas-editor-montos";
 import { validarFilasCuotas, type CuotaFila } from "@/components/shared/cuotas-editor-filas";
 import { etiquetaMoneda, formatearMonto } from "@/lib/shared/utils/moneda";
 
-export { crearCuotaFilaInicial, validarFilasCuotas, type CuotaFila } from "@/components/shared/cuotas-editor-filas";
+export {
+  crearCuotaFilaInicial,
+  cuotasParaEnvio,
+  filasAlCambiarModo,
+  validarFilasCuotas,
+  type CuotaEnvio,
+  type CuotaFila,
+} from "@/components/shared/cuotas-editor-filas";
 
 function montoEditable(total: number, porcentaje: number): string {
   const monto = montoCuotaDesdePorcentaje(total, porcentaje);

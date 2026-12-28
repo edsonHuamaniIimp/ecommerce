@@ -1628,6 +1628,19 @@ export const MODOS_CUOTAS = {
 
 export type ModoCuotas = (typeof MODOS_CUOTAS)[keyof typeof MODOS_CUOTAS];
 
+/** Etiquetas del selector "Cuotas por" (stands y auspicios: alta y "Editar reserva"). */
+export const MODOS_CUOTAS_LABELS: Record<ModoCuotas, string> = {
+  [MODOS_CUOTAS.PORCENTAJE]: "Porcentaje",
+  [MODOS_CUOTAS.MONTO]: "Monto exacto",
+};
+
+/** Ayuda de cada modo del selector "Cuotas por". */
+export const MODOS_CUOTAS_AYUDA: Record<ModoCuotas, string> = {
+  [MODOS_CUOTAS.PORCENTAJE]: "Indica el porcentaje de cada cuota; el monto sale del total.",
+  [MODOS_CUOTAS.MONTO]:
+    "Escribe el monto sin IGV de cada cuota (p. ej. el que pide el cliente); el IGV y el porcentaje se calculan. La última cuota recibe lo que falta.",
+};
+
 /** Monto minimo (USD) que debe tener cada cuota; si el redondeo da 0 se rechaza. */
 export const CUOTA_MONTO_MINIMO = 0.01;
 

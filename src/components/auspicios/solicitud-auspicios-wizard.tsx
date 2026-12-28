@@ -6,7 +6,7 @@ import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Skel
 import { CheckCircle2, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { crearCuotaFilaInicial, validarFilasCuotas, type CuotaFila } from "@/components/shared/cuotas-editor";
+import { crearCuotaFilaInicial, cuotasParaEnvio, filasAlCambiarModo, validarFilasCuotas, type CuotaFila } from "@/components/shared/cuotas-editor";
 import { useSesion } from "@/hooks/use-sesion";
 import { auspiciosService } from "@/lib/client/api/services/auspicios-service";
 import { eventosServiceClient } from "@/lib/client/api/services/eventos-service";
@@ -15,12 +15,15 @@ import { reservasAdminService } from "@/lib/client/api/services/reservas-admin-s
 import {
   AUSPICIO_IMPORTE_MAX,
   MAX_RESERVA_ADMIN_STANDS,
+  MODOS_CUOTAS,
+  MODOS_CUOTAS_LABELS,
   MONEDAS,
   TIPOS_COMPROBANTE,
   TIPOS_DESCUENTO,
   TIPOS_SOLICITUD,
   TIPO_COMPROBANTE_LABELS,
   UI_SENTINEL,
+  type ModoCuotas,
   type TipoComprobante,
   type TipoDescuentoGlobal,
 } from "@/lib/shared/constants";
@@ -75,6 +78,7 @@ export function SolicitudAuspiciosWizard() {
   const [tipoDescuento, setTipoDescuento] = useState<TipoDescuentoGlobal>(TIPOS_DESCUENTO.PORCENTAJE);
   const [valorDescuento, setValorDescuento] = useState("0");
   const [filasCuotas, setFilasCuotas] = useState<CuotaFila[]>(crearCuotaFilaInicial);
+  const [modoCuotas, setModoCuotas] = useState<ModoCuotas>(MODOS_CUOTAS.PORCENTAJE);
 
   const [confirmarAbierto, setConfirmarAbierto] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -146,8 +150,10 @@ export function SolicitudAuspiciosWizard() {
   });
   const total = resumen.importes.total;
 
-  const cuotas = filasCuotas.map((fila) => ({ porcentaje: Number(fila.porcentaje), fechaVencimiento: fila.fecha }));
-  const cuotasValidas = validarFilasCuotas(filasCuotas) && cuotas.length > 0;
+  /* Por monto exacto manda el monto sin IGV de cada cuota y deben sumar el neto; por porcentaje, la regla de siempre. */
+  const montoNetoCuotas = modoCuotas === MODOS_CUOTAS.MONTO ? resumen.importes.valorVenta : undefined;
+  const cuotas = cuotasParaEnvio(filasCuotas, modoCuotas);
+  const cuotasValidas = validarFilasCuotas(filasCuotas, montoNetoCuotas) && cuotas.length > 0;
   const hayItems = standsElegidos.size + auspiciosElegidos.length > 0;
 
   const pasoValido = [
@@ -161,6 +167,11 @@ export function SolicitudAuspiciosWizard() {
     // Las cuotas dependen del total: se recalculan al llegar a Condiciones.
     if (destino === ULTIMO_PASO && paso !== ULTIMO_PASO) setFilasCuotas(crearCuotaFilaInicial(total));
     setPaso(destino);
+  };
+
+  const cambiarModoCuotas = (modo: ModoCuotas) => {
+    setModoCuotas(modo);
+    setFilasCuotas((filas) => filasAlCambiarModo(filas, modo));
   };
 
   const cambiarMoneda = (valor: string) => {
@@ -218,6 +229,7 @@ export function SolicitudAuspiciosWizard() {
     setTipoDescuento(TIPOS_DESCUENTO.PORCENTAJE);
     setValorDescuento("0");
     setFilasCuotas(crearCuotaFilaInicial());
+    setModoCuotas(MODOS_CUOTAS.PORCENTAJE);
     setCreada(false);
   };
 
@@ -359,7 +371,10 @@ export function SolicitudAuspiciosWizard() {
                 descuentoValido={resumen.descuentoValido}
                 filasCuotas={filasCuotas}
                 onFilasCuotas={setFilasCuotas}
+                modoCuotas={modoCuotas}
+                onModoCuotas={cambiarModoCuotas}
                 total={total}
+                montoNeto={montoNetoCuotas}
                 moneda={monedaPago}
                 disabled={guardando}
                 ayudaCronograma={AYUDA_CRONOGRAMA}
@@ -411,7 +426,7 @@ export function SolicitudAuspiciosWizard() {
             <p><span className="text-muted-foreground">Empresa: </span><strong>{empresa?.nombreEmpresa}</strong></p>
             <p><span className="text-muted-foreground">Incluye: </span>{cantidadItems}</p>
             <p><span className="text-muted-foreground">Facturación: </span>{TIPO_COMPROBANTE_LABELS[tipoComprobante] ?? tipoComprobante}</p>
-            <p><span className="text-muted-foreground">Total con IGV: </span><strong>{formatearMonto(total, monedaPago, { decimales: 2 })}</strong> en {cuotas.length} cuota(s)</p>
+            <p><span className="text-muted-foreground">Total con IGV: </span><strong>{formatearMonto(total, monedaPago, { decimales: 2 })}</strong> en {cuotas.length} cuota(s) por {MODOS_CUOTAS_LABELS[modoCuotas].toLowerCase()}</p>
             <p className="text-muted-foreground">Se registra con orden de pago pendiente.</p>
           </div>
         )}

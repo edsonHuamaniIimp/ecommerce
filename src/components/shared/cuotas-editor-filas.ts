@@ -1,4 +1,4 @@
-import { CUOTAS_PORCENTAJE_TOTAL } from "@/lib/shared/constants";
+import { CUOTAS_PORCENTAJE_TOTAL, MODOS_CUOTAS, type ModoCuotas } from "@/lib/shared/constants";
 import { dateUtils } from "@/lib/shared/utils/date";
 import { calcularCuotasPorMonto, configCuotasValida } from "@/lib/shared/utils/cuotas";
 
@@ -40,4 +40,29 @@ export function validarFilasCuotas(filas: CuotaFila[], montoNeto?: number): bool
     dateUtils.todayLimaInputValue(),
     true,
   );
+}
+
+/** Cuota que se envia al servidor: porcentaje (2 decimales) y fecha; por monto exacto, tambien su monto sin IGV (manda). */
+export interface CuotaEnvio {
+  porcentaje: number;
+  fechaVencimiento: string;
+  montoNeto?: number;
+}
+
+/** Cuotas del editor listas para enviar: por monto exacto llevan `montoNeto` en todas; por porcentaje, en ninguna. */
+export function cuotasParaEnvio(filas: CuotaFila[], modo: ModoCuotas): CuotaEnvio[] {
+  return filas.map((fila) => ({
+    porcentaje: Number(fila.porcentaje),
+    fechaVencimiento: fila.fecha,
+    ...(modo === MODOS_CUOTAS.MONTO ? { montoNeto: Number(fila.neto) } : {}),
+  }));
+}
+
+/**
+ * Filas al cambiar el modo del editor. A porcentaje se descartan los montos sin IGV (el porcentaje, con 2 decimales,
+ * vuelve a mandar y el monto se recalcula del total); a monto exacto se conservan: el editor deriva los netos.
+ */
+export function filasAlCambiarModo(filas: CuotaFila[], modo: ModoCuotas): CuotaFila[] {
+  if (modo === MODOS_CUOTAS.MONTO) return filas;
+  return filas.map(({ fecha, porcentaje, monto }) => ({ fecha, porcentaje, monto }));
 }

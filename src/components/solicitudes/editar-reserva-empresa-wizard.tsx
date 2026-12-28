@@ -18,14 +18,18 @@ import { toast } from "sonner";
 import { useConfirm } from "@/hooks/use-confirm";
 import { contratosService } from "@/lib/client/api/services/contratos-service";
 import { solicitudesService } from "@/lib/client/api/services/solicitudes-service";
-import { CuotasEditor, type CuotaFila } from "@/components/shared/cuotas-editor";
+import { CuotasEditor, cuotasParaEnvio, filasAlCambiarModo, type CuotaFila } from "@/components/shared/cuotas-editor";
+import { SelectorModoCuotas } from "@/components/shared/selector-modo-cuotas";
 import { aplicarDescuentoMonto, aplicarDescuentoNeto, calcularImportes, descuentoMontoValido, descuentoPorcentajeValido, redondear2 } from "@/lib/shared/utils/importes";
 import { convertirNeto, formatearMonto } from "@/lib/shared/utils/moneda";
-import { porcentajesValidos, sumarPorcentajes } from "@/lib/shared/utils/cuotas";
+import { calcularCuotasPorMonto, porcentajesValidos, sumarPorcentajes } from "@/lib/shared/utils/cuotas";
+import { esSolicitudConAuspicios } from "@/lib/shared/utils/tipo-solicitud";
 import {
+  MODOS_CUOTAS,
   MODOS_DESCUENTO,
   TIPO_COMPROBANTE_LABELS,
   TIPOS_DESCUENTO,
+  type ModoCuotas,
   type ModoDescuento,
   type TipoDescuentoGlobal,
 } from "@/lib/shared/constants";
@@ -50,7 +54,14 @@ function filasDesdePlan(plan: NonNullable<SolicitudDTO["planCuotas"]>): CuotaFil
     fecha: cuota.fechaVencimiento ?? "",
     porcentaje: String(cuota.porcentaje),
     monto: cuota.monto.toFixed(2),
+    /* Plan por monto exacto: se reabre con los montos sin IGV pactados (guardar sin cambios no mueve ni un centavo). */
+    ...(cuota.montoNeto !== undefined ? { neto: cuota.montoNeto.toFixed(2) } : {}),
   }));
+}
+
+/** Modo con el que se guardo el plan: por monto exacto solo si el plan lo dice (stands y auspicios). */
+function modoCuotasDesdePlan(plan: SolicitudDTO["planCuotas"] | null | undefined): ModoCuotas {
+  return plan?.modoCuotas === MODOS_CUOTAS.MONTO ? MODOS_CUOTAS.MONTO : MODOS_CUOTAS.PORCENTAJE;
 }
 
 function descuentosStandDesdePlan(plan: NonNullable<SolicitudDTO["planCuotas"]> | null): Record<string, string> {
@@ -67,6 +78,7 @@ export function EditarReservaEmpresaWizard({ solicitud, onClose, onSaved }: Prop
   const [guardando, setGuardando] = useState(false);
   const [plan, setPlan] = useState(solicitud.planCuotas ?? null);
   const [filas, setFilas] = useState<CuotaFila[]>(solicitud.planCuotas?.cuotas ? filasDesdePlan(solicitud.planCuotas) : []);
+  const [modoCuotas, setModoCuotas] = useState<ModoCuotas>(modoCuotasDesdePlan(solicitud.planCuotas));
   const [aplicarDescuento, setAplicarDescuento] = useState(
     Number(solicitud.planCuotas?.descuentoMonto ?? 0) > 0 ||
       solicitud.planCuotas?.descuentoTipo === TIPOS_DESCUENTO.POR_STAND,
@@ -98,6 +110,7 @@ export function EditarReservaEmpresaWizard({ solicitud, onClose, onSaved }: Prop
         if (!vigente) return;
         setPlan(detalle.planCuotas ?? null);
         setFilas(detalle.planCuotas?.cuotas ? filasDesdePlan(detalle.planCuotas) : []);
+        setModoCuotas(modoCuotasDesdePlan(detalle.planCuotas));
         setAplicarDescuento(
           Number(detalle.planCuotas?.descuentoMonto ?? 0) > 0 ||
             detalle.planCuotas?.descuentoTipo === TIPOS_DESCUENTO.POR_STAND,
@@ -190,11 +203,20 @@ export function EditarReservaEmpresaWizard({ solicitud, onClose, onSaved }: Prop
         ? aplicarDescuentoMonto(netoLista, valorDescuento)
         : aplicarDescuentoNeto(netoLista, valorDescuento);
   const total = calcularImportes(neto).total;
+  /* Stands y auspicios eligen cuotas por porcentaje o por monto exacto sin IGV; pabellones, siempre por porcentaje. */
+  const conAuspicios = esSolicitudConAuspicios(solicitud.tipo);
+  const modoCuotasEfectivo = conAuspicios ? modoCuotas : MODOS_CUOTAS.PORCENTAJE;
+  const montoNetoCuotas = modoCuotasEfectivo === MODOS_CUOTAS.MONTO ? calcularImportes(neto).valorVenta : undefined;
   const porcentajes = filas.map((fila) => Number(fila.porcentaje) || 0);
   const cuotasValidas = filas.length > 0 &&
     porcentajesValidos(porcentajes, filas.length) &&
     sumarPorcentajes(porcentajes) === 100 &&
+    (montoNetoCuotas === undefined || calcularCuotasPorMonto(filas.map((fila) => Number(fila.neto)), montoNetoCuotas).cuadra) &&
     filas.every((fila) => fila.fecha.trim() !== "");
+  const cambiarModoCuotas = (modo: ModoCuotas) => {
+    setModoCuotas(modo);
+    setFilas((actuales) => filasAlCambiarModo(actuales, modo));
+  };
   const puedeGuardar = !cargando && !guardando && plan?.cuotas?.length && netoLista > 0 && descuentoValido && cuotasValidas;
   const opcionDescuento = !aplicarDescuento ? "ninguno" : `${modoDescuento}:${tipoDescuento}`;
 
@@ -225,10 +247,7 @@ export function EditarReservaEmpresaWizard({ solicitud, onClose, onSaved }: Prop
     try {
       await contratosService.generar({
         solicitudId: solicitud.id,
-        cuotas: filas.map((fila) => ({
-          porcentaje: Number(fila.porcentaje),
-          fechaVencimiento: fila.fecha,
-        })),
+        cuotas: cuotasParaEnvio(filas, modoCuotasEfectivo),
         descuentoTipo: esDescuentoPorStand ? undefined : aplicarDescuento ? tipoDescuento : TIPOS_DESCUENTO.PORCENTAJE,
         descuentoValor: esDescuentoPorStand ? undefined : aplicarDescuento ? valorDescuento : 0,
         ...(esDescuentoPorStand
@@ -476,10 +495,14 @@ export function EditarReservaEmpresaWizard({ solicitud, onClose, onSaved }: Prop
 
               {paso === 2 && (
                 <div className="space-y-3">
+                  {conAuspicios ? (
+                    <SelectorModoCuotas modo={modoCuotas} onChange={cambiarModoCuotas} disabled={guardando} />
+                  ) : null}
                   <CuotasEditor
                     filas={filas}
                     onChange={setFilas}
                     montoTotal={total}
+                    montoNeto={montoNetoCuotas}
                     moneda={moneda}
                     disabled={guardando}
                     ayuda="El contrato se regenera con las fechas y porcentajes guardados. La última cuota absorbe el redondeo."

@@ -220,6 +220,21 @@ apruebe el Asociado**, sin adenda. El total no cambia y la solicitud conserva su
 - **Historial:** cada cambio guarda la versión anterior, quién, cuándo y por qué (`solicitud_cuota_version`), y se ve
   en el editor y en el historial de la solicitud.
 
+### 6.2 Stands y auspicios: cuotas por porcentaje o por monto exacto
+
+En el paso **Condiciones** de `/dashboard/solicitud-auspicios` y en **Editar reserva** de la bandeja, el selector
+**Cuotas por** define cómo se fijan las cuotas:
+
+- **Porcentaje** (por defecto): porcentaje con 2 decimales; el monto con IGV sale del total y la última cuota absorbe
+  el redondeo.
+- **Monto exacto:** se escribe el monto **sin IGV** de cada cuota; el IGV y el porcentaje (informativo) se calculan y la
+  última recibe lo que falta. Los montos deben sumar exactamente el neto. Las cuotas viajan con `montoNeto`, el plan se
+  guarda con `modoCuotas: monto` y al SIE van esos importes al centavo (el porcentaje entero es solo referencia).
+
+Ejemplo: neto 192,600 en 100,050 + 92,550. Por porcentaje lo más cercano es 51.95 % = 100,055.70; por monto exacto
+queda 100,050.00 + 18,009.00 de IGV. «Editar reserva» reabre el plan con el modo guardado. Pabellones internacionales y
+regulares no tienen el selector.
+
 ## 7. Reglas de permisos
 
 | Acción | Permiso |
