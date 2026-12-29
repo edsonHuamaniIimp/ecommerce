@@ -105,6 +105,8 @@ El panel muestra la etapa actual y **quién debe actuar**. Úsalo para responder
 
 La etiqueta **Actual** marca la versión válida. Si el cliente reemplazó un archivo, las anteriores quedan en **Ver versiones anteriores**.
 
+Mientras la solicitud está pendiente, el cliente puede eliminar o reemplazar sus documentos. Si falta alguno, **Documentos adjuntos** lo avisa con **Faltan documentos del cliente**. Si no queda ninguno, verás **El cliente aún no adjuntó documentos** y el botón **Enviar contrato** sigue disponible. Para pedirle que los suba, observa un documento que sí exista o escríbele.
+
 ### 4.2 Observar un documento
 
 1. Marca **Observar** en cada documento con problema.
@@ -116,6 +118,8 @@ La etiqueta **Actual** marca la versión válida. Si el cliente reemplazó un ar
 *Figura 6. Marcar un documento y explicar el motivo.*
 
 La solicitud pasa a **Observado**. El cliente recibe un aviso en el portal y un correo. Cuando corrija, la solicitud vuelve a tu bandeja.
+
+Mientras está observada, el cliente puede reemplazar cualquiera de sus documentos, no solo los marcados. No puede reenviarla si falta la Vigencia de Poder o el DNI del representante.
 
 > **Consejo:** Observa todos los documentos con problema de una sola vez. Así el cliente corrige en una sola vuelta.
 

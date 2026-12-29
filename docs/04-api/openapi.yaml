@@ -2580,6 +2580,10 @@ paths:
         devuelto) o si Legal la aprobó sin pasar por el SGC (contrato firmado por cliente y Gerencia: el archivo queda en
         la solicitud), y sin `requisito` (la Ficha RUC, la Vigencia de Poder y el DNI los sube el cliente). Si el nombre ya
         existe en la solicitud se guarda con un número, por ejemplo `carta (2).pdf`.
+        Cliente en una solicitud regular (sin `tipo` administrativo) pendiente, es decir, antes de que el Asociado
+        responda: puede registrar un `anexo` sin `permitirAnexosIniciales`, con o sin contrato generado. Con `requisito`,
+        la versión vigente del mismo requisito pasa a `reemplazado` (historial). Al reenviar una observación del
+        Asociado (`/solicitudes/reenviar-observacion`), la solicitud regular exige la Vigencia de Poder y el DNI vigentes.
       requestBody:
         required: true
         content:

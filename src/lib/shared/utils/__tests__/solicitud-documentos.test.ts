@@ -4,6 +4,9 @@ import {
   anexosBloqueantesFaltantes,
   anexosRequeridosFaltantes,
   claveDocumentoLogico,
+  clienteGestionaAnexos,
+  enObservacionAsociadoRegular,
+  enVentanaAnexosPendiente,
   enVentanaContratoReserva,
   enVentanaDocumentosSgc,
   enVentanaLegalSgc,
@@ -1013,5 +1016,41 @@ describe("claveDocumentoLogico: que archivos son versiones del mismo documento",
 
   it("los documentos antiguos sin tipo se muestran por separado", () => {
     expect(claveDocumentoLogico({ url: "/uploads/x.pdf", nombre: "x.pdf" })).toBe("documento:/uploads/x.pdf");
+  });
+});
+
+describe("anexos del cliente en stands regulares (caso INDUSTRIAL AND MINING #CD95C6E3)", () => {
+  const sinContrato = { ...base, sgcEstadoEnvio: null as string | null };
+
+  it("pendiente sin contrato: puede subir o reemplazar sus anexos", () => {
+    expect(enVentanaAnexosPendiente(sinContrato)).toBe(true);
+    expect(clienteGestionaAnexos(sinContrato)).toBe(true);
+  });
+
+  it("pendiente con el contrato ya enviado: tambien puede", () => {
+    expect(enVentanaAnexosPendiente({ ...sinContrato, docsAdminCount: 1, contratoHabilitado: true })).toBe(true);
+  });
+
+  it("cuando el Asociado ya respondio, la ventana se cierra", () => {
+    expect(enVentanaAnexosPendiente({ ...sinContrato, estadoSolicitud: ESTADOS_SOLICITUD.EN_PROCESO })).toBe(false);
+    expect(clienteGestionaAnexos({ ...sinContrato, estadoSolicitud: ESTADOS_SOLICITUD.APROBADO })).toBe(false);
+  });
+
+  it("observacion del Asociado: puede subir cualquier anexo, no solo los marcados", () => {
+    const observada = { ...sinContrato, estadoSolicitud: ESTADOS_SOLICITUD.OBSERVADO };
+    expect(enVentanaAnexosPendiente(observada)).toBe(false);
+    expect(enObservacionAsociadoRegular(observada)).toBe(true);
+    expect(clienteGestionaAnexos(observada)).toBe(true);
+  });
+
+  it("devolucion del SGC: sigue su propio flujo", () => {
+    const devueltaSgc = { ...devuelto, estadoSolicitud: ESTADOS_SOLICITUD.OBSERVADO };
+    expect(enObservacionAsociadoRegular(devueltaSgc)).toBe(false);
+    expect(clienteGestionaAnexos(devueltaSgc)).toBe(false);
+  });
+
+  it("reservas administrativas: no cambian", () => {
+    expect(enVentanaAnexosPendiente({ ...sinContrato, tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA })).toBe(false);
+    expect(clienteGestionaAnexos({ ...sinContrato, estadoSolicitud: ESTADOS_SOLICITUD.OBSERVADO, tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA_AUSPICIO })).toBe(false);
   });
 });

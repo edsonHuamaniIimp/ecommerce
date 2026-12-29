@@ -28,11 +28,11 @@ import { ModificarSolicitudModal } from "./modificar-solicitud-modal";
 import { ClienteUploadModal } from "./cliente-upload-modal";
 import { RecortePlano, type RecortePlanoHandle } from "@/components/plano/recorte-plano";
 import { esAnexoDelAsociado } from "@/lib/shared/utils/anexos-asociado";
-import { ANEXO_ASOCIADO_TEXTOS, RESULTADOS_APROBACION, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_SOLICITUD, ESTADOS_REEVALUACION, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, MAESTRA_TABLAS, BADGE_STYLES, SGC_LIFECYCLE_STATUSES, SGC_OBSERVACION_ESTADOS, NIUBIZ_HABILITADO, TIPOS_DOCUMENTO_SOLICITUD, VISTAS_BANDEJA, PERMISSIONS } from "@/lib/shared/constants";
+import { ANEXO_ASOCIADO_TEXTOS, ANEXOS_CLIENTE_TEXTOS, ANEXOS_REQUERIDOS, RESULTADOS_APROBACION, REVISION_AREA_LABELS, REVISION_AREA_SGC_LABEL, ESTADOS_SOLICITUD, ESTADOS_REEVALUACION, ESTADOS_DOCUMENTO_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD_LABELS, ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID, MAESTRA_TABLAS, BADGE_STYLES, SGC_LIFECYCLE_STATUSES, SGC_OBSERVACION_ESTADOS, NIUBIZ_HABILITADO, TIPOS_DOCUMENTO_SOLICITUD, VISTAS_BANDEJA, PERMISSIONS } from "@/lib/shared/constants";
 import { areasRevisionLocal, legalDelegadaAlSgc } from "@/lib/shared/utils/revision-areas";
 import { formatearPrecioSolicitud } from "@/lib/shared/utils/moneda";
 import { resumenTiposStand } from "@/lib/shared/utils/tipo-stand";
-import { anexosBloqueantesFaltantes, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, devolucionSgcSinDetalle, enVentanaContratoReserva, enVentanaLegalSgc, enVentanaDocumentosSgc, enVentanaSubsanacionSgc, esperandoContratoCorregidoSgc, esObservacionSgcAnexo, esObservacionSgcContrato, estadoCorreccionSgc, observacionContratoSgcPendiente, observacionesSgcSubsanadas, requiereDocsReevaluacion, sgcObservacionesAbiertas, textoArchivosPendientesSgc, textoObservacionSgc, tieneObservacionSgcAnexos, tieneObservacionSgcContrato } from "@/lib/shared/utils/solicitud-documentos";
+import { anexosBloqueantesFaltantes, anexosRequeridosFaltantes, clienteGestionaAnexos, enObservacionAsociadoRegular, enVentanaAnexosPendiente, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, devolucionSgcSinDetalle, enVentanaContratoReserva, enVentanaLegalSgc, enVentanaDocumentosSgc, enVentanaSubsanacionSgc, esperandoContratoCorregidoSgc, esObservacionSgcAnexo, esObservacionSgcContrato, estadoCorreccionSgc, observacionContratoSgcPendiente, observacionesSgcSubsanadas, requiereDocsReevaluacion, sgcObservacionesAbiertas, textoArchivosPendientesSgc, textoObservacionSgc, tieneObservacionSgcAnexos, tieneObservacionSgcContrato } from "@/lib/shared/utils/solicitud-documentos";
 import { casosManualSolicitud } from "@/lib/shared/utils/manual-casos";
 import { ManualCasosBoton } from "@/components/manual/manual-casos-dialog";
 import { sgcAprobado } from "@/lib/shared/utils/sgc-estado";
@@ -61,7 +61,12 @@ function faltanAnexosReserva(row: SolicitudRow) {
   /* La reserva administrativa ya valida empresa/representante y no exige los
      anexos del flujo regular (Vigencia de Poderes / DNI). */
   if (esSolicitudAdministrativa(row.tipo)) return false;
-  return enVentanaContratoReserva(row) && anexosBloqueantesFaltantes(row.docsAdjuntos).length > 0;
+  return (enVentanaContratoReserva(row) || clienteGestionaAnexos(row)) && anexosBloqueantesFaltantes(row.docsAdjuntos).length > 0;
+}
+
+/** Observacion del Asociado en un stand regular sin Vigencia de poder o DNI: no puede reenviar. */
+function reenvioLocalSinObligatorios(row: SolicitudRow): boolean {
+  return enObservacionAsociadoRegular(row) && anexosBloqueantesFaltantes(row.docsAdjuntos).length > 0;
 }
 
 /** La reserva administrativa ya fue firmada y espera la aprobacion del Asociado. */
@@ -706,6 +711,8 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                                       ? "El contrato corregido está listo. Fírmalo y reenvía tu solicitud."
                                       : a.contratoAdminPendienteCorreccion
                                         ? "El contrato fue observado. Espera la versión corregida del administrador."
+                                        : reenvioLocalSinObligatorios(row)
+                                          ? ANEXOS_CLIENTE_TEXTOS.OBSERVACION_FALTAN_OBLIGATORIOS
                                         : a.pendientesReemplazo.length === 0
                                           ? "La observación fue subsanada. Puedes reenviar tu solicitud."
                                           : "El área revisora observó documentos. Sube las nuevas versiones y reenvía tu solicitud."}
@@ -768,6 +775,13 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                               <span>Adjuntar documentos</span>
                             </Button>
                           )}
+                          {!soloLectura && enVentanaAnexosPendiente(row) && (
+                            <Button size="sm" variant="outline" className="w-full justify-center gap-1.5 border-border sm:w-auto"
+                              onClick={() => { void openClienteUpload(row, "anexos"); }}>
+                              <Upload className="h-3.5 w-3.5" />
+                              <span>{ANEXOS_CLIENTE_TEXTOS.ACCION}</span>
+                            </Button>
+                          )}
                             {(esAdmin || !soloLectura) && enVentanaSubsanacionSgc(row) && !contratoClientePendienteFirma(row) && !accionesObservacion(row).contratoCorregidoPendienteFirma && observacionContratoSgcPendiente(row) && (
                             <Button size="sm" className="w-full justify-center gap-1.5 bg-emerald-600 font-semibold text-white hover:bg-emerald-700 sm:w-auto"
                               title={soloLectura ? "Modo prueba: no guarda ni firma nada" : undefined}
@@ -795,7 +809,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                             const reenvioBloqueado = soloLectura || reenviandoObservacion || (
                               enVentanaDocumentosSgc(row)
                                 ? esperandoContratoCorregidoSgc(row) || reenvioSgcPendiente(row) || reenvioSgcYaEnviado(row)
-                                : a.pendientesReemplazo.length > 0 || a.faltaFirmaContrato
+                                : a.pendientesReemplazo.length > 0 || a.faltaFirmaContrato || reenvioLocalSinObligatorios(row)
                             );
                             const reenvioListo = !reenvioBloqueado && a.anexosPendientes === 0;
                             return (
@@ -807,11 +821,11 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                                     <span>Firmar contrato corregido</span>
                                   </Button>
                                 )}
-                                {a.tieneAnexosObservados && (
+                                {(a.tieneAnexosObservados || enObservacionAsociadoRegular(row)) && (
                                   <Button size="sm" variant="outline" className="w-full justify-center gap-1.5 sm:w-auto" disabled={soloLectura}
                                     onClick={() => openClienteUpload(row, "anexos")}>
                                     <Upload className="h-3.5 w-3.5" />
-                                    <span>Subir / reemplazar documentos</span>
+                                    <span>{ANEXOS_CLIENTE_TEXTOS.ACCION}</span>
                                   </Button>
                                 )}
                                 {((a.contratoAdminObservado && !a.adminContratoVigente) || a.esperandoContratoCorregidoFirmado) && (
@@ -928,6 +942,13 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                                 <span>Adjuntar documentos</span>
                               </Button>
                             )}
+                            {!soloLectura && enVentanaAnexosPendiente(row) && (
+                              <Button size="sm" variant="outline" className="h-8 gap-1.5 border-border text-xs"
+                                onClick={() => { void openClienteUpload(row, "anexos"); }}>
+                                <Upload className="h-3.5 w-3.5" />
+                                <span>{ANEXOS_CLIENTE_TEXTOS.ACCION}</span>
+                              </Button>
+                            )}
                           {(esAdmin || !soloLectura) && enVentanaSubsanacionSgc(row) && !contratoClientePendienteFirma(row) && !accionesObservacion(row).contratoCorregidoPendienteFirma && observacionContratoSgcPendiente(row) && (
                               <Button size="sm" className="h-8 gap-1.5 bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700"
                                 title={soloLectura ? "Modo prueba: no guarda ni firma nada" : undefined}
@@ -955,7 +976,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                             const reenvioBloqueado = soloLectura || reenviandoObservacion || (
                               enVentanaDocumentosSgc(row)
                                 ? esperandoContratoCorregidoSgc(row) || reenvioSgcPendiente(row) || reenvioSgcYaEnviado(row)
-                                : a.pendientesReemplazo.length > 0 || a.faltaFirmaContrato
+                                : a.pendientesReemplazo.length > 0 || a.faltaFirmaContrato || reenvioLocalSinObligatorios(row)
                             );
                             const reenvioListo = !reenvioBloqueado && a.anexosPendientes === 0;
                             return (
@@ -967,11 +988,11 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                                     <span>Firmar contrato corregido</span>
                                   </Button>
                                 )}
-                                {a.tieneAnexosObservados && (
+                                {(a.tieneAnexosObservados || enObservacionAsociadoRegular(row)) && (
                                   <Button size="sm" variant="outline" className="w-full justify-center gap-1.5 sm:w-auto" disabled={soloLectura}
                                     onClick={() => openClienteUpload(row, "anexos")}>
                                     <Upload className="h-3.5 w-3.5" />
-                                    <span>Subir / reemplazar documentos</span>
+                                    <span>{ANEXOS_CLIENTE_TEXTOS.ACCION}</span>
                                   </Button>
                                 )}
                                 {((a.contratoAdminObservado && !a.adminContratoVigente) || a.esperandoContratoCorregidoFirmado) && (
@@ -1232,7 +1253,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
               )}
 
               {/* Documentos */}
-              {((!detailRow.standCodes || detailRow.standCodes.length <= 1) && (detailRow.documentos as string[]).length > 0) || (detailRow.docsAdjuntos && detailRow.docsAdjuntos.length > 0) ? (
+              {((!detailRow.standCodes || detailRow.standCodes.length <= 1) && (detailRow.documentos as string[]).length > 0) || (detailRow.docsAdjuntos && detailRow.docsAdjuntos.length > 0) || clienteGestionaAnexos(detailRow) ? (
                 <ModalSection title="Expediente y documentacion" meta={`${(detailRow.docsAdjuntosCount ?? 0) + ((detailRow.documentos as string[])?.length ?? 0)} documento(s)`}>
                   {detailRow.sgcDocumentosEnviados && (
                     <p className="mb-2 rounded-md border border-info/30 bg-info/10 px-2.5 py-1.5 text-[11px] text-muted-foreground">
@@ -1346,6 +1367,35 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                               ))}
                             </div>
                           </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                  {/* Stand regular pendiente u observado por el Asociado: el cliente puede reponer o
+                      cambiar sus anexos aunque los haya eliminado todos. */}
+                  {clienteGestionaAnexos(detailRow) && (() => {
+                    const tieneAnexos = (detailRow.docsAdjuntos ?? []).some(
+                      (doc) => doc.userId === detailRow.userId && doc.categoria !== TIPOS_DOCUMENTO_SOLICITUD.CONTRATO_FIRMADO,
+                    );
+                    const faltantes = anexosRequeridosFaltantes(detailRow.docsAdjuntos)
+                      .map((key) => ANEXOS_REQUERIDOS.find((a) => a.key === key)?.label ?? key);
+                    return (
+                      <div className="mt-2 space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+                        {!tieneAnexos && (
+                          <p className="text-[11px] text-muted-foreground">{ANEXOS_CLIENTE_TEXTOS.VACIO_CLIENTE}</p>
+                        )}
+                        {faltantes.length > 0 && (
+                          <p className="text-[11px] text-warning">
+                            <span className="font-semibold">{ANEXOS_CLIENTE_TEXTOS.TE_FALTA}</span> {faltantes.join(", ")}
+                          </p>
+                        )}
+                        <p className="text-[10px] text-muted-foreground">{ANEXOS_CLIENTE_TEXTOS.AYUDA_VERSION}</p>
+                        {!soloLectura && (
+                          <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs"
+                            onClick={() => { void openClienteUpload(detailRow, "anexos"); }}>
+                            <Upload className="h-3.5 w-3.5" />
+                            <span>{ANEXOS_CLIENTE_TEXTOS.ACCION}</span>
+                          </Button>
                         )}
                       </div>
                     );
@@ -1724,8 +1774,16 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
       {/* Confirm delete doc */}
       <Dialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
         <DialogContent className="sm:max-w-sm">
-          <DialogHeader><DialogTitle><span>Eliminar documento</span></DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground">Estas seguro de eliminar este documento? Esta accion no se puede deshacer.</p>
+          <DialogHeader><DialogTitle><span>{ANEXOS_CLIENTE_TEXTOS.ELIMINAR_TITULO}</span></DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">{ANEXOS_CLIENTE_TEXTOS.ELIMINAR_DESCRIPCION}</p>
+          {(() => {
+            const doc = detailRow?.docsAdjuntos?.find((d) => d.id === deleteConfirm);
+            return doc?.requisito && ANEXOS_REQUERIDOS.some((a) => a.key === doc.requisito) ? (
+              <p className="rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-xs text-warning">
+                {ANEXOS_CLIENTE_TEXTOS.ELIMINAR_REQUERIDO}
+              </p>
+            ) : null;
+          })()}
           <div className="flex gap-2 pt-2">
             <Button variant="outline" size="sm" className="flex-1 rounded-full text-xs" onClick={() => setDeleteConfirm(null)}>Cancelar</Button>
             <Button variant="destructive" size="sm" className="flex-1 rounded-full text-xs" onClick={async () => {
@@ -1735,6 +1793,7 @@ function MisSolicitudesManagerContent({ eventoId, userId, empresaVerComoId }: { 
                 toast.success("Documento eliminado");
                 const data = await solicitudesService.detalle(detailRow.id);
                 setDetailRow(data);
+                void load(page, search, perPage);
               } catch (e) { toast.error(e instanceof Error ? e.message : "Error"); }
               setDeleteConfirm(null);
             }}>Eliminar</Button>

@@ -23,6 +23,7 @@ import {
   ESTADOS_DOCUMENTO_SOLICITUD_MAESTRA_ID,
   MAESTRA_TABLAS,
   ANEXOS_REQUERIDOS,
+  ANEXOS_CLIENTE_TEXTOS,
   ORIGENES_DOCUMENTO,
   SOLICITUDES_DD_APTITUD,
   SOLICITUDES_DD_MENSAJES,
@@ -41,7 +42,7 @@ import { motivoNoFacturacionAnticipada, pendienteAprobacionLegal } from "@/lib/s
 import { ddUtils } from "@/lib/shared/utils/debida-diligencia";
 import { useMaestraLabels } from "@/hooks/use-maestra-labels";
 import { areasRevisionLocal, legalDelegadaAlSgc } from "@/lib/shared/utils/revision-areas";
-import { anexosBloqueantesFaltantes, claveDocumentoLogico, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, contratoFirmadoSubidoPorAsociado, esObservacionSgcContrato, hayContratoAdminNuevoParaFirmar, hayFirmadoPosteriorAlContratoCorregido, modoSubsanacionEfectivo, rechazoEsperaFirmaCliente, sgcObservacionesAbiertas } from "@/lib/shared/utils/solicitud-documentos";
+import { anexosBloqueantesFaltantes, anexosRequeridosFaltantes, claveDocumentoLogico, contratoClientePendienteFirma, contratoFirmadoPendienteReemplazo, contratoFirmadoSubidoPorAsociado, esObservacionSgcContrato, hayContratoAdminNuevoParaFirmar, hayFirmadoPosteriorAlContratoCorregido, modoSubsanacionEfectivo, rechazoEsperaFirmaCliente, sgcObservacionesAbiertas } from "@/lib/shared/utils/solicitud-documentos";
 import { solicitudesService } from "@/lib/client/api/services/solicitudes-service";
 import { contratosService } from "@/lib/client/api/services/contratos-service";
 import { sgcService } from "@/lib/client/api/services/sgc-service";
@@ -815,7 +816,11 @@ export function SolicitudReview({
               return orden(a.key) - orden(b.key) || b.fecha - a.fecha;
             });
 
-          if (unique.length === 0) return null;
+          /* Stand regular: la seccion (y "Enviar contrato") se ve aunque el cliente haya eliminado todo. */
+          if (unique.length === 0 && esReservaEmpresa) return null;
+          const faltanDocsCliente = esReservaEmpresa
+            ? []
+            : anexosRequeridosFaltantes(row.docsAdjuntos).map((key) => etiquetaRequisito(key) ?? key);
 
           /** El DOCX se sube con la misma base que el PDF del contrato. */
           const urlWordDesdePdf = (url: string): string | null => {
@@ -924,6 +929,14 @@ export function SolicitudReview({
                   <span className="text-[11px] text-muted-foreground">{grupos.length} documento(s) {"\u00b7"} {unique.length} archivo(s)</span>
                 </div>
               </div>
+              {unique.length === 0 && (
+                <p className="mb-2 text-[11px] text-muted-foreground">{ANEXOS_CLIENTE_TEXTOS.REVISAR_VACIO}</p>
+              )}
+              {faltanDocsCliente.length > 0 && (
+                <p className="mb-2 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning">
+                  <span className="font-semibold">{ANEXOS_CLIENTE_TEXTOS.REVISAR_FALTAN}</span> {faltanDocsCliente.join(", ")}
+                </p>
+              )}
               {(isAdmin || canReviewArea(userPermissions, REVISION_AREAS.ASOCIADO)) &&
                 (contratoAdminObservado || contratoFirmadoObservadoPendiente || Boolean(sgcContratoObservado)) && (
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">

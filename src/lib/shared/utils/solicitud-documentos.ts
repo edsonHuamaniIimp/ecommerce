@@ -631,6 +631,28 @@ export function enVentanaAnexosReserva(s: SolicitudDocumentosGate): boolean {
 }
 
 /**
+ * Stand regular aun sin respuesta del Asociado (pendiente): el cliente puede quitar sus anexos y subir
+ * una version nueva desde Mis reservas; la anterior queda en el historial. Antes podia eliminarlos pero
+ * no volver a subirlos (caso INDUSTRIAL AND MINING #CD95C6E3). Las reservas administrativas no cambian.
+ */
+export function enVentanaAnexosPendiente(s: SolicitudDocumentosGate & { tipo?: string | null }): boolean {
+  return !esSolicitudAdministrativa(s.tipo) && s.estadoSolicitud === ESTADOS_SOLICITUD.PENDIENTE;
+}
+
+/**
+ * Observacion del Asociado (no una devolucion del SGC) en un stand regular: el cliente puede subir o
+ * reemplazar cualquiera de sus anexos, no solo los marcados, y completar los obligatorios que falten.
+ */
+export function enObservacionAsociadoRegular(s: SolicitudDocumentosGate & { tipo?: string | null }): boolean {
+  return !esSolicitudAdministrativa(s.tipo) && enVentanaObservacionLocal(s) && !enVentanaDocumentosSgc(s);
+}
+
+/** Momentos en que el cliente de un stand regular sube o reemplaza sus anexos con libertad. */
+export function clienteGestionaAnexos(s: SolicitudDocumentosGate & { tipo?: string | null }): boolean {
+  return enVentanaAnexosPendiente(s) || enObservacionAsociadoRegular(s);
+}
+
+/**
  * Regla unica (server + cliente) para que un usuario **cliente** adjunte documentos:
  *  - contrato de reserva (el admin ya subio el contrato), o
  *  - anexos iniciales de una reserva con contrato posterior, o

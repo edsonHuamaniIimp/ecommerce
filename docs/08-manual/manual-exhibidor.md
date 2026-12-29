@@ -228,6 +228,16 @@ En el menú, abre **Mis reservas**. Verás el estado de cada solicitud y el bot�
 
 El botón con forma de libro abre la guía para el estado en que está tu solicitud.
 
+### 8.3 Cambiar tus documentos mientras esperas la revisión
+
+Mientras tu solicitud está **Pendiente** y el IIMP aún no la revisa, puedes cambiar tu Ficha RUC, tu Vigencia de Poder o el DNI del representante.
+
+1. En **Mis reservas**, haz clic en **Subir / reemplazar documentos**. El botón también está en **Ver detalle**, debajo de tus documentos.
+2. En el documento que quieres cambiar, haz clic en **Reemplazar**. Si falta uno, haz clic en **Adjuntar**.
+3. Haz clic en **Enviar documentos**.
+
+La versión anterior queda en el historial. También puedes eliminar un documento con el ícono de papelera en **Ver detalle**. Si eliminas un documento obligatorio, sube la versión nueva: sin él, la revisión no puede continuar.
+
 ## 9. Firmar el contrato
 
 Cuando el IIMP te envíe el contrato, verás el botón **Firmar contrato** en **Mis reservas**.
@@ -272,6 +282,8 @@ Si tu solicitud está **Observado**, la tarjeta explica qué corregir.
 *Figura 17. Reenviar la solicitud corregida.*
 
 > **Importante:** Subir el documento no basta. La revisión continúa recién cuando haces clic en **Reenviar a revisión**.
+
+En la misma ventana puedes reemplazar también otros documentos tuyos, aunque no estén observados. No puedes reenviar si falta la Vigencia de Poder o el DNI del representante.
 
 Si lo observado es el contrato, verás **Esperando contrato corregido**. Cuando el IIMP lo corrija, el botón cambia a **Firmar contrato corregido**.
 

@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   ANEXO_ASOCIADO_TEXTOS,
+  ANEXOS_CLIENTE_TEXTOS,
   ESTADOS_DOCUMENTO_SOLICITUD,
   ESTADOS_SOLICITUD,
   ORIGENES_DOCUMENTO,
@@ -118,5 +119,37 @@ describe("Revisar: documentos adicionales del Asociado", () => {
     expect(html).toContain("Subido por el Asociado (asociado@iimp.org.pe)");
     expect(html).toContain(`${ANEXO_ASOCIADO_TEXTOS.QUITAR} carta.pdf`);
     expect(html).not.toContain(`${ANEXO_ASOCIADO_TEXTOS.QUITAR} poder-especial.pdf`);
+  });
+});
+
+describe("Revisar: el cliente elimino todos sus documentos (caso INDUSTRIAL AND MINING #CD95C6E3)", () => {
+  it("regular pendiente sin documentos: sigue el boton Enviar contrato y avisa lo que falta", () => {
+    const html = dibujar(solicitud(RESULTADOS_APROBACION.PENDIENTE), ASOCIADO);
+    expect(html).toContain("Documentos adjuntos");
+    expect(html).toContain("Enviar contrato");
+    expect(html).toContain(ANEXOS_CLIENTE_TEXTOS.REVISAR_VACIO);
+    expect(html).toContain(ANEXOS_CLIENTE_TEXTOS.REVISAR_FALTAN);
+    expect(html).toContain("DNI o Pasaporte del Representante Legal");
+  });
+
+  it("con los tres anexos no muestra avisos", () => {
+    const html = dibujar(
+      solicitud(RESULTADOS_APROBACION.PENDIENTE, {
+        docsAdjuntos: [
+          documento("ruc", { requisito: "ficha-ruc" }),
+          documento("vigencia", { requisito: "vigencia-poder" }),
+          documento("dni", { requisito: "dni-representante" }),
+        ],
+      }),
+      ASOCIADO,
+    );
+    expect(html).toContain("Enviar contrato");
+    expect(html).not.toContain(ANEXOS_CLIENTE_TEXTOS.REVISAR_VACIO);
+    expect(html).not.toContain(ANEXOS_CLIENTE_TEXTOS.REVISAR_FALTAN);
+  });
+
+  it("reserva administrativa sin documentos: no cambia", () => {
+    const html = dibujar(solicitud(RESULTADOS_APROBACION.PENDIENTE, { tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA }), ASOCIADO);
+    expect(html).not.toContain(ANEXOS_CLIENTE_TEXTOS.REVISAR_VACIO);
   });
 });

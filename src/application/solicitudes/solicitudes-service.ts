@@ -3,13 +3,13 @@ import { esSolicitudAdministrativa, rutaBandejaSolicitud } from "@/lib/shared/ut
 import type { SolicitudRow, RevisionEntity } from "@/domain/models/entities";
 import { createHash } from "node:crypto";
 import type { StorageAdapter } from "@/lib/server/storage";
-import { ESTADOS_REVISION, REVISION_AREAS, RESULTADOS_APROBACION, ROLES,ROLES_REVISION_ASOCIADO, PERMISSIONS, API_ERROR_CODES, ANEXO_ASOCIADO_TEXTOS, DOCUMENTO_SOLICITUD_NOMBRE_MAX_CARACTERES, MOTIVOS_CARGA_ANEXO_ASOCIADO_MENSAJES, SGC_UPLOAD_ALLOWED_EXTENSIONS, REVISION_AREA_NEXT_ROLE, SGC_TRIGGER_REVISION_AREA, TIPOS_DOCUMENTO_SOLICITUD, ALERTA_TIPOS, ANEXOS_REQUERIDOS, ESTADOS_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD, MODOS_CUOTAS, MONEDAS, SGC_INTENTO_ORIGENES, SGC_LIFECYCLE_STATUSES, SGC_SYNC_ON_READ_TTL_MS, CONTRATO_FIRMADO_EXTENSIONES, ORIGENES_DOCUMENTO, ESTADOS_FIRMA_CONTRATO, FACTURACION_ANTICIPADA_TEXTOS, MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES, MOTIVOS_CARGA_FIRMA_ASOCIADO_MENSAJES, CARGA_FIRMA_ASOCIADO_TEXTOS, extensionesPermitidasAnexo, type TipoDocumentoSolicitud } from "@/lib/shared/constants";
+import { ESTADOS_REVISION, REVISION_AREAS, RESULTADOS_APROBACION, ROLES,ROLES_REVISION_ASOCIADO, PERMISSIONS, API_ERROR_CODES, ANEXO_ASOCIADO_TEXTOS, ANEXOS_CLIENTE_TEXTOS, DOCUMENTO_SOLICITUD_NOMBRE_MAX_CARACTERES, MOTIVOS_CARGA_ANEXO_ASOCIADO_MENSAJES, SGC_UPLOAD_ALLOWED_EXTENSIONS, REVISION_AREA_NEXT_ROLE, SGC_TRIGGER_REVISION_AREA, TIPOS_DOCUMENTO_SOLICITUD, ALERTA_TIPOS, ANEXOS_REQUERIDOS, ESTADOS_SOLICITUD, ESTADOS_DOCUMENTO_SOLICITUD, MODOS_CUOTAS, MONEDAS, SGC_INTENTO_ORIGENES, SGC_LIFECYCLE_STATUSES, SGC_SYNC_ON_READ_TTL_MS, CONTRATO_FIRMADO_EXTENSIONES, ORIGENES_DOCUMENTO, ESTADOS_FIRMA_CONTRATO, FACTURACION_ANTICIPADA_TEXTOS, MOTIVOS_FACTURACION_ANTICIPADA_MENSAJES, MOTIVOS_CARGA_FIRMA_ASOCIADO_MENSAJES, CARGA_FIRMA_ASOCIADO_TEXTOS, extensionesPermitidasAnexo, type TipoDocumentoSolicitud } from "@/lib/shared/constants";
 import { getAppUrl } from "@/lib/server/app-url";
 import { DomainError } from "@/lib/server/router";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
 import { nombreArchivoSgc, sha256Hex, tituloSgcDocumento } from "@/lib/shared/utils/sgc";
 import { dateUtils } from "@/lib/shared/utils/date";
-import { puedeClienteSubirDocumentos, puedeClienteSubirAnexosSgc, enVentanaAnexosReserva, enVentanaDocumentosSgc, esperandoContratoCorregidoSgc, hayContratoAdminNuevoParaFirmar, hayFirmadoPosteriorAlContratoCorregido, estadoCorreccionSgc, contratoFirmadoSubidoPorAsociado, estadoFirmaContrato } from "@/lib/shared/utils/solicitud-documentos";
+import { puedeClienteSubirDocumentos, puedeClienteSubirAnexosSgc, enVentanaAnexosReserva, enVentanaAnexosPendiente, anexosBloqueantesFaltantes, enVentanaDocumentosSgc, esperandoContratoCorregidoSgc, hayContratoAdminNuevoParaFirmar, hayFirmadoPosteriorAlContratoCorregido, estadoCorreccionSgc, contratoFirmadoSubidoPorAsociado, estadoFirmaContrato } from "@/lib/shared/utils/solicitud-documentos";
 import { motivoNoCargaFirmaAsociadoRegular, puedeAsociadoCargarContratoFirmado } from "@/lib/shared/utils/carga-firma-asociado";
 import { esAnexoDelAsociado, motivoNoCargaAnexoAsociado, puedeGestionarAnexosAsociado, puedeQuitarAnexoAsociado } from "@/lib/shared/utils/anexos-asociado";
 import { motivoNoFacturacionAnticipada } from "@/lib/shared/utils/facturacion-anticipada";
@@ -866,6 +866,13 @@ export class SolicitudesApplicationService {
       throw new DomainError(`Faltan las nuevas versiones de: ${faltantes.join(", ")}`, API_ERROR_CODES.CONFLICT, 409);
     }
 
+    /* Stand regular: sin Vigencia de poder ni DNI no vuelve a revision (el cliente pudo eliminarlos). */
+    const obligatoriosFaltantes = esSolicitudAdministrativa(detalle.tipo) ? [] : anexosBloqueantesFaltantes(detalle.docsAdjuntos);
+    if (obligatoriosFaltantes.length > 0) {
+      const etiquetas = obligatoriosFaltantes.map((key) => ANEXOS_REQUERIDOS.find((a) => a.key === key)?.label ?? key);
+      throw new DomainError(`${ANEXOS_CLIENTE_TEXTOS.REENVIO_FALTAN_OBLIGATORIOS} ${etiquetas.join(", ")}.`, API_ERROR_CODES.CONFLICT, 409);
+    }
+
     /* Historial: los observados ya reemplazados no vuelven a contar como vigentes. */
     await this.repo.marcarDocumentosReemplazadosPorIds(solicitudId, observados.map((d) => d.id));
 
@@ -965,6 +972,7 @@ export class SolicitudesApplicationService {
         !(params.permitirAnexosIniciales === true &&
           enVentanaAnexosReserva(detalle) &&
           params.tipo === TIPOS_DOCUMENTO_SOLICITUD.ANEXO) &&
+        !(params.tipo === TIPOS_DOCUMENTO_SOLICITUD.ANEXO && enVentanaAnexosPendiente(detalle)) &&
         !(params.tipo === TIPOS_DOCUMENTO_SOLICITUD.ANEXO && puedeClienteSubirAnexosSgc(detalle))
       ) {
         throw new DomainError(

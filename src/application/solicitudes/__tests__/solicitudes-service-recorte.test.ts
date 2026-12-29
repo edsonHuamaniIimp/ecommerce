@@ -70,6 +70,18 @@ function svc(repo: ISolicitudesRepository): SolicitudesApplicationService {
 
 const ID = "11111111-1111-4111-8111-111111111111";
 
+/** Vigencia de poder y DNI vigentes: un stand regular los necesita para volver a revision. */
+const OBLIGATORIOS_VIGENTES = ["vigencia-poder", "dni-representante"].map((requisito) => ({
+  id: `obligatorio-${requisito}`,
+  nombre: `${requisito}.pdf`,
+  url: `/uploads/${requisito}.pdf`,
+  userId: "user-1",
+  requisito,
+  categoria: TIPOS_DOCUMENTO_SOLICITUD.ANEXO,
+  estado: ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO,
+  createdAt: "2026-09-30T10:00:00.000Z",
+}));
+
 describe("SolicitudesApplicationService.guardarRecortePlano (RF-08)", () => {
   it("el titular guarda la imagen de su solicitud", async () => {
     const repo = repoMock();
@@ -285,7 +297,7 @@ describe("SolicitudesApplicationService.reenviarObservacion", () => {
   it("con todas las versiones nuevas, pasa los observados a reemplazado y vuelve a la cola", async () => {
     const repo = repoMock();
     vi.mocked(repo.detalle).mockResolvedValue(
-      detalleObservado({ docsAdjuntos: [...detalleObservado().docsAdjuntos, reemplazo] }) as unknown as SolicitudRow,
+      detalleObservado({ docsAdjuntos: [...detalleObservado().docsAdjuntos, reemplazo, ...OBLIGATORIOS_VIGENTES] }) as unknown as SolicitudRow,
     );
     vi.mocked(repo.crearAlertaRevision).mockResolvedValue(undefined as never);
     const service = svc(repo);
@@ -516,7 +528,9 @@ describe("SolicitudesApplicationService.uploadDocumento (ventanas del cliente)",
 
   it("rechaza subir si la solicitud no esta en una ventana habilitada", async () => {
     const repo = repoMock();
-    vi.mocked(repo.detalle).mockResolvedValue(detalleReserva({ docsAdminCount: 0, docsAdjuntos: [] }));
+    vi.mocked(repo.detalle).mockResolvedValue(
+      detalleReserva({ tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA, docsAdminCount: 0, docsAdjuntos: [] }),
+    );
     const service = svc(repo);
 
     await expect(
@@ -545,6 +559,116 @@ describe("SolicitudesApplicationService.uploadDocumento (ventanas del cliente)",
       }),
     ).resolves.toBeUndefined();
     expect(repo.crearDocumentoAdjunto).toHaveBeenCalled();
+  });
+
+  it("stand regular pendiente sin contrato: el cliente vuelve a subir un anexo desde Mis reservas", async () => {
+    const repo = repoMock();
+    vi.mocked(repo.detalle).mockResolvedValue(detalleReserva({ docsAdminCount: 0, docsAdjuntos: [] }));
+    const service = svc(repo);
+
+    await expect(
+      service.uploadDocumento({
+        ...base,
+        url: "/uploads/dni.pdf",
+        tipo: TIPOS_DOCUMENTO_SOLICITUD.ANEXO,
+        requisito: "dni-representante",
+      }),
+    ).resolves.toBeUndefined();
+    expect(repo.marcarDocumentosReemplazados).toHaveBeenCalledWith(ID, "user-1", TIPOS_DOCUMENTO_SOLICITUD.ANEXO, "dni-representante");
+    expect(repo.crearDocumentoAdjunto).toHaveBeenCalled();
+  });
+
+  it("stand regular ya aprobado por el Asociado: el cliente no sube anexos fuera del SGC", async () => {
+    const repo = repoMock();
+    vi.mocked(repo.detalle).mockResolvedValue(detalleReserva({ estadoSolicitud: ESTADOS_SOLICITUD.EN_PROCESO }));
+    const service = svc(repo);
+
+    await expect(
+      service.uploadDocumento({
+        ...base,
+        url: "/uploads/dni.pdf",
+        tipo: TIPOS_DOCUMENTO_SOLICITUD.ANEXO,
+        requisito: "dni-representante",
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(repo.crearDocumentoAdjunto).not.toHaveBeenCalled();
+  });
+});
+
+describe("SolicitudesApplicationService.reenviarObservacion (anexos obligatorios)", () => {
+  const observadoRuc = {
+    id: "ruc-observado",
+    nombre: "ruc.pdf",
+    url: "/uploads/ruc.pdf",
+    userId: "user-1",
+    categoria: TIPOS_DOCUMENTO_SOLICITUD.ANEXO,
+    requisito: "ficha-ruc",
+    estado: ESTADOS_DOCUMENTO_SOLICITUD.OBSERVADO,
+    createdAt: "2026-11-18T10:00:00.000Z",
+  };
+  const anexo = (id: string, requisito: string) => ({
+    id,
+    nombre: `${requisito}.pdf`,
+    url: `/uploads/${id}.pdf`,
+    userId: "user-1",
+    categoria: TIPOS_DOCUMENTO_SOLICITUD.ANEXO,
+    requisito,
+    estado: ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO,
+    createdAt: "2026-12-01T10:00:00.000Z",
+  });
+  function observada(docs: unknown[], overrides: Record<string, unknown> = {}) {
+    return {
+      id: ID,
+      userId: "user-1",
+      standCode: "829",
+      standCodes: ["829", "830"],
+      estadoSolicitud: ESTADOS_SOLICITUD.OBSERVADO,
+      docsAdminCount: 0,
+      clienteDocsAdjuntosCount: docs.length,
+      reevaluaciones: [],
+      revisiones: [{ area: REVISION_AREAS.ASOCIADO, estado: RESULTADOS_APROBACION.OBSERVADO, updatedAt: "2026-11-20T10:00:00.000Z" }],
+      sgcEnabled: false,
+      sgcEstadoEnvio: null,
+      sgcLifecycleStatus: null,
+      sgcDocumentosEnviados: false,
+      docsAdjuntos: docs,
+      ...overrides,
+    } as unknown as SolicitudRow;
+  }
+
+  it("stand regular sin DNI: no vuelve a revision aunque el observado ya tenga version nueva", async () => {
+    const repo = repoMock();
+    vi.mocked(repo.detalle).mockResolvedValue(
+      observada([observadoRuc, anexo("ruc-nuevo", "ficha-ruc"), anexo("vigencia", "vigencia-poder")]),
+    );
+
+    await expect(svc(repo).reenviarObservacion(ID, "user-1", "cliente@example.com")).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("DNI o Pasaporte del Representante Legal"),
+    });
+    expect(repo.crearOActualizarRevision).not.toHaveBeenCalled();
+  });
+
+  it("stand regular con los obligatorios: vuelve a la revision del Asociado", async () => {
+    const repo = repoMock();
+    vi.mocked(repo.detalle).mockResolvedValue(
+      observada([observadoRuc, anexo("ruc-nuevo", "ficha-ruc"), anexo("vigencia", "vigencia-poder"), anexo("dni", "dni-representante")]),
+    );
+
+    await svc(repo).reenviarObservacion(ID, "user-1", "cliente@example.com");
+    expect(repo.crearOActualizarRevision).toHaveBeenCalledWith(
+      expect.objectContaining({ area: REVISION_AREAS.ASOCIADO, estado: RESULTADOS_APROBACION.PENDIENTE }),
+    );
+  });
+
+  it("reserva administrativa: no exige Vigencia de poder ni DNI del cliente", async () => {
+    const repo = repoMock();
+    vi.mocked(repo.detalle).mockResolvedValue(
+      observada([observadoRuc, anexo("ruc-nuevo", "ficha-ruc")], { tipo: TIPOS_SOLICITUD.RESERVA_EMPRESA }),
+    );
+
+    await svc(repo).reenviarObservacion(ID, "user-1", "cliente@example.com");
+    expect(repo.crearOActualizarRevision).toHaveBeenCalled();
   });
 });
 
@@ -720,6 +844,7 @@ describe("reenviarObservacion con contrato del administrador observado", () => {
         standCodes: ["A-1"],
         docsAdjuntos: [
           ...baseDocs,
+          ...OBLIGATORIOS_VIGENTES,
           {
             id: "firmado-nuevo",
             nombre: "firmado-v2.pdf",
@@ -785,6 +910,7 @@ describe("reenviarObservacion cuando el contrato observado ya fue regenerado", (
             estado: ESTADOS_DOCUMENTO_SOLICITUD.ACTIVO,
             createdAt: "2026-10-17T12:00:00.000Z",
           },
+          ...OBLIGATORIOS_VIGENTES,
         ],
       }) as unknown as SolicitudRow,
     );

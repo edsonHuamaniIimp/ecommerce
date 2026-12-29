@@ -10,13 +10,13 @@ import { perfilService } from "@/lib/client/api/services/perfil-service";
 import { portalEmpresaService } from "@/lib/client/api/services/portal-empresa-service";
 import { uploadService } from "@/lib/client/api/services/upload-service";
 import { esAnexoDelAsociado } from "@/lib/shared/utils/anexos-asociado";
-import { ANEXO_ASOCIADO_TEXTOS, ANEXOS_BLOQUEANTES, ANEXOS_OTROS_EXTENSIONES, ANEXOS_REQUERIDOS, ANEXOS_UPLOAD_EXTENSIONES_TODAS, ANEXOS_UPLOAD_MAX_BYTES, ESTADOS_DOCUMENTO_SOLICITUD, FIRMA_PERFIL_EXTENSIONES, FIRMA_PERFIL_MAX_BYTES, ORIGENES_DOCUMENTO, TIPOS_DOCUMENTO_SOLICITUD, SGC_OBSERVACION_ESTADOS, extensionesPermitidasAnexo } from "@/lib/shared/constants";
+import { ANEXO_ASOCIADO_TEXTOS, ANEXOS_BLOQUEANTES, ANEXOS_CLIENTE_TEXTOS, ANEXOS_OTROS_EXTENSIONES, ANEXOS_REQUERIDOS, ANEXOS_UPLOAD_EXTENSIONES_TODAS, ANEXOS_UPLOAD_MAX_BYTES, ESTADOS_DOCUMENTO_SOLICITUD, FIRMA_PERFIL_EXTENSIONES, FIRMA_PERFIL_MAX_BYTES, ORIGENES_DOCUMENTO, TIPOS_DOCUMENTO_SOLICITUD, SGC_OBSERVACION_ESTADOS, extensionesPermitidasAnexo } from "@/lib/shared/constants";
 import { archivoUtils } from "@/lib/shared/utils/archivo";
 import { mensajeVisibleObservacionSgc, repararTextoSgc, tituloVisibleObservacionSgc } from "@/lib/shared/utils/sgc";
 import { ComentarioAreaLegalSgc } from "@/components/sgc/comentario-area-legal-sgc";
 import { ObservacionesSgcLista } from "@/components/sgc/observaciones-sgc-lista";
 import { dateUtils } from "@/lib/shared/utils/date";
-import { devolucionSgcSinDetalle, documentoCubreObservacionSgc, enVentanaDocumentosSgc, esObservacionSgcContrato, estadoCorreccionSgc, observacionContratoSgcPendiente, observacionesSgcSubsanadas, piezasObservacionSgc, textoArchivosPendientesSgc, type SgcObservacionLike } from "@/lib/shared/utils/solicitud-documentos";
+import { clienteGestionaAnexos, devolucionSgcSinDetalle, documentoCubreObservacionSgc, enVentanaDocumentosSgc, esObservacionSgcContrato, estadoCorreccionSgc, observacionContratoSgcPendiente, observacionesSgcSubsanadas, piezasObservacionSgc, textoArchivosPendientesSgc, type SgcObservacionLike } from "@/lib/shared/utils/solicitud-documentos";
 import { FirmaContratoWorkspace } from "./firma-contrato-workspace";
 import type { SolicitudDTO } from "@/types/dto/solicitudes/solicitudes-response.dto";
 import type { EmpresaRepresentanteAdicionalDTO } from "@/types/dto/empresas";
@@ -558,6 +558,8 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
       return !d.sgcObservationId && !d.sgcDocumentId && !d.sgcTitle && !d.sgcPieceId;
     });
   const obligatorios = ANEXOS_REQUERIDOS.filter(a => ANEXOS_BLOQUEANTES.includes(a.key));
+  /* Stand regular pendiente u observado por el Asociado: cualquier anexo admite una version nueva. */
+  const gestionaAnexosCliente = !esContrato && clienteGestionaAnexos(solicitud);
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -585,6 +587,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
             <p className="text-[11px] text-muted-foreground">
               <span className="font-semibold text-foreground">Obligatorios para la revisión del área legal:</span>{" "}
               {obligatorios.map(a => a.label).join(" y ")}. Sin ellos no se puede enviar el trámite.
+              {gestionaAnexosCliente && <span className="mt-1 block">{ANEXOS_CLIENTE_TEXTOS.AYUDA_VERSION}</span>}
             </p>
           )}
         </div>
@@ -867,7 +870,7 @@ export function ClienteUploadModal({ solicitud, modo = "anexos", modoPrueba = fa
                         {existente && (
                           <a href={existente.url} target="_blank" className="text-primary hover:underline">Ver</a>
                         )}
-                        {(!existente || (observacionSgc && !observacionCorregida) || observado || sinDetalleSgc || anexosLibresSgc) && (
+                        {(!existente || (observacionSgc && !observacionCorregida) || observado || sinDetalleSgc || anexosLibresSgc || gestionaAnexosCliente) && (
                           <Button variant="outline" size="sm" className="h-7 shrink-0 rounded-full px-2.5 text-[11px]"
                             disabled={uploading} onClick={() => abrirSelector(a.key, observacionSgc?.observationId ?? null, observacionSgc?.title ?? null, observacionSgc?.documentId ?? null)}>
                             {observacionFaltante || !existente || observado ? "Adjuntar" : "Reemplazar"}

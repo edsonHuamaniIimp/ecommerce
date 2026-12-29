@@ -2164,6 +2164,22 @@ export const ANEXO_ASOCIADO_TEXTOS = {
     "Solo se puede quitar antes de que el Asociado apruebe la solicitud, o si Legal la aprobó con el contrato firmado por cliente y Gerencia.",
 } as const;
 
+/** Anexos del cliente (Ficha RUC, Vigencia de Poder, DNI) en Mis reservas y su reflejo en Revisar. */
+export const ANEXOS_CLIENTE_TEXTOS = {
+  ACCION: "Subir / reemplazar documentos",
+  VACIO_CLIENTE: "Aún no tienes documentos adjuntos en esta solicitud.",
+  TE_FALTA: "Te falta subir:",
+  AYUDA_VERSION: "Si reemplazas un documento, la versión anterior queda en el historial.",
+  ELIMINAR_TITULO: "Eliminar documento",
+  ELIMINAR_DESCRIPCION: "El documento dejará de verse en tu solicitud. Esta acción no se puede deshacer.",
+  ELIMINAR_REQUERIDO:
+    "Es un documento obligatorio: después de eliminarlo, sube la nueva versión con «Subir / reemplazar documentos» para que tu solicitud siga en revisión.",
+  REENVIO_FALTAN_OBLIGATORIOS: "Antes de reenviar, sube los documentos obligatorios que faltan:",
+  OBSERVACION_FALTAN_OBLIGATORIOS: "Faltan documentos obligatorios (Vigencia de Poder y DNI). Súbelos y reenvía tu solicitud.",
+  REVISAR_VACIO: "El cliente aún no adjuntó documentos.",
+  REVISAR_FALTAN: "Faltan documentos del cliente:",
+} as const;
+
 /** Largo maximo del nombre de un documento de la solicitud (columna `solicitud_documento.nombre`). */
 export const DOCUMENTO_SOLICITUD_NOMBRE_MAX_CARACTERES = 200;
 
